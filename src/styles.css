@@ -257,6 +257,62 @@ h1 span {
   background: #eef0f2;
 }
 
+/* Rótulos de município desenhados pelo mapa. Os nomes do OpenStreetMap ficam
+   ilegíveis sobre o preenchimento colorido, então o texto ganha halo branco e
+   peso suficiente para sobreviver a qualquer cor de fundo. */
+.rotulo-camada {
+  background: none;
+  border: none;
+  padding: 0;
+  width: auto !important;
+  height: auto !important;
+  pointer-events: auto;
+}
+
+.rotulo-municipio {
+  display: inline-block;
+  padding: 1.5px 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0.005em;
+  color: #111827;
+  white-space: nowrap;
+  background: rgba(255, 255, 255, 0.94);
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.18);
+  cursor: pointer;
+  transition: opacity 180ms var(--ease-out), color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out);
+}
+
+.rotulo-municipio.rotulo-ativo {
+  font-size: 12px;
+  font-weight: 650;
+  color: #fff;
+  background: #0f6e8c;
+  border-radius: 999px;
+  padding: 3px 9px;
+  box-shadow: 0 2px 6px rgba(16, 24, 40, 0.3);
+}
+
+.mapa-container .leaflet-marker-icon.rotulo-camada span:not(.rotulo-ativo) {
+  opacity: 0.96;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .rotulo-municipio:hover {
+    color: #0f6e8c;
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rotulo-municipio {
+    transition: none;
+  }
+}
+
 .mapa-voltar {
   position: absolute;
   top: 12px;

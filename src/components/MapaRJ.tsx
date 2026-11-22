@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import L from 'leaflet';
 import { GeoJSON, MapContainer, TileLayer, useMap, useMapEvent } from 'react-leaflet';
 import type { Feature, Geometry } from 'geojson';
 import type { LatLngBounds, Layer, Map as MapaLeaflet } from 'leaflet';
 import type { ColecaoGeo } from '../types';
+import { centroideDoMunicipio, type PontoRotulo } from '../geometria';
 
 interface Agregado {
   casos: number;
@@ -71,6 +73,143 @@ function AcompanharZoom({ aoMudar }: { aoMudar: (zoom: number) => void }) {
   useMapEvent('zoomend', (evento) => aoMudar(evento.target.getZoom()));
   return null;
 }
+/**
+ * Quantos candidatos entram na disputa por espaço em cada faixa de zoom. O
+ * limite real é a colisão: quem cabe aparece, então este teto só evita varrer
+ * 92 nomes sem chance alguma. No nível de rua os nomes cedem lugar às ruas e
+ * apenas o município escolhido continua escrito.
+ */
+function rotulosVisiveis(zoom: number): number {
+  if (zoom <= 7) return 30;
+  if (zoom <= 9) return 60;
+  if (zoom <= 11) return Number.POSITIVE_INFINITY;
+  return 0;
+}
+
+interface RotulosProps {
+  pontos: PontoRotulo[];
+  zoom: number;
+  selecionado: string | null;
+  onSelect: (codigo: string | null) => void;
+}
+
+interface Caixa {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** Largura aproximada do texto em 11px/600, para reservar espaço antes de desenhar. */
+function larguraEstimada(texto: string, ativo: boolean): number {
+  const porCaractere = ativo ? 6.9 : 6.1;
+  return texto.length * porCaractere + (ativo ? 22 : 12);
+}
+
+function colide(a: Caixa, b: Caixa): boolean {
+  return !(a.x2 < b.x1 || a.x1 > b.x2 || a.y2 < b.y1 || a.y1 > b.y2);
+}
+
+/**
+ * Posições tentadas para o rótulo, em pixels: centro, acima, abaixo, esquerda e
+ * direita. A Baixada Fluminense concentra municípios pequenos e vizinhos, e sem
+ * deslocamento o nome do segundo maior sumiria só por encostar no do primeiro.
+ */
+const DESLOCAMENTOS: [number, number][] = [
+  [0, 0],
+  [0, -13],
+  [0, 13],
+  [-14, 0],
+  [14, 0],
+  [0, -26],
+  [0, 26],
+];
+
+function Rotulos({ pontos, zoom, selecionado, onSelect }: RotulosProps) {
+  const mapa = useMap();
+  const grupoRef = useRef<L.LayerGroup | null>(null);
+
+  useEffect(() => {
+    const grupo = L.layerGroup().addTo(mapa);
+    grupoRef.current = grupo;
+    return () => {
+      mapa.removeLayer(grupo);
+      grupoRef.current = null;
+    };
+  }, [mapa]);
+
+  useEffect(() => {
+    const grupo = grupoRef.current;
+    if (!grupo) return;
+    grupo.clearLayers();
+
+    // Duas camadas de rótulo no mesmo lugar viram um borrão, então cada nome só é
+    // escrito se a sua caixa não encostar numa já aceita. A ordem é por casos, ou
+    // seja, quem tem mais incidência ganha o espaço e os demais cedem. Município
+    // sem caso não entra: o mapa já traz o nome dele na base e repetir só polui.
+    const limite = rotulosVisiveis(zoom);
+    const comCasos = pontos.filter((p) => p.casos > 0);
+    const base = comCasos.length > 0 ? comCasos : pontos;
+    const candidatos = selecionado
+      ? [...pontos.filter((p) => p.codigo === selecionado), ...base.slice(0, limite)]
+      : base.slice(0, limite);
+
+    const aceitas: Caixa[] = [];
+    const vistos = new Set<string>();
+
+    for (const ponto of candidatos) {
+      if (vistos.has(ponto.codigo)) continue;
+      const ativo = ponto.codigo === selecionado;
+
+      const largura = larguraEstimada(ponto.nome, ativo);
+      const altura = ativo ? 22 : 16;
+      const centro = mapa.project([ponto.lat, ponto.lng], zoom);
+
+      let escolhido: { caixa: Caixa; dx: number; dy: number } | null = null;
+      for (const [dx, dy] of DESLOCAMENTOS) {
+        const caixa: Caixa = {
+          x1: centro.x + dx - largura / 2,
+          y1: centro.y + dy - altura / 2,
+          x2: centro.x + dx + largura / 2,
+          y2: centro.y + dy + altura / 2,
+        };
+        if (!aceitas.some((outra) => colide(caixa, outra))) {
+          escolhido = { caixa, dx, dy };
+          break;
+        }
+      }
+
+      // O município em foco mantém o nome mesmo que encoste em outro.
+      if (!escolhido) {
+        if (!ativo) continue;
+        const caixa: Caixa = {
+          x1: centro.x - largura / 2,
+          y1: centro.y - altura / 2,
+          x2: centro.x + largura / 2,
+          y2: centro.y + altura / 2,
+        };
+        escolhido = { caixa, dx: 0, dy: 0 };
+      }
+
+      vistos.add(ponto.codigo);
+      aceitas.push(escolhido.caixa);
+
+      const marcador = L.marker([ponto.lat, ponto.lng], {
+        keyboard: false,
+        icon: L.divIcon({
+          className: 'rotulo-camada',
+          iconSize: [largura, altura],
+          iconAnchor: [largura / 2 - escolhido.dx, altura / 2 - escolhido.dy],
+          html: `<span class="rotulo-municipio${ativo ? ' rotulo-ativo' : ''}">${ponto.nome}</span>`,
+        }),
+      });
+      marcador.on('click', () => onSelect(ponto.codigo));
+      grupo.addLayer(marcador);
+    }
+  }, [pontos, zoom, selecionado, onSelect, mapa]);
+
+  return null;
+}
 
 export default function MapaRJ({
   geojson,
@@ -85,7 +224,26 @@ export default function MapaRJ({
   const oficialRef = useRef(oficialPorMunicipio);
   oficialRef.current = oficialPorMunicipio;
   const mapaRef = useRef<MapaLeaflet | null>(null);
+  const limitesRef = useRef(new Map<string, LatLngBounds>());
   const [zoom, setZoom] = useState(ZOOM_ESTADO);
+
+  // Um ponto por município, ordenado por casos, para o mapa escolher quais nomes
+  // escrever conforme o zoom.
+  const pontos = useMemo<PontoRotulo[]>(() => {
+    const lista: PontoRotulo[] = [];
+    for (const feature of geojson.features) {
+      const codigo = feature.properties?.id;
+      const nome = feature.properties?.name;
+      if (!codigo || !nome) continue;
+      const centro = centroideDoMunicipio(feature.geometry);
+      if (!centro) continue;
+      const oficial = oficialPorMunicipio.get(codigo);
+      const agregado = porMunicipio.get(codigo);
+      const casos = oficial && oficial.confirmados > 0 ? oficial.confirmados : (agregado?.casos ?? 0);
+      lista.push({ codigo, nome, lat: centro.lat, lng: centro.lng, casos });
+    }
+    return lista.sort((a, b) => b.casos - a.casos || a.nome.localeCompare(b.nome, 'pt-BR'));
+  }, [geojson, oficialPorMunicipio, porMunicipio]);
 
   const styleFn = useCallback(
     (feature?: Feature<Geometry>) => {
@@ -107,21 +265,27 @@ export default function MapaRJ({
     [selecionado, zoom],
   );
 
-  const abrirMunicipio = useCallback((layer: Layer) => {
+  // Aproximar faz parte da seleção: vale tanto para o clique no polígono quanto no
+  // rótulo, então o movimento vive num efeito e não duplica em cada origem de clique.
+  useEffect(() => {
     const mapa = mapaRef.current;
-    const limites = mapa && limitesDe(layer);
-    if (!mapa || !limites) return;
+    if (!mapa) return;
+    if (!selecionado) return;
+    const limites = limitesRef.current.get(selecionado);
+    if (!limites) return;
     mapa.flyToBounds(limites, {
       padding: [28, 28],
       maxZoom: ZOOM_AO_ABRIR_MUNICIPIO,
       duration: 0.9,
     });
-  }, []);
+  }, [selecionado]);
 
   const onEachFeature = useCallback(
     (feature: Feature<Geometry>, layer: Layer) => {
       const codigo = feature.properties?.id as string;
       const nome = feature.properties?.name ?? codigo;
+      const limites = limitesDe(layer);
+      if (limites) limitesRef.current.set(codigo, limites);
       layer.bindTooltip(() => {
         const oficial = oficialRef.current.get(codigo);
         const agregado = porMunicipioRef.current.get(codigo);
@@ -139,12 +303,9 @@ export default function MapaRJ({
         if (linhas.length === 1) linhas.push('sem registros');
         return linhas.join('<br>');
       }, { sticky: true, className: 'tooltip-mapa' });
-      layer.on('click', () => {
-        onSelect(codigo);
-        abrirMunicipio(layer);
-      });
+      layer.on('click', () => onSelect(codigo));
     },
-    [abrirMunicipio, onSelect],
+    [onSelect],
   );
 
   const voltarAoEstado = useCallback(() => {
@@ -182,6 +343,12 @@ export default function MapaRJ({
           data={dados}
           style={styleFn}
           onEachFeature={onEachFeature}
+        />
+        <Rotulos
+          pontos={pontos}
+          zoom={zoom}
+          selecionado={selecionado}
+          onSelect={onSelect}
         />
       </MapContainer>
 

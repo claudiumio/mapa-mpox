@@ -10,3 +10,4 @@ dist/
 .collect-token
 *.local
 .pi/
+.scratch/
