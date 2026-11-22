@@ -35,6 +35,12 @@ export default function Layout({ painel }: Props) {
           >
             Notícias e boletins
           </NavLink>
+          <NavLink
+            to="/prevencao"
+            className={({ isActive }) => (isActive ? 'ativo' : undefined)}
+          >
+            Prevenção
+          </NavLink>
         </nav>
 
         <div className="pill-status" title="Última atualização dos dados">

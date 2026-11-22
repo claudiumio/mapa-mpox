@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Layout from './Layout';
 import Noticias from './paginas/Noticias';
 import PainelRJ from './paginas/PainelRJ';
+import Prevencao from './paginas/Prevencao';
 import { ProvedorPainel, usePainelStore } from './store';
 
 function Conteudo() {
@@ -27,6 +28,7 @@ function Conteudo() {
           path="/noticias"
           element={<Noticias painel={painel} carregando={carregando} erro={erro} />}
         />
+        <Route path="/prevencao" element={<Prevencao />} />
       </Route>
     </Routes>
   );
