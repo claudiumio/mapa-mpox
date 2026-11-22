@@ -26,6 +26,7 @@
     "crons": ["17 */3 * * *", "5 * * * *"]
   },
   "vars": {
-    "MODELO_IA": "@cf/meta/llama-3.1-8b-instruct"
+    "MODELO_IA": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "MODELO_DECISAO": "@cf/cloudflare/clef-flash"
   }
 }

@@ -16,6 +16,7 @@ export interface Env {
   ASSETS: Fetcher;
   AI?: Ai;
   MODELO_IA?: string;
+  MODELO_DECISAO?: string;
   COLLECT_TOKEN?: string;
 }
 
