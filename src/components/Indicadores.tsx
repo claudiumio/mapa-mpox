@@ -100,13 +100,33 @@ function Referencia({
   referencia,
   sufixo,
   sentido,
+  numerador,
+  denominador,
 }: {
   valor: number | null;
   referencia: number | null;
   sufixo: string;
   sentido: Sentido;
+  /** Contagem que gera o indicador, para detectar base pequena. */
+  numerador: number;
+  denominador: number;
 }) {
   if (valor === null || referencia === null || referencia === 0) return null;
+
+  // Com poucos casos o percentual vira ruído: 1 óbito em 67 casos dá "515% acima do
+  // estado" e isso lê como alarme, não como incerteza estatística.
+  if (numerador < 5 || denominador < 30) {
+    return (
+      <span className="referencia neutra">
+        base pequena para comparar
+        <small>
+          {' '}
+          ({numerador} de {denominador})
+        </small>
+      </span>
+    );
+  }
+
   const razao = valor / referencia;
   if (Math.abs(razao - 1) < 0.05) {
     return <span className="referencia neutra">na média do estado</span>;
@@ -179,7 +199,14 @@ export default function Indicadores({ painel }: Props) {
             <small>/100 mil</small>
           </span>
           {referencia && (
-            <Referencia valor={incidencia} referencia={incidenciaRef} sufixo="" sentido="menorMelhor" />
+            <Referencia
+              valor={incidencia}
+              referencia={incidenciaRef}
+              sufixo=""
+              sentido="menorMelhor"
+              numerador={base.confirmados}
+              denominador={base.populacao}
+            />
           )}
         </div>
 
@@ -190,7 +217,14 @@ export default function Indicadores({ painel }: Props) {
             <small>%</small>
           </span>
           {referencia && (
-            <Referencia valor={letalidade} referencia={letalidadeRef} sufixo="%" sentido="menorMelhor" />
+            <Referencia
+              valor={letalidade}
+              referencia={letalidadeRef}
+              sufixo="%"
+              sentido="menorMelhor"
+              numerador={base.obitos}
+              denominador={base.confirmados}
+            />
           )}
         </div>
 
@@ -201,7 +235,14 @@ export default function Indicadores({ painel }: Props) {
             <small>/100 mil</small>
           </span>
           {referencia && (
-            <Referencia valor={mortalidade} referencia={mortalidadeRef} sufixo="" sentido="menorMelhor" />
+            <Referencia
+              valor={mortalidade}
+              referencia={mortalidadeRef}
+              sufixo=""
+              sentido="menorMelhor"
+              numerador={base.obitos}
+              denominador={base.populacao}
+            />
           )}
         </div>
 
@@ -217,6 +258,8 @@ export default function Indicadores({ painel }: Props) {
               referencia={semClassificacaoRef}
               sufixo="%"
               sentido="menorMelhor"
+              numerador={base.semClassificacao}
+              denominador={base.notificacoes}
             />
           )}
         </div>
@@ -233,6 +276,8 @@ export default function Indicadores({ painel }: Props) {
               referencia={oportunidadeRef}
               sufixo="%"
               sentido="maiorMelhor"
+              numerador={base.encerrados60d}
+              denominador={base.encerrados}
             />
           )}
         </div>
@@ -244,7 +289,14 @@ export default function Indicadores({ painel }: Props) {
             <small>%</small>
           </span>
           {referencia && (
-            <Referencia valor={internacao} referencia={internacaoRef} sufixo="%" sentido="neutro" />
+            <Referencia
+              valor={internacao}
+              referencia={internacaoRef}
+              sufixo="%"
+              sentido="neutro"
+              numerador={base.hospitalizados}
+              denominador={base.confirmados}
+            />
           )}
         </div>
       </div>

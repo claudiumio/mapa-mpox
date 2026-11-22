@@ -39,6 +39,44 @@ interface VereditoParcial {
   motivo: string;
 }
 
+/** Minúsculas e sem acento, para comparar termos sem depender da grafia da fonte. */
+function normalizar(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Posição do número como valor isolado, sem regex construída dinamicamente.
+ * Retorna -1 quando o número não aparece (ou só aparece colado em outro dígito).
+ */
+function posicaoDoNumero(texto: string, casos: number): number {
+  const alvo = String(Math.trunc(casos));
+  let inicio = 0;
+  for (;;) {
+    const i = texto.indexOf(alvo, inicio);
+    if (i < 0) return -1;
+    const antes = i === 0 ? '' : texto[i - 1];
+    const depois = texto[i + alvo.length] ?? '';
+    const colado = /[0-9]/.test(antes) || /[0-9]/.test(depois);
+    if (!colado) return i;
+    inicio = i + 1;
+  }
+}
+
+/**
+ * Trecho ao redor de onde o número aparece, para distinguir "269 casos" de
+ * "3 mil doses". A janela preserva os espaços: removê-los cria palavras falsas
+ * ("confirmados em dois" viraria "...odos em dois" e casaria com "dose").
+ */
+function contextoDoNumero(texto: string, casos: number): string {
+  const limpo = texto.replace(/(\d)\.(\d{3})/g, '$1$2');
+  const posicao = posicaoDoNumero(limpo, casos);
+  if (posicao < 0) return '';
+  return limpo.slice(Math.max(0, posicao - 90), posicao + 90);
+}
+
 /**
  * Regras que não dependem de modelo. Barram o impossível e separam repetição de
  * acumulado (boletim que repete o total) de número novo.
@@ -61,6 +99,48 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
 
   if (entrada.casos > 5_000_000) {
     return { veredito: 'rejeitada', confianca: 0.9, motivo: 'total incompatível com a escala do agravo' };
+  }
+
+  const texto = normalizar(`${entrada.titulo} ${entrada.trecho}`);
+
+  // Assunto trocado: o modelo de decisão às vezes aceita matéria de dengue quando o
+  // número existe no texto. Sem menção a mpox, não há o que auditar neste painel.
+  const citaMpox = /mpox|variola dos macacos|monkeypox|variola simia/.test(texto);
+  if (!citaMpox && /dengue|zika|chikungunya|influenza|covid|sarampo/.test(texto)) {
+    return {
+      veredito: 'rejeitada',
+      confianca: 0.9,
+      motivo: 'a matéria trata de outro agravo e não menciona mpox',
+    };
+  }
+
+  // Número com formato de ano ("desde 2022"), que não é contagem de casos.
+  if (entrada.casos >= 1990 && entrada.casos <= 2100) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.6,
+      motivo: 'o número tem formato de ano, não de contagem de casos',
+    };
+  }
+
+  // O número precisa existir em dígitos no texto. Número por extenso ou inferido pelo
+  // extrator não é número publicado pela fonte.
+  if (posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) < 0) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.55,
+      motivo: 'o número não aparece em dígitos no texto; pode estar por extenso ou ter sido inferido',
+    };
+  }
+
+  // O número pode estar associado a doses de vacina em vez de casos.
+  const contexto = contextoDoNumero(texto, entrada.casos);
+  if (/\b(doses?|vacina|vacinad[oa]s?|imuniz\w*)\b/.test(contexto)) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.55,
+      motivo: 'o número aparece associado a vacinação, não a casos',
+    };
   }
 
   const ano = entrada.publicadoEm ? Number(entrada.publicadoEm.slice(0, 4)) : null;

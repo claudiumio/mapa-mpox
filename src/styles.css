@@ -937,18 +937,19 @@ details.fontes[open] summary {
    a ação mais frequente: o caminho de volta não pode desaparecer ao rolar. */
 .faixa-foco {
   position: sticky;
-  top: 10px;
-  z-index: 40;
+  top: 0;
+  z-index: 60;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 10px 14px;
+  padding: 11px 14px;
   border-radius: var(--raio);
-  background: rgba(255, 255, 255, 0.96);
-  backdrop-filter: blur(6px);
+  /* Opaca de propósito: com transparência o mapa e os números apareciam por cima
+     do nome do município, que é justamente a informação que precisa mandar aqui. */
+  background: #fff;
   border: 1px solid #cfe2ea;
-  box-shadow: 0 2px 10px rgba(16, 24, 40, 0.07);
+  box-shadow: 0 1px 0 var(--borda), 0 8px 18px rgba(16, 24, 40, 0.1);
 }
 
 .faixa-foco-texto {
