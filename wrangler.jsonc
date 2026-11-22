@@ -2,6 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mpox-rj-painel",
   "main": "worker/index.ts",
+  "workers_dev": false,
   "compatibility_date": "2025-11-01",
   "observability": {
     "enabled": true

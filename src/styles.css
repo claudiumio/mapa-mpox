@@ -59,7 +59,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .site-topo {
   position: sticky;
   top: 0;
-  z-index: 80;
+  z-index: 100;
   display: flex;
   align-items: center;
   gap: 26px;
@@ -252,7 +252,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .faixa-foco {
   position: sticky;
   top: calc(var(--altura-topo) + 10px);
-  z-index: 60;
+  z-index: 90;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -416,6 +416,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .mapa-container {
   position: relative;
+  /* Os painéis do Leaflet usam z-index de 400 a 1000. Sem isolar, eles sobem no
+     contexto do documento e cobrem a navbar e o conteúdo ao rolar. `isolation`
+     cria o contexto sem precisar de valor de z-index. */
+  isolation: isolate;
+  z-index: 0;
   height: 480px;
   border: 1px solid var(--fio);
   background: var(--papel-2);
