@@ -1,0 +1,17 @@
+User-agent: *
+Allow: /$
+Allow: /noticias
+
+# A API é pública para o painel, mas não precisa ser rastreada: cada chamada
+# executa sete consultas e devolve ~120 KB.
+Disallow: /api/
+
+# Robôs de treinamento não têm motivo para baixar este painel.
+User-agent: GPTBot
+Disallow: /
+
+User-agent: CCBot
+Disallow: /
+
+User-agent: Google-Extended
+Disallow: /

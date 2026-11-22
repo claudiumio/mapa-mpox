@@ -1,5 +1,6 @@
 import { consultarOficial, sincronizarVarias } from './sinan';
 import { julgar, listarDecisoes, registrarDecisao } from './decisoes';
+import { comSeguranca, erroInterno, limiteExcedido, tokenConfere } from './seguranca';
 import {
   ehDoRio,
   ehSobreMpox,
@@ -258,6 +259,22 @@ const json = (dados: unknown, init: ResponseInit = {}) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...init.headers },
   });
 
+/** 405 com o método aceito, em vez de cair no 404 genérico. */
+function metodoNaoPermitido(permitido: string): Response {
+  return json(
+    { erro: `Método não permitido. Use ${permitido}.` },
+    { status: 405, headers: { Allow: permitido } },
+  );
+}
+
+/** Falha fechada: sem segredo configurado, a rota administrativa não abre. */
+function semTokenConfigurado(recurso: string): Response {
+  return json(
+    { erro: `Recurso desabilitado: defina o segredo COLLECT_TOKEN para habilitar ${recurso}.` },
+    { status: 403 },
+  );
+}
+
 async function painel(env: Env, municipioFoco: string | null) {
   // O filtro opcional vai como parâmetro repetido, nunca concatenado na consulta.
   const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista] = await Promise.all([
@@ -374,65 +391,102 @@ export default {
     const url = new URL(request.url);
 
     if (!url.pathname.startsWith('/api/')) {
-      return env.ASSETS.fetch(request);
+      return comSeguranca(await env.ASSETS.fetch(request));
     }
 
     try {
-      if (url.pathname === '/api/painel' && request.method === 'GET') {
+      if (url.pathname === '/api/painel') {
+        if (request.method !== 'GET') return metodoNaoPermitido('GET');
+
+        const excedeu = await limiteExcedido(env, request, {
+          rota: 'painel',
+          maximo: 120,
+          janelaSegundos: 60,
+        });
+        if (excedeu) return comSeguranca(excedeu);
+
         const foco = url.searchParams.get('municipio');
-        return json(await painel(env, foco && /^\d{7}$/.test(foco) ? foco : null));
+        const corpo = await painel(env, foco && /^\d{7}$/.test(foco) ? foco : null);
+        // Dado de origem muda a cada hora; 30 s de cache absorve bot sem servir
+        // número velho, e o stale-while-revalidate evita rajada na virada.
+        return comSeguranca(
+          json(corpo, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=120' } }),
+        );
       }
 
       // Trilha de auditoria dos números: o que foi confirmado, o que pede revisão
       // e o que foi rejeitado, com o motivo de cada veredito.
-      if (url.pathname === '/api/decisions' && request.method === 'GET') {
+      if (url.pathname === '/api/decisions') {
+        if (request.method !== 'GET') return metodoNaoPermitido('GET');
+
+        const excedeu = await limiteExcedido(env, request, {
+          rota: 'decisions',
+          maximo: 40,
+          janelaSegundos: 60,
+        });
+        if (excedeu) return comSeguranca(excedeu);
+
         const limite = Number(url.searchParams.get('limite')) || 40;
-        return json(await listarDecisoes(env, limite));
+        return comSeguranca(json(await listarDecisoes(env, limite)));
       }
 
-      if (url.pathname === '/api/coletar' && request.method === 'POST') {
-        const esperado = env.COLLECT_TOKEN;
-        const recebido = request.headers.get('x-coletar-token');
-        if (!esperado) {
-          return json({ erro: 'Defina o segredo COLLECT_TOKEN para habilitar a coleta sob demanda.' }, { status: 403 });
+      if (url.pathname === '/api/coletar') {
+        if (request.method !== 'POST') return metodoNaoPermitido('POST');
+        if (!env.COLLECT_TOKEN) return semTokenConfigurado('coleta sob demanda');
+
+        const excedeu = await limiteExcedido(env, request, {
+          rota: 'coletar',
+          maximo: 6,
+          janelaSegundos: 60,
+        });
+        if (excedeu) return comSeguranca(excedeu);
+
+        if (!tokenConfere(request.headers.get('x-coletar-token'), env.COLLECT_TOKEN)) {
+          return comSeguranca(json({ erro: 'Token inválido.' }, { status: 401 }));
         }
-        if (recebido !== esperado) {
-          return json({ erro: 'Token inválido.' }, { status: 401 });
-        }
-        const resultado = await executarColeta(env);
-        return json(resultado);
+        return comSeguranca(json(await executarColeta(env)));
       }
 
-      if (url.pathname === '/api/sincronizar-sinan' && request.method === 'POST') {
-        const esperado = env.COLLECT_TOKEN;
-        if (!esperado) {
-          return json(
-            { erro: 'Defina o segredo COLLECT_TOKEN para habilitar a sincronização sob demanda.' },
-            { status: 403 },
-          );
+      if (url.pathname === '/api/sincronizar-sinan') {
+        if (request.method !== 'POST') return metodoNaoPermitido('POST');
+        if (!env.COLLECT_TOKEN) return semTokenConfigurado('sincronização sob demanda');
+
+        const excedeu = await limiteExcedido(env, request, {
+          rota: 'sincronizar',
+          maximo: 6,
+          janelaSegundos: 60,
+        });
+        if (excedeu) return comSeguranca(excedeu);
+
+        if (!tokenConfere(request.headers.get('x-coletar-token'), env.COLLECT_TOKEN)) {
+          return comSeguranca(json({ erro: 'Token inválido.' }, { status: 401 }));
         }
-        if (request.headers.get('x-coletar-token') !== esperado) {
-          return json({ erro: 'Token inválido.' }, { status: 401 });
-        }
+
         const corpo = (await request.json().catch(() => ({}))) as { paginas?: number };
         const paginas = Math.min(Math.max(1, Math.floor(Number(corpo.paginas) || 1)), 12);
-        const resultados = await sincronizarVarias(env, paginas);
-        return json({ resultados });
+        return comSeguranca(json({ resultados: await sincronizarVarias(env, paginas) }));
       }
 
-      if (url.pathname === '/api/execucoes' && request.method === 'GET') {
+      // Antes era público e devolvia SELECT *, incluindo o texto de erro das fontes
+      // e URLs internas. Agora exige token e expõe só o estado da coleta.
+      if (url.pathname === '/api/execucoes') {
+        if (request.method !== 'GET') return metodoNaoPermitido('GET');
+        if (!env.COLLECT_TOKEN) return semTokenConfigurado('consulta de execuções');
+        if (!tokenConfere(request.headers.get('x-coletar-token'), env.COLLECT_TOKEN)) {
+          return comSeguranca(json({ erro: 'Token inválido.' }, { status: 401 }));
+        }
+
         const { results } = await env.DB.prepare(
-          `SELECT * FROM execucoes ORDER BY iniciada_em DESC LIMIT 20`,
+          `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro,
+                  itens_lidos, itens_relevantes, itens_novos
+           FROM execucoes ORDER BY iniciada_em DESC LIMIT 20`,
         ).all();
-        return json(results);
+        return comSeguranca(json({ resultados: results }));
       }
 
-      return json({ erro: 'recurso não encontrado' }, { status: 404 });
+      return comSeguranca(json({ erro: 'recurso não encontrado' }, { status: 404 }));
     } catch (e) {
-      return json(
-        { erro: e instanceof Error ? e.message : 'erro interno', },
-        { status: 500 },
-      );
+      return comSeguranca(erroInterno(`${request.method} ${url.pathname}`, e));
     }
   },
 
