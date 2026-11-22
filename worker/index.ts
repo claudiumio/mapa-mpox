@@ -7,6 +7,7 @@ import {
   interpretarFeed,
   listarFontes,
   montarOcorrencia,
+  MODELO_EXTRACAO,
   refinarComIA,
 } from './coletor';
 import type { Fonte, ItemFeed } from './coletor';
@@ -15,7 +16,7 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   AI?: Ai;
-  MODELO_IA?: string;
+  MODELO_EXTRACAO?: string;
   MODELO_DECISAO?: string;
   COLLECT_TOKEN?: string;
 }
@@ -146,7 +147,7 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         const podeUsarIa = chamadasIa < MAX_CHAMADAS_IA;
         if (podeUsarIa) chamadasIa++;
         const extracao = podeUsarIa
-          ? await refinarComIA(item, base, env.AI, env.MODELO_IA ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast')
+          ? await refinarComIA(item, base, env.AI, env.MODELO_EXTRACAO ?? MODELO_EXTRACAO)
           : base;
         const ocorrencia = montarOcorrencia(item, extracao, new Date().toISOString());
 

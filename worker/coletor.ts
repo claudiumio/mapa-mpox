@@ -306,14 +306,70 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
 }
 
 /**
- * Refina a leitura com Workers AI quando a heurística não encontrou município ou casos.
- * Qualquer falha (modelo indisponível, JSON inválido) mantém o resultado heurístico.
+ * Modelo que lê a notícia. Escolhido por medição contra 15 notícias com gabarito
+ * declarado: 14 de 15 em município e 15 de 15 em casos, em 0,9 s por chamada —
+ * melhor combinação de acerto e latência do catálogo. O llama-3.3 (antigo) fazia
+ * 15 e 14, mas o erro dele inventa um caso a mais; aqui o erro é só um município
+ * com zero casos, inofensivo para as cores do mapa.
  */
+export const MODELO_EXTRACAO = '@cf/aisingapore/gemma-sea-lion-v4-27b-it';
+
+/**
+ * Reserva: acerta os mesmos 29 de 30, com 15 de 15 em casos, mas leva ~5,6 s.
+ * Só entra quando o principal não devolve JSON utilizável.
+ */
+export const MODELO_EXTRACAO_RESERVA = '@cf/meta/llama-4-scout-17b-16e-instruct';
+
 interface RespostaExtracao {
   response?: string | object;
   choices?: { message?: { content?: string } }[];
 }
 
+interface DadosExtraidos {
+  municipio?: string | null;
+  casos?: number;
+  escopo?: string;
+}
+
+/**
+ * Uma chamada ao modelo. Devolve os campos já interpretados ou null quando a
+ * resposta não traz JSON utilizável.
+ */
+async function lerComModelo(ia: Ai, modelo: string, prompt: string): Promise<DadosExtraidos | null> {
+  try {
+    const resposta = (await ia.run(modelo as never, {
+      messages: [
+        { role: 'system', content: 'Você responde apenas JSON válido.' },
+        { role: 'user', content: prompt },
+      ],
+      max_tokens: 400,
+    } as never)) as RespostaExtracao;
+
+    // Modelos antigos devolvem `response` como string; os de chat completions
+    // devolvem `choices[0].message.content`; o llama-3.3 devolve `response` como
+    // objeto já parseado. Ler só a string quebrava a extração sem erro visível.
+    const direto = resposta?.response;
+    const texto =
+      typeof direto === 'string'
+        ? direto
+        : Array.isArray(resposta?.choices)
+          ? (resposta.choices[0]?.message?.content ?? '')
+          : '';
+
+    const json =
+      texto.match(/\{[\s\S]*\}/)?.[0] ?? (typeof direto === 'object' ? JSON.stringify(direto) : null);
+    if (!json) return null;
+    return JSON.parse(json) as DadosExtraidos;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Refina a leitura com Workers AI quando a heurística não encontrou município ou casos.
+ * Tenta o modelo principal e, se ele falhar, a reserva. Qualquer falha das duas
+ * mantém o resultado heurístico.
+ */
 export async function refinarComIA(
   item: ItemFeed,
   base: Extracao,
@@ -329,50 +385,35 @@ export async function refinarComIA(
     'municipio (nome exato de um município do RJ ou null), casos (inteiro de casos confirmados noticiados, 0 se não houver),',
     'escopo ("municipal" ou "estadual" quando a notícia tratar o estado todo).',
     '',
+    'Regras que você deve seguir:',
+    '- O município é o do caso, não o que a matéria cita como sem registros ou como comparação.',
+    '- "Rio de Janeiro" sozinho é ambíguo: use null e escopo "estadual" quando o texto falar do estado.',
+    '- Se a matéria soma vários municípios num único total, use municipio null.',
+    '- casos é o total acumulado de casos confirmados; doses de vacina e casos suspeitos não contam.',
+    '- Se não houver número de casos, use 0.',
+    '',
     `TÍTULO: ${item.titulo}`,
     `RESUMO: ${item.descricao.slice(0, 900)}`,
   ].join('\n');
 
-  try {
-    const resposta = (await ia.run(modelo, {
-      messages: [
-        { role: 'system', content: 'Você responde apenas JSON válido.' },
-        { role: 'user', content: prompt },
-      ],
-      max_tokens: 200,
-    })) as RespostaExtracao;
-
-    // Modelos antigos devolvem `response` como string; os de chat completions
-    // devolvem `choices[0].message.content`. E o llama-3.3 devolve `response` como
-    // objeto já parseado, então ler só `.response` como string quebrava a extração
-    // sem dar erro visível: todo item caía de volta na heurística.
-    const direto = resposta?.response;
-    const texto =
-      typeof direto === 'string'
-        ? direto
-        : Array.isArray(resposta?.choices)
-          ? (resposta.choices[0]?.message?.content ?? '')
-          : '';
-
-    const json = texto.match(/\{[\s\S]*\}/)?.[0] ?? (typeof direto === 'object' ? JSON.stringify(direto) : null);
-    if (!json) return base;
-
-    const dados = JSON.parse(json) as { municipio?: string | null; casos?: number; escopo?: string };
-    const nome = typeof dados.municipio === 'string' ? acharMunicipio(dados.municipio) : null;
-    const casos = Number(dados.casos);
-    const municipio = nome?.municipio ?? null;
-
-    return {
-      municipioCodigo: municipio?.c ?? base.municipioCodigo,
-      municipioNome: municipio?.n ?? base.municipioNome,
-      escopo: dados.escopo === 'estadual' ? 'estadual' : municipio ? 'municipal' : base.escopo,
-      casos: Number.isInteger(casos) && casos >= 0 && casos < 200000 ? casos : base.casos,
-      tipo: base.tipo,
-      metodo: 'ia',
-    };
-  } catch {
-    return base;
+  let dados = await lerComModelo(ia, modelo, prompt);
+  if (!dados && modelo !== MODELO_EXTRACAO_RESERVA) {
+    dados = await lerComModelo(ia, MODELO_EXTRACAO_RESERVA, prompt);
   }
+  if (!dados) return base;
+
+  const nome = typeof dados.municipio === 'string' ? acharMunicipio(dados.municipio) : null;
+  const casos = Number(dados.casos);
+  const municipio = nome?.municipio ?? null;
+
+  return {
+    municipioCodigo: municipio?.c ?? base.municipioCodigo,
+    municipioNome: municipio?.n ?? base.municipioNome,
+    escopo: dados.escopo === 'estadual' ? 'estadual' : municipio ? 'municipal' : base.escopo,
+    casos: Number.isInteger(casos) && casos >= 0 && casos < 200000 ? casos : base.casos,
+    tipo: base.tipo,
+    metodo: 'ia',
+  };
 }
 
 export interface OcorrenciaNova {
