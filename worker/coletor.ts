@@ -1,12 +1,13 @@
 import { MUNICIPIOS_PRIORITARIOS, acharMunicipio, normalizar } from './municipios';
 
 const GOOGLE_NEWS = 'https://news.google.com/rss/search';
+const BING_NEWS = 'https://www.bing.com/news/search';
 const TERMOS = ['mpox', 'varíola dos macacos', 'monkeypox', 'varíola símia'];
 
 export interface Fonte {
   id: string;
   nome: string;
-  tipo: 'google_news' | 'rss';
+  tipo: 'google_news' | 'bing_news' | 'rss';
   url: string;
 }
 
@@ -16,11 +17,32 @@ function buscaGoogle(termo: string, contexto: string): string {
 }
 
 /**
+ * Agregador alternativo. O Google News passou a responder 503 para os IPs de saída do
+ * Cloudflare, então o Bing carrega a mesma função e responde de outro provedor.
+ */
+function buscaBing(termo: string, contexto: string): string {
+  const q = encodeURIComponent(`${termo} ${contexto}`);
+  return `${BING_NEWS}?q=${q}&format=RSS&setmkt=pt-BR`;
+}
+
+/**
  * Fontes monitoradas a cada execução. O Google News agrega veículos de todo o país e é a via mais
  * confiável para captar matérias locais; os feeds diretos cobrem o que escapa do agregador.
  */
 export function listarFontes(): Fonte[] {
   const fontes: Fonte[] = [
+    {
+      id: 'bing-estado',
+      nome: 'Bing News — mpox no Rio de Janeiro',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'Rio de Janeiro'),
+    },
+    {
+      id: 'bing-brasil',
+      nome: 'Bing News — mpox no Brasil',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'Brasil casos'),
+    },
     {
       id: 'google-estado',
       nome: 'Google News — mpox no Rio de Janeiro',

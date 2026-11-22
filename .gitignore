@@ -9,3 +9,4 @@ dist/
 .capy
 .collect-token
 *.local
+.pi/

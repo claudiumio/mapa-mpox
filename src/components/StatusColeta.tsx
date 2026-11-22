@@ -24,6 +24,13 @@ export default function StatusColeta({ painel }: Props) {
       ? 'atencao'
       : 'erro';
 
+  // Uma rodada em que só parte das fontes responde não é saudável, mesmo com status "concluida".
+  const classeNoticias = !execucao
+    ? 'atencao'
+    : execucao.fontes_erro > 0
+      ? 'atencao'
+      : 'ok';
+
   return (
     <section className="card">
       <h2>
@@ -59,7 +66,7 @@ export default function StatusColeta({ painel }: Props) {
       </div>
 
       <div className="bloco-fonte-dados">
-        <span className={`marcador ${execucao?.status === 'erro' ? 'erro' : 'ok'}`} />
+        <span className={`marcador ${classeNoticias}`} />
         <div className="bloco-conteudo">
           <div className="bloco-titulo">Notícias e boletins</div>
           <div className="bloco-sub">
@@ -68,8 +75,12 @@ export default function StatusColeta({ painel }: Props) {
               : 'primeira coleta em andamento'}
           </div>
           <div className="bloco-sub">coleta automática a cada 3 h</div>
-          {execucao?.status === 'erro' && (
-            <div className="bloco-sub">última rodada concluída com falhas em algumas fontes</div>
+          {execucao && execucao.fontes_erro > 0 && (
+            <div className="bloco-sub">
+              última rodada: {execucao.fontes_ok} de {execucao.fontes_ok + execucao.fontes_erro} fontes
+              responderam, {execucao.fontes_erro} falharam
+              <span className="selo-parcial">coleta parcial</span>
+            </div>
           )}
         </div>
       </div>

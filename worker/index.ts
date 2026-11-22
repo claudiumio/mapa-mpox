@@ -22,8 +22,8 @@ const LIMITE_OCORRENCIAS = 400;
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
 const FONTES_POR_RODADA = 10;
-/** Consultas ao Google News por rodada: o agregador limita IPs do Cloudflare quando vem em rajada. */
-const GOOGLE_POR_RODADA = 5;
+/** Consultas a agregadores por rodada: eles limitam IPs do Cloudflare quando vêm em rajada. */
+const AGREGADAS_POR_RODADA = 5;
 /** Chamadas de IA por rodada, para não consumir a cota de subrequests. */
 const MAX_CHAMADAS_IA = 3;
 
@@ -36,10 +36,10 @@ function fontesDaRodada(): Fonte[] {
   const todas = listarFontes();
   // Feeds diretos sempre rodam: não passam pelo agregador e respondem de forma estável.
   const diretas = todas.filter((f) => f.tipo === 'rss');
-  const agregadas = todas.filter((f) => f.tipo === 'google_news');
+  const agregadas = todas.filter((f) => f.tipo !== 'rss');
   const fixas = diretas;
   const rotativas = agregadas.slice(1); // a primeira consulta estadual roda sempre
-  const janela = Math.min(GOOGLE_POR_RODADA - 1, FONTES_POR_RODADA - fixas.length);
+  const janela = Math.min(AGREGADAS_POR_RODADA - 1, FONTES_POR_RODADA - fixas.length);
   const lotes = Math.max(1, Math.ceil(rotativas.length / Math.max(1, janela)));
   const rodada = Math.floor(Date.now() / (3 * 3600_000)) % lotes;
   return [
@@ -72,9 +72,10 @@ async function baixarFeed(url: string): Promise<Response> {
 async function lerFonte(fonte: Fonte): Promise<{ itens: ItemFeed[]; erro?: string }> {
   try {
     let resposta = await baixarFeed(fonte.url);
-    // O agregador responde 429/503 quando as consultas saem em sequência rápida.
-    if (resposta.status === 429 || resposta.status === 503) {
-      await new Promise((r) => setTimeout(r, 4000));
+    // O agregador responde 429/503 quando as consultas saem em sequência rápida, e às vezes
+    // por vários minutos seguidos. Insistir com espera crescente cobre a rajada passageira.
+    for (let tentativa = 0; tentativa < 2 && (resposta.status === 429 || resposta.status === 503); tentativa++) {
+      await new Promise((r) => setTimeout(r, 3000 * (tentativa + 1)));
       resposta = await baixarFeed(fonte.url);
     }
     if (!resposta.ok) return { itens: [], erro: `HTTP ${resposta.status}` };
@@ -312,7 +313,13 @@ export default {
 
       if (url.pathname === '/api/sincronizar-sinan' && request.method === 'POST') {
         const esperado = env.COLLECT_TOKEN;
-        if (esperado && request.headers.get('x-coletar-token') !== esperado) {
+        if (!esperado) {
+          return json(
+            { erro: 'Defina o segredo COLLECT_TOKEN para habilitar a sincronização sob demanda.' },
+            { status: 403 },
+          );
+        }
+        if (request.headers.get('x-coletar-token') !== esperado) {
           return json({ erro: 'Token inválido.' }, { status: 401 });
         }
         const corpo = (await request.json().catch(() => ({}))) as { paginas?: number };

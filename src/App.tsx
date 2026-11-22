@@ -133,7 +133,9 @@ export default function App() {
             <h2>
               <span className="num-secao">02</span>Mapa por município
             </h2>
-            <span className="dica">clique para filtrar as notícias por município</span>
+            <span className="dica">
+              clique no município para aproximar e filtrar as notícias · role para ampliar até a rua
+            </span>
           </div>
           {geojson ? (
             <MapaRJ
@@ -149,7 +151,9 @@ export default function App() {
           )}
           <p className="nota">
             Cores por casos confirmados oficiais (e-SUS Sinan, município de residência). Sem
-            registro oficial, o mapa usa o maior total noticiado.
+            registro oficial, o mapa usa o maior total noticiado. Ampliando até o nível de rua
+            aparecem os bairros do OpenStreetMap, mas sem cor por casos: os microdados oficiais
+            trazem apenas o município de residência, não o bairro.
           </p>
         </section>
 
