@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mpox-rj-painel",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-11-01",
+  "observability": {
+    "enabled": true
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mpox-rj",
+      "database_id": "278e1459-019f-4c75-a2ec-d83f78b9d619",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "ai": {
+    "binding": "AI"
+  },
+  "triggers": {
+    "crons": ["17 */3 * * *", "5 * * * *"]
+  },
+  "vars": {
+    "MODELO_IA": "@cf/meta/llama-3.1-8b-instruct"
+  }
+}

@@ -1,0 +1,350 @@
+import { consultarOficial, sincronizarVarias } from './sinan';
+import {
+  ehDoRio,
+  ehSobreMpox,
+  extrairPorHeuristica,
+  interpretarFeed,
+  listarFontes,
+  montarOcorrencia,
+  refinarComIA,
+} from './coletor';
+import type { Fonte, ItemFeed } from './coletor';
+
+export interface Env {
+  DB: D1Database;
+  ASSETS: Fetcher;
+  AI?: Ai;
+  MODELO_IA?: string;
+  COLLECT_TOKEN?: string;
+}
+
+const LIMITE_OCORRENCIAS = 400;
+const TIMEOUT_FONTE_MS = 12000;
+/** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
+const FONTES_POR_RODADA = 10;
+/** Consultas ao Google News por rodada: o agregador limita IPs do Cloudflare quando vem em rajada. */
+const GOOGLE_POR_RODADA = 5;
+/** Chamadas de IA por rodada, para não consumir a cota de subrequests. */
+const MAX_CHAMADAS_IA = 3;
+
+/**
+ * Escolhe as fontes desta rodada. As três primeiras (visão estadual e nacional) rodam sempre;
+ * as demais alternam entre execuções, então todas são varridas ao longo do dia sem estourar o
+ * limite de subrequests de uma única invocação.
+ */
+function fontesDaRodada(): Fonte[] {
+  const todas = listarFontes();
+  // Feeds diretos sempre rodam: não passam pelo agregador e respondem de forma estável.
+  const diretas = todas.filter((f) => f.tipo === 'rss');
+  const agregadas = todas.filter((f) => f.tipo === 'google_news');
+  const fixas = diretas;
+  const rotativas = agregadas.slice(1); // a primeira consulta estadual roda sempre
+  const janela = Math.min(GOOGLE_POR_RODADA - 1, FONTES_POR_RODADA - fixas.length);
+  const lotes = Math.max(1, Math.ceil(rotativas.length / Math.max(1, janela)));
+  const rodada = Math.floor(Date.now() / (3 * 3600_000)) % lotes;
+  return [
+    ...fixas,
+    agregadas[0],
+    ...rotativas.slice(rodada * janela, (rodada + 1) * janela),
+  ].filter(Boolean);
+}
+
+interface ResumoFonte {
+  id: string;
+  nome: string;
+  tipo: string;
+  status: 'ok' | 'erro';
+  itens: number;
+  erro?: string;
+}
+
+/** Baixa um feed e devolve os itens já interpretados. Falhas de rede viram erro da fonte, não da coleta. */
+async function baixarFeed(url: string): Promise<Response> {
+  return fetch(url, {
+    headers: {
+      'User-Agent': 'PainelMpoxRJ/1.0 (+monitoramento epidemiologico)',
+      Accept: 'application/rss+xml, application/xml, text/xml, */*',
+    },
+    signal: AbortSignal.timeout(TIMEOUT_FONTE_MS),
+  });
+}
+
+async function lerFonte(fonte: Fonte): Promise<{ itens: ItemFeed[]; erro?: string }> {
+  try {
+    let resposta = await baixarFeed(fonte.url);
+    // O agregador responde 429/503 quando as consultas saem em sequência rápida.
+    if (resposta.status === 429 || resposta.status === 503) {
+      await new Promise((r) => setTimeout(r, 4000));
+      resposta = await baixarFeed(fonte.url);
+    }
+    if (!resposta.ok) return { itens: [], erro: `HTTP ${resposta.status}` };
+    const xml = await resposta.text();
+    return { itens: interpretarFeed(xml, fonte.nome) };
+  } catch (e) {
+    return { itens: [], erro: e instanceof Error ? e.message : 'falha desconhecida' };
+  }
+}
+
+interface ResultadoColeta {
+  execucaoId: number;
+  fontes: ResumoFonte[];
+  itensLidos: number;
+  itensRelevantes: number;
+  itensNovos: number;
+}
+
+/**
+ * Uma rodada do coletor: lê todas as fontes, filtra o que é sobre mpox, extrai município/casos
+ * e grava o que ainda não existe. Idempotente — rodar de novo não duplica matérias.
+ */
+export async function executarColeta(env: Env): Promise<ResultadoColeta> {
+  const iniciadaEm = new Date().toISOString();
+  const abertura = await env.DB.prepare(
+    `INSERT INTO execucoes (iniciada_em, status) VALUES (?, 'em_andamento') RETURNING id`,
+  )
+    .bind(iniciadaEm)
+    .first<{ id: number }>();
+  const execucaoId = abertura?.id ?? 0;
+
+  const fontes = fontesDaRodada();
+  const resumos: ResumoFonte[] = [];
+  let itensLidos = 0;
+  let itensRelevantes = 0;
+  let itensNovos = 0;
+  let chamadasIa = 0;
+
+  try {
+    for (const [indice, fonte] of fontes.entries()) {
+      if (indice > 0) await new Promise((r) => setTimeout(r, 600));
+      const { itens, erro } = await lerFonte(fonte);
+      itensLidos += itens.length;
+
+      const relevantes = itens.filter((i) => {
+        const texto = `${i.titulo} ${i.descricao}`;
+        return ehSobreMpox(texto) && ehDoRio(i.titulo);
+      });
+      itensRelevantes += relevantes.length;
+
+      for (const item of relevantes) {
+        const base = extrairPorHeuristica(item);
+        const podeUsarIa = chamadasIa < MAX_CHAMADAS_IA;
+        if (podeUsarIa) chamadasIa++;
+        const extracao = podeUsarIa
+          ? await refinarComIA(item, base, env.AI, env.MODELO_IA ?? '@cf/meta/llama-3.1-8b-instruct')
+          : base;
+        const ocorrencia = montarOcorrencia(item, extracao, new Date().toISOString());
+
+        const resultado = await env.DB.prepare(
+          `INSERT INTO ocorrencias
+             (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, casos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT DO NOTHING`,
+        )
+          .bind(
+            ocorrencia.id,
+            ocorrencia.tituloChave,
+            ocorrencia.municipioCodigo,
+            ocorrencia.municipioNome,
+            ocorrencia.escopo,
+            ocorrencia.tipo,
+            ocorrencia.casos,
+            ocorrencia.titulo,
+            ocorrencia.fonte,
+            ocorrencia.url,
+            ocorrencia.trecho,
+            ocorrencia.publicadoEm,
+            ocorrencia.coletadoEm,
+            ocorrencia.metodo,
+          )
+          .run();
+
+        if (resultado.meta.changes > 0) itensNovos++;
+      }
+
+      resumos.push({
+        id: fonte.id,
+        nome: fonte.nome,
+        tipo: fonte.tipo,
+        status: erro ? 'erro' : 'ok',
+        itens: itens.length,
+        erro,
+      });
+    }
+
+    const comErro = resumos.filter((r) => r.status === 'erro').length;
+    await env.DB.prepare(
+      `UPDATE execucoes SET finalizada_em = ?, status = ?, fontes_ok = ?, fontes_erro = ?,
+         itens_lidos = ?, itens_relevantes = ?, itens_novos = ?, erro = ?
+       WHERE id = ?`,
+    )
+      .bind(
+        new Date().toISOString(),
+        comErro === resumos.length && resumos.length > 0 ? 'erro' : 'concluida',
+        resumos.length - comErro,
+        comErro,
+        itensLidos,
+        itensRelevantes,
+        itensNovos,
+        comErro > 0 ? resumos.filter((r) => r.erro).map((r) => `${r.id}: ${r.erro}`).join('; ') : null,
+        execucaoId,
+      )
+      .run();
+
+    return { execucaoId, fontes: resumos, itensLidos, itensRelevantes, itensNovos };
+  } catch (e) {
+    const mensagem = e instanceof Error ? e.message : 'erro desconhecido';
+    await env.DB.prepare(`UPDATE execucoes SET finalizada_em = ?, status = 'erro', erro = ? WHERE id = ?`)
+      .bind(new Date().toISOString(), mensagem, execucaoId)
+      .run();
+    throw e;
+  }
+}
+
+const json = (dados: unknown, init: ResponseInit = {}) =>
+  new Response(JSON.stringify(dados), {
+    ...init,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...init.headers },
+  });
+
+async function painel(env: Env) {
+  const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, municipio_codigo, municipio_nome, escopo, tipo, casos, titulo, fonte, url, trecho,
+              publicado_em, coletado_em, metodo
+       FROM ocorrencias
+       ORDER BY COALESCE(publicado_em, coletado_em) DESC
+       LIMIT ?`,
+    )
+      .bind(LIMITE_OCORRENCIAS)
+      .all(),
+
+    // Casos por município usam o MAIOR valor noticiado, não a soma: boletins subsequentes
+    // repetem o acumulado, então somar multiplicaria os mesmos casos.
+    env.DB.prepare(
+      `SELECT municipio_codigo AS codigo, MAX(municipio_nome) AS nome, MAX(casos) AS casos,
+              COUNT(*) AS registros, MAX(COALESCE(publicado_em, coletado_em)) AS ultima
+       FROM ocorrencias
+       WHERE municipio_codigo IS NOT NULL
+       GROUP BY municipio_codigo`,
+    ).all(),
+
+    env.DB.prepare(
+      `SELECT dia, SUM(max_casos) AS casos FROM (
+         SELECT substr(COALESCE(publicado_em, coletado_em), 1, 10) AS dia,
+                municipio_codigo,
+                MAX(casos) AS max_casos
+         FROM ocorrencias
+         WHERE municipio_codigo IS NOT NULL
+         GROUP BY dia, municipio_codigo
+       )
+       GROUP BY dia
+       ORDER BY dia`,
+    ).all(),
+
+    env.DB.prepare(`SELECT tipo, COUNT(*) AS total FROM ocorrencias GROUP BY tipo`).all(),
+
+    env.DB.prepare(
+      `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
+              itens_relevantes, itens_novos, erro
+       FROM execucoes ORDER BY iniciada_em DESC LIMIT 1`,
+    ).all(),
+
+    env.DB.prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM ocorrencias) AS registros,
+         (SELECT COUNT(DISTINCT municipio_codigo) FROM ocorrencias WHERE municipio_codigo IS NOT NULL) AS municipios,
+         (SELECT COUNT(*) FROM ocorrencias WHERE escopo = 'estadual') AS estaduais,
+         (SELECT MAX(COALESCE(publicado_em, coletado_em)) FROM ocorrencias) AS ultima`,
+    ).first(),
+  ]);
+
+  const municipios = porMunicipio.results as { codigo: string; nome: string; casos: number; registros: number; ultima: string }[];
+  const totalCasos = municipios.reduce((s, m) => s + (m.casos ?? 0), 0);
+
+  const oficial = await consultarOficial(env);
+
+  return {
+    geradoEm: new Date().toISOString(),
+    totalCasos,
+    oficial,
+    registros: (totais?.registros as number) ?? 0,
+    municipiosAfetados: (totais?.municipios as number) ?? 0,
+    estaduais: (totais?.estaduais as number) ?? 0,
+    ultimaPublicacao: (totais?.ultima as string) ?? null,
+    ocorrencias: ocorrencias.results,
+    porMunicipio: municipios,
+    porDia: porDia.results,
+    porTipo: porTipo.results,
+    ultimaExecucao: execucoes.results[0] ?? null,
+    fontes: [
+      { id: 'sinan-dados-abertos', nome: 'Ministério da Saúde — e-SUS Sinan (API oficial)', tipo: 'sinan' },
+      ...listarFontes().map((f) => ({ id: f.id, nome: f.nome, tipo: f.tipo })),
+    ],
+    fontesPorRodada: fontesDaRodada().map((f) => f.id),
+  };
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+
+    if (!url.pathname.startsWith('/api/')) {
+      return env.ASSETS.fetch(request);
+    }
+
+    try {
+      if (url.pathname === '/api/painel' && request.method === 'GET') {
+        return json(await painel(env));
+      }
+
+      if (url.pathname === '/api/coletar' && request.method === 'POST') {
+        const esperado = env.COLLECT_TOKEN;
+        const recebido = request.headers.get('x-coletar-token');
+        if (!esperado) {
+          return json({ erro: 'Defina o segredo COLLECT_TOKEN para habilitar a coleta sob demanda.' }, { status: 403 });
+        }
+        if (recebido !== esperado) {
+          return json({ erro: 'Token inválido.' }, { status: 401 });
+        }
+        const resultado = await executarColeta(env);
+        return json(resultado);
+      }
+
+      if (url.pathname === '/api/sincronizar-sinan' && request.method === 'POST') {
+        const esperado = env.COLLECT_TOKEN;
+        if (esperado && request.headers.get('x-coletar-token') !== esperado) {
+          return json({ erro: 'Token inválido.' }, { status: 401 });
+        }
+        const corpo = (await request.json().catch(() => ({}))) as { paginas?: number };
+        const paginas = Math.min(Math.max(1, Math.floor(Number(corpo.paginas) || 1)), 12);
+        const resultados = await sincronizarVarias(env, paginas);
+        return json({ resultados });
+      }
+
+      if (url.pathname === '/api/execucoes' && request.method === 'GET') {
+        const { results } = await env.DB.prepare(
+          `SELECT * FROM execucoes ORDER BY iniciada_em DESC LIMIT 20`,
+        ).all();
+        return json(results);
+      }
+
+      return json({ erro: 'recurso não encontrado' }, { status: 404 });
+    } catch (e) {
+      return json(
+        { erro: e instanceof Error ? e.message : 'erro interno', },
+        { status: 500 },
+      );
+    }
+  },
+
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    // Horária: algumas páginas da API oficial do e-SUS Sinan por invocação
+    // (varredura completa em cerca de um dia, poupando créditos do Workers).
+    // A cada 3h: coleta de notícias e boletins.
+    if (controller.cron === '5 * * * *') {
+      ctx.waitUntil(sincronizarVarias(env, 4));
+    } else {
+      ctx.waitUntil(executarColeta(env));
+    }
+  },
+};

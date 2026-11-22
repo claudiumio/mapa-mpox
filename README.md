@@ -1,0 +1,94 @@
+# Painel Mpox — Rio de Janeiro
+
+Painel de monitoramento de mpox nos 92 municípios fluminenses. Mapa coroplético e dashboard
+alimentados **exclusivamente por coleta automática** de notícias e boletins — não há lançamento
+manual de dados.
+
+## Como funciona
+
+```
+Cron */3h ─ coleta de notícias
+  23 fontes: Google News (estado, municípios e sites oficiais), Agência Brasil,
+  G1 Rio e CONASS · filtra mpox + RJ · extrai município/casos/tipo
+  (Workers AI quando a heurística não acha) · grava no D1 sem duplicar
+
+Cron horária � sincronização oficial (e-SUS Sinan / Ministério da Saúde)
+  4 páginas da API apidadosabertos.saude.gov.br por invocação,
+  agregando os residentes do RJ; varredura completa (~75 páginas)
+  fecha sozinha em cerca de um dia e recomeça
+
+D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 30s)
+```
+
+No mapa, cada município mostra os **casos confirmados oficiais** do e-SUS
+Sinan; quando não há, cai para o maior valor noticiado.
+
+## Regras de extração
+
+Os dados reais expuseram armadilhas que o coletor trata explicitamente:
+
+- **"Rio de Janeiro" é estado e capital.** O nome só é atribuído à capital quando nenhum outro
+  município é citado e não há marcador de âmbito estadual ("estado soma", "todo o estado", "SES-RJ").
+- **Totais regionais não pertencem a uma cidade.** "Niterói, São Gonçalo e Maricá somam 50 casos"
+  vira ocorrência estadual, não de São Gonçalo.
+- **Número de casos não é idade nem ano.** "homem de 28 anos" e "2026" são descartados; "confirma
+  caso" conta como 1.
+- **Sufixo do veículo não é lugar.** "… - Diário de Petrópolis" não faz a matéria ser de Petrópolis.
+- **Notícia de outro estado é descartada.** O título precisa citar o Rio ou um município fluminense.
+
+No mapa, cada município usa o **maior** número noticiado, não a soma: boletins sucessivos repetem
+o acumulado, e somar multiplicaria os mesmos casos.
+
+## Rodando localmente
+
+```bash
+pnpm install
+pnpm build
+npx wrangler d1 migrations apply mpox-rj --local
+npx wrangler dev --port 8787
+```
+
+Crie `.dev.vars` com `COLLECT_TOKEN=qualquer-coisa` para disparar a coleta sob demanda:
+
+```bash
+curl -X POST http://localhost:8787/api/coletar -H "x-coletar-token: qualquer-coisa"
+```
+
+## Deploy
+
+```bash
+npx wrangler login
+npx wrangler d1 create mpox-rj            # copie o database_id para wrangler.jsonc
+npx wrangler d1 migrations apply mpox-rj --remote
+npx wrangler secret put COLLECT_TOKEN     # protege a coleta sob demanda
+pnpm deploy
+```
+
+Crons declarados em `wrangler.jsonc`: `17 */3 * * *` (notícias) e `5 * * * *`
+(SINAN, 4 páginas por invocação para poupar créditos do Workers).
+
+Observação: o Google News às vezes responde 429/503 aos IPs do Cloudflare. Os
+feeds diretos (Agência Brasil, G1, CONASS) não sofrem disso e rodam sempre; o
+cron segue tentando o agregador a cada 3 horas com backoff.
+
+## API
+
+| Método | Rota            | Descrição                                                      |
+| ------ | --------------- | -------------------------------------------------------------- |
+| GET    | `/api/painel`   | Agregados, ocorrências, status da última coleta e fontes        |
+| GET    | `/api/execucoes`| Histórico das 20 últimas rodadas do coletor                     |
+| POST   | `/api/coletar`  | Dispara uma coleta de notícias agora (token)                    |
+| POST   | `/api/sincronizar-sinan` | Adianta a sincronização oficial (token, até 12 páginas) |
+
+## Estrutura
+
+```
+worker/
+  index.ts        Rotas, cron e orquestração da coleta
+  coletor.ts      Fontes, parsing de RSS, extração de município/casos/tipo
+  municipios.ts   92 municípios do IBGE + reconhecimento de nomes no texto
+  tipos.ts        Tipos compartilhados
+migrations/       Schema do D1
+src/              Frontend (React + Vite + TypeScript)
+public/           Malha municipal (GeoJSON do IBGE)
+```
