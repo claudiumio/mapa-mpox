@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatarData } from '../format';
 import { limparTituloAgregador, trechoUtil } from '../texto';
@@ -20,6 +20,7 @@ export default function Noticias({ painel, carregando, erro }: Props) {
   const [tipo, setTipo] = useState<FiltroTipo>('todos');
   const [municipio, setMunicipio] = useState('');
   const [visiveis, setVisiveis] = useState(ITENS_POR_PAGINA);
+  const detalheRef = useRef<HTMLElement | null>(null);
 
   const ocorrencias = painel?.ocorrencias ?? [];
   const selecionadaId = parametros.get('noticia');
@@ -43,6 +44,14 @@ export default function Noticias({ painel, carregando, erro }: Props) {
   }, [ocorrencias, tipo, municipio, busca]);
 
   const selecionada = filtradas.find((o) => o.id === selecionadaId) ?? null;
+
+  // No layout estreito o detalhe aparece acima da lista. Sem rolar até ele, quem
+  // clica num item lá embaixo não vê nada acontecer.
+  useEffect(() => {
+    if (!selecionadaId) return;
+    if (window.innerWidth > 1000) return;
+    detalheRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [selecionadaId]);
 
   const abrir = (o: Ocorrencia) => {
     const proximos = new URLSearchParams(parametros);
@@ -178,7 +187,7 @@ export default function Noticias({ painel, carregando, erro }: Props) {
           </ul>
 
           {selecionada && (
-            <aside className="noticia-detalhe" aria-live="polite">
+            <aside className="noticia-detalhe" aria-live="polite" ref={detalheRef}>
               <div className="noticia-detalhe-topo">
                 <span className={`badge ${selecionada.tipo}`}>
                   {selecionada.tipo === 'noticia' ? 'Notícia' : 'Boletim'}
