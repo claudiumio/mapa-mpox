@@ -129,17 +129,15 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
               <span className="confianca-pct">{Math.round(d.confianca * 100)}%</span>
             </div>
             <p className="confianca-motivo">{d.motivo}</p>
-            <span className="confianca-fonte">
-              {d.modelo} · {desdeQuando(d.criadaEm)}
-            </span>
+            <span className="confianca-fonte">{desdeQuando(d.criadaEm)}</span>
           </li>
         ))}
       </ul>
 
       <p className="nota">
         Cada número passa por regras que barram o impossível (total acima da população,
-        número fora de escala) e por um modelo que confirma se o trecho da matéria
-        sustenta aquele total. O modelo só pode rebaixar a confiança, nunca promover um
+        número fora de escala) e por uma checagem que confirma se o trecho da matéria
+        sustenta aquele total. A checagem só pode rebaixar a confiança, nunca promover um
         dado que as regras reprovaram. Números marcados como revisar não entram nas cores
         do mapa.
       </p>
