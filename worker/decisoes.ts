@@ -193,6 +193,92 @@ export interface AmbienteJuiz {
   AI?: Ai;
   MODELO_IA?: string;
   MODELO_DECISAO?: string;
+  /** Chave do provedor de modelos de decisão por HTTP (opcional). */
+  JUIZ_API_KEY?: string;
+  JUIZ_URL?: string;
+  JUIZ_MODELO?: string;
+}
+
+const URL_DECISAO_PADRAO = 'https://api.cheaperinference.com/v1/decisions';
+const MODELO_DECISAO_HTTP_PADRAO = 'd1.2-ultra';
+
+interface RespostaDecisaoHTTP {
+  answers?: { name?: string | null; type?: string; probability?: number }[];
+}
+
+/**
+ * Modelo de decisão servido por HTTP. Recebe o estado como texto e perguntas
+ * tipadas (`predicate`), e devolve uma probabilidade por pergunta — sem gerar
+ * texto. É o mesmo contrato dos modelos de decisão da Cloudflare, então o resto
+ * do juiz não muda.
+ */
+async function julgarPorDecisaoHTTP(
+  entrada: Entrada,
+  env: AmbienteJuiz,
+): Promise<{ lido: Record<string, boolean>; probs: Record<string, number> } | null> {
+  if (!env.JUIZ_API_KEY) return null;
+
+  const estado = [
+    `Título: ${entrada.titulo}`,
+    `Trecho: ${entrada.trecho.slice(0, 1800)}`,
+    `Número proposto: ${entrada.casos}`,
+    `Município: ${entrada.municipioNome ?? 'não identificado'}`,
+  ].join('\n');
+
+  const perguntas = [
+    {
+      name: 'mesmoAssunto',
+      type: 'predicate',
+      instructions: 'O texto trata de mpox (varíola dos macacos)?',
+    },
+    {
+      name: 'numeroConfere',
+      type: 'predicate',
+      // Citar o município na pergunta é o que separa "110 casos em Niterói" de
+      // "110 casos em São Gonçalo" quando a matéria cita as duas cidades.
+      instructions: `O número ${entrada.casos} aparece no texto associado a casos de mpox em ${entrada.municipioNome ?? 'território não identificado'}?`,
+    },
+    {
+      name: 'totalAcumulado',
+      type: 'predicate',
+      instructions: `O número ${entrada.casos} representa o total acumulado de casos de ${entrada.municipioNome ?? 'daquele território'}, e não casos novos, descartados, vacinas ou outro número?`,
+    },
+  ];
+
+  try {
+    const resposta = await fetch(env.JUIZ_URL ?? URL_DECISAO_PADRAO, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${env.JUIZ_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: env.JUIZ_MODELO ?? MODELO_DECISAO_HTTP_PADRAO,
+        input: estado,
+        questions: perguntas,
+      }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!resposta.ok) return null;
+
+    const corpo = (await resposta.json()) as RespostaDecisaoHTTP;
+    const respostas = corpo?.answers;
+    if (!Array.isArray(respostas) || respostas.length === 0) return null;
+
+    const lido: Record<string, boolean> = {};
+    const probs: Record<string, number> = {};
+    // A API devolve por posição; o nome vem preenchido quando a pergunta o traz.
+    respostas.forEach((item, indice) => {
+      const nome = item.name ?? perguntas[indice]?.name;
+      if (!nome || typeof item.probability !== 'number') return;
+      probs[nome] = item.probability;
+      lido[nome] = item.probability >= 0.5;
+    });
+
+    return Object.keys(lido).length > 0 ? { lido, probs } : null;
+  } catch {
+    return null;
+  }
 }
 
 const PERGUNTAS = {
@@ -222,6 +308,47 @@ Responda SOMENTE com um JSON de uma linha, sem texto em volta:
 Regras: mesmoAssunto é falso se o texto não trata de mpox. totalAcumulado é verdadeiro
 só se o número representa o total acumulado de casos, não casos novos de uma semana.
 numeroConfere é verdadeiro só se o número aparece no texto associado a casos.`;
+
+/**
+ * Modelo de decisão servido pelo binding de IA da Cloudflare. Dispensa chave externa
+ * e é a reserva natural quando o provedor por HTTP não está configurado.
+ */
+async function julgarPorClef(
+  entrada: Entrada,
+  env: AmbienteJuiz,
+): Promise<{ lido: Record<string, boolean>; probs: Record<string, number> } | null> {
+  if (!env.AI) return null;
+  const idModelo = env.MODELO_DECISAO ?? MODELO_DECISAO;
+
+  try {
+    const resposta = (await env.AI.run(idModelo as never, {
+      // O corpo repete o seletor curto porque a família Clef o exige junto do id.
+      model: idModelo.split('/').pop() ?? 'clef-flash',
+      state: {
+        titulo: entrada.titulo,
+        trecho: entrada.trecho.slice(0, 1800),
+        numeroProposto: entrada.casos,
+        municipio: entrada.municipioNome ?? 'não identificado',
+      },
+      questions: PERGUNTAS,
+    } as never)) as RespostaDecisao;
+
+    const respostas = resposta?.answers;
+    if (!respostas) return null;
+
+    const lido: Record<string, boolean> = {};
+    const probs: Record<string, number> = {};
+    for (const chave of ['mesmoAssunto', 'totalAcumulado', 'numeroConfere'] as const) {
+      const item = respostas[chave];
+      if (typeof item?.noul !== 'number') continue;
+      probs[chave] = item.noul;
+      lido[chave] = item.noul >= 0.5;
+    }
+    return Object.keys(lido).length > 0 ? { lido, probs } : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Reserva: usado apenas se o modelo de decisão não estiver disponível na conta. */
 async function julgarPorChat(
@@ -287,45 +414,22 @@ export async function julgar(
     },
   };
 
-  if (!env.AI || base.veredito === 'rejeitada') return { decisao, fonte: 'regras' };
+  if (base.veredito === 'rejeitada') return { decisao, fonte: 'regras' };
+  if (!env.AI && !env.JUIZ_API_KEY) return { decisao, fonte: 'regras' };
 
-  // Caminho principal: perguntas tipadas, resposta em probabilidade.
-  let parecer: { mesmoAssunto?: boolean; totalAcumulado?: boolean; numeroConfere?: boolean } | null = null;
-  let probabilidades: Record<string, number> | null = null;
-  let usado = MODELO_DECISAO;
+  // Ordem de preferência: modelo de decisão por HTTP (melhor acurácia medida),
+  // modelo de decisão da Cloudflare (dispensa chave) e, por último, chat.
+  const doHTTP = await julgarPorDecisaoHTTP(entrada, env);
+  const doClef = doHTTP ? null : await julgarPorClef(entrada, env);
+  const doModelo = doHTTP ?? doClef;
 
-  const idModelo = env.MODELO_DECISAO ?? MODELO_DECISAO;
+  let parecer: { mesmoAssunto?: boolean; totalAcumulado?: boolean; numeroConfere?: boolean } | null =
+    doModelo ? doModelo.lido : null;
+  const probabilidades: Record<string, number> | null = doModelo ? doModelo.probs : null;
+  let usado = doHTTP
+    ? (env.JUIZ_MODELO ?? MODELO_DECISAO_HTTP_PADRAO)
+    : (env.MODELO_DECISAO ?? MODELO_DECISAO);
 
-  try {
-    const resposta = (await env.AI.run(idModelo as never, {
-      // O corpo repete o seletor curto porque a família Clef o exige junto do id.
-      model: idModelo.split('/').pop() ?? 'clef-flash',
-      state: {
-        titulo: entrada.titulo,
-        trecho: entrada.trecho.slice(0, 1800),
-        numeroProposto: entrada.casos,
-        municipio: entrada.municipioNome ?? 'não identificado',
-      },
-      questions: PERGUNTAS,
-    } as never)) as RespostaDecisao;
-
-    const respostas = resposta?.answers;
-    if (respostas) {
-      probabilidades = {};
-      parecer = {};
-      for (const chave of ['mesmoAssunto', 'totalAcumulado', 'numeroConfere'] as const) {
-        const item = respostas[chave];
-        if (typeof item?.noul === 'number') {
-          probabilidades[chave] = item.noul;
-          parecer[chave] = item.noul >= 0.5;
-        }
-      }
-    }
-  } catch {
-    parecer = null;
-  }
-
-  // Reserva: se o modelo de decisão não estiver disponível, tenta o de chat.
   if (!parecer) {
     parecer = await julgarPorChat(entrada, env);
     usado = env.MODELO_IA ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
