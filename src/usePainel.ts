@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getJSON } from './api';
+import { ErroApi, getJSON } from './api';
 import type { ColecaoGeo, Painel } from './types';
 
 const INTERVALO_ATUALIZACAO_MS = 180000;
+/** Teto do recuo quando a API pede para esperar. */
+const INTERVALO_MAXIMO_MS = 900000;
 
 interface Resultado {
   painel: Painel | null;
@@ -14,8 +16,11 @@ interface Resultado {
 
 /**
  * Busca o painel e a malha municipal, mantendo a atualização automática.
- * O filtro por município é resolvido no servidor: quem chama recebe o painel já
- * recortado, em vez de esconder linhas no cliente.
+ *
+ * O plano gratuito do Workers dá 100 mil requisições por dia, e cada chamada à
+ * API consome uma. Por isso o polling para quando a aba está oculta (o dado não
+ * muda mais rápido que isso), recua quando a API responde 429 e respeita o
+ * Retry-After que o servidor manda.
  */
 export function usePainel(municipioFoco: string | null): Resultado {
   const [painel, setPainel] = useState<Painel | null>(null);
@@ -23,14 +28,27 @@ export function usePainel(municipioFoco: string | null): Resultado {
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
 
+  const intervaloRef = useRef(INTERVALO_ATUALIZACAO_MS);
+  const timerRef = useRef<number | null>(null);
+  const ativoRef = useRef(true);
+
   const buscar = useCallback(async () => {
     try {
       const sufixo = municipioFoco ? `?municipio=${municipioFoco}` : '';
       const dados = await getJSON<Painel>(`/api/painel${sufixo}`);
       setPainel(dados);
       setErro(null);
-    } catch {
-      setErro('Não foi possível falar com a API do painel. Tentando de novo em instantes.');
+      intervaloRef.current = INTERVALO_ATUALIZACAO_MS;
+    } catch (e) {
+      if (e instanceof ErroApi && e.status === 429) {
+        const espera = (e.retryAfterSegundos ?? 60) * 1000;
+        intervaloRef.current = Math.min(INTERVALO_MAXIMO_MS, Math.max(INTERVALO_ATUALIZACAO_MS, espera));
+        setErro('Muitas consultas em pouco tempo. O painel volta a atualizar sozinho em instantes.');
+      } else {
+        // Recuo progressivo: não insiste a cada 3 min num servidor que já recusou.
+        intervaloRef.current = Math.min(INTERVALO_MAXIMO_MS, intervaloRef.current * 2);
+        setErro('Não foi possível falar com a API do painel. Tentando de novo em instantes.');
+      }
     } finally {
       setCarregando(false);
     }
@@ -48,15 +66,44 @@ export function usePainel(municipioFoco: string | null): Resultado {
     getJSON<ColecaoGeo>('/rj-municipios.geojson')
       .then(setGeojson)
       .catch(() => setGeojson(null));
+  }, []);
 
-    const timer = window.setInterval(() => buscarRef.current(), INTERVALO_ATUALIZACAO_MS);
-    const aoVoltar = () => {
-      if (document.visibilityState === 'visible') buscarRef.current();
+  // Um único temporizador que se reprograma com o intervalo corrente. Enquanto a
+  // aba estiver oculta não há agendamento, então visitante com a aba de fundo não
+  // consome cota nenhuma.
+  useEffect(() => {
+    const parar = () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
     };
-    document.addEventListener('visibilitychange', aoVoltar);
+
+    const agendar = () => {
+      parar();
+      if (!ativoRef.current) return;
+      timerRef.current = window.setTimeout(async () => {
+        await buscarRef.current();
+        agendar();
+      }, intervaloRef.current);
+    };
+
+    const aoMudarVisibilidade = () => {
+      ativoRef.current = document.visibilityState === 'visible';
+      if (ativoRef.current) {
+        // Voltou para a aba: atualiza uma vez e reprograma.
+        buscarRef.current().then(agendar);
+      } else {
+        parar();
+      }
+    };
+
+    document.addEventListener('visibilitychange', aoMudarVisibilidade);
+    if (document.visibilityState === 'visible') agendar();
+
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', aoVoltar);
+      parar();
+      document.removeEventListener('visibilitychange', aoMudarVisibilidade);
     };
   }, []);
 
