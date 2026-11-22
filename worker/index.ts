@@ -1,4 +1,5 @@
 import { consultarOficial, sincronizarVarias } from './sinan';
+import { julgar, listarDecisoes, registrarDecisao } from './decisoes';
 import {
   ehDoRio,
   ehSobreMpox,
@@ -92,6 +93,17 @@ interface ResultadoColeta {
   itensLidos: number;
   itensRelevantes: number;
   itensNovos: number;
+  /** Quantos números passaram pelo juiz e como cada um foi classificado. */
+  decisoes: { confirmadas: number; revisar: number; rejeitadas: number };
+}
+
+/** Maior total de casos já registrado por município, para o juiz comparar o novo número. */
+async function maximosPorMunicipio(env: Env): Promise<Map<string, number>> {
+  const { results } = await env.DB.prepare(
+    `SELECT municipio_codigo AS codigo, MAX(casos) AS maximo
+     FROM ocorrencias WHERE municipio_codigo IS NOT NULL GROUP BY municipio_codigo`,
+  ).all<{ codigo: string; maximo: number }>();
+  return new Map((results ?? []).map((r) => [r.codigo, r.maximo ?? 0]));
 }
 
 /**
@@ -109,6 +121,8 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
 
   const fontes = fontesDaRodada();
   const resumos: ResumoFonte[] = [];
+  const maximos = await maximosPorMunicipio(env);
+  const balanco = { confirmadas: 0, revisar: 0, rejeitadas: 0 };
   let itensLidos = 0;
   let itensRelevantes = 0;
   let itensNovos = 0;
@@ -159,7 +173,27 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
           )
           .run();
 
-        if (resultado.meta.changes > 0) itensNovos++;
+        if (resultado.meta.changes > 0) {
+          itensNovos++;
+          const { decisao } = await julgar(
+            {
+              ocorrenciaId: ocorrencia.id,
+              municipioCodigo: ocorrencia.municipioCodigo,
+              municipioNome: ocorrencia.municipioNome,
+              escopo: ocorrencia.escopo,
+              casos: ocorrencia.casos,
+              titulo: ocorrencia.titulo,
+              trecho: ocorrencia.trecho ?? '',
+              publicadoEm: ocorrencia.publicadoEm,
+            },
+            ocorrencia.municipioCodigo ? (maximos.get(ocorrencia.municipioCodigo) ?? 0) : 0,
+            env,
+          );
+          await registrarDecisao(env, decisao);
+          if (decisao.veredito === 'confirmada') balanco.confirmadas++;
+          else if (decisao.veredito === 'revisar') balanco.revisar++;
+          else balanco.rejeitadas++;
+        }
       }
 
       resumos.push({
@@ -173,6 +207,21 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
     }
 
     const comErro = resumos.filter((r) => r.status === 'erro').length;
+
+    // O estado da própria coleta também vira decisão: sem isso o painel exibe um
+    // número antigo sem dizer que a fonte parou de responder.
+    if (comErro > 0) {
+      await registrarDecisao(env, {
+        escopo: 'coleta',
+        referencia: String(execucaoId),
+        veredito: comErro === resumos.length ? 'rejeitada' : 'revisar',
+        confianca: comErro === resumos.length ? 0.9 : 0.6,
+        motivo: `${comErro} de ${resumos.length} fontes falharam nesta rodada`,
+        modelo: 'regras',
+        dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => `${r.id}: ${r.erro}`) },
+      });
+    }
+
     await env.DB.prepare(
       `UPDATE execucoes SET finalizada_em = ?, status = ?, fontes_ok = ?, fontes_erro = ?,
          itens_lidos = ?, itens_relevantes = ?, itens_novos = ?, erro = ?
@@ -191,7 +240,7 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
       )
       .run();
 
-    return { execucaoId, fontes: resumos, itensLidos, itensRelevantes, itensNovos };
+    return { execucaoId, fontes: resumos, itensLidos, itensRelevantes, itensNovos, decisoes: balanco };
   } catch (e) {
     const mensagem = e instanceof Error ? e.message : 'erro desconhecido';
     await env.DB.prepare(`UPDATE execucoes SET finalizada_em = ?, status = 'erro', erro = ? WHERE id = ?`)
@@ -207,16 +256,18 @@ const json = (dados: unknown, init: ResponseInit = {}) =>
     headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...init.headers },
   });
 
-async function painel(env: Env) {
-  const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais] = await Promise.all([
+async function painel(env: Env, municipioFoco: string | null) {
+  // O filtro opcional vai como parâmetro repetido, nunca concatenado na consulta.
+  const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista] = await Promise.all([
     env.DB.prepare(
       `SELECT id, municipio_codigo, municipio_nome, escopo, tipo, casos, titulo, fonte, url, trecho,
               publicado_em, coletado_em, metodo
        FROM ocorrencias
+       WHERE (? IS NULL OR municipio_codigo = ?)
        ORDER BY COALESCE(publicado_em, coletado_em) DESC
        LIMIT ?`,
     )
-      .bind(LIMITE_OCORRENCIAS)
+      .bind(municipioFoco, municipioFoco, LIMITE_OCORRENCIAS)
       .all(),
 
     // Casos por município usam o MAIOR valor noticiado, não a soma: boletins subsequentes
@@ -225,9 +276,11 @@ async function painel(env: Env) {
       `SELECT municipio_codigo AS codigo, MAX(municipio_nome) AS nome, MAX(casos) AS casos,
               COUNT(*) AS registros, MAX(COALESCE(publicado_em, coletado_em)) AS ultima
        FROM ocorrencias
-       WHERE municipio_codigo IS NOT NULL
+       WHERE municipio_codigo IS NOT NULL AND (? IS NULL OR municipio_codigo = ?)
        GROUP BY municipio_codigo`,
-    ).all(),
+    )
+      .bind(municipioFoco, municipioFoco)
+      .all(),
 
     env.DB.prepare(
       `SELECT dia, SUM(max_casos) AS casos FROM (
@@ -235,14 +288,21 @@ async function painel(env: Env) {
                 municipio_codigo,
                 MAX(casos) AS max_casos
          FROM ocorrencias
-         WHERE municipio_codigo IS NOT NULL
+         WHERE municipio_codigo IS NOT NULL AND (? IS NULL OR municipio_codigo = ?)
          GROUP BY dia, municipio_codigo
        )
        GROUP BY dia
        ORDER BY dia`,
-    ).all(),
+    )
+      .bind(municipioFoco, municipioFoco)
+      .all(),
 
-    env.DB.prepare(`SELECT tipo, COUNT(*) AS total FROM ocorrencias GROUP BY tipo`).all(),
+    env.DB.prepare(
+      `SELECT tipo, COUNT(*) AS total FROM ocorrencias
+       WHERE (? IS NULL OR municipio_codigo = ?) GROUP BY tipo`,
+    )
+      .bind(municipioFoco, municipioFoco)
+      .all(),
 
     env.DB.prepare(
       `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
@@ -257,6 +317,25 @@ async function painel(env: Env) {
          (SELECT COUNT(*) FROM ocorrencias WHERE escopo = 'estadual') AS estaduais,
          (SELECT MAX(COALESCE(publicado_em, coletado_em)) FROM ocorrencias) AS ultima`,
     ).first(),
+
+    // Série por semana epidemiológica vinda do Sinan: a base do diagrama de controle.
+    env.DB.prepare(
+      `SELECT ano, semana, SUM(confirmados) AS confirmados, SUM(notificacoes) AS notificacoes
+       FROM sinan_serie
+       WHERE (? IS NULL OR municipio_codigo = ?)
+       GROUP BY ano, semana
+       ORDER BY ano, semana`,
+    )
+      .bind(municipioFoco, municipioFoco)
+      .all(),
+
+    // Lista completa para o seletor do topo. Fica fora do filtro de propósito:
+    // alternar entre municípios é a operação mais comum do painel.
+    env.DB.prepare(
+      `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, populacao
+       FROM sinan_municipios
+       ORDER BY confirmados DESC, municipio_nome ASC`,
+    ).all(),
   ]);
 
   const municipios = porMunicipio.results as { codigo: string; nome: string; casos: number; registros: number; ultima: string }[];
@@ -266,7 +345,10 @@ async function painel(env: Env) {
 
   return {
     geradoEm: new Date().toISOString(),
+    municipioFoco,
+    listaMunicipios: lista.results ?? [],
     totalCasos,
+    serie: serie.results ?? [],
     oficial,
     registros: (totais?.registros as number) ?? 0,
     municipiosAfetados: (totais?.municipios as number) ?? 0,
@@ -295,7 +377,15 @@ export default {
 
     try {
       if (url.pathname === '/api/painel' && request.method === 'GET') {
-        return json(await painel(env));
+        const foco = url.searchParams.get('municipio');
+        return json(await painel(env, foco && /^\d{7}$/.test(foco) ? foco : null));
+      }
+
+      // Trilha de auditoria dos números: o que foi confirmado, o que pede revisão
+      // e o que foi rejeitado, com o motivo de cada veredito.
+      if (url.pathname === '/api/decisions' && request.method === 'GET') {
+        const limite = Number(url.searchParams.get('limite')) || 40;
+        return json(await listarDecisoes(env, limite));
       }
 
       if (url.pathname === '/api/coletar' && request.method === 'POST') {

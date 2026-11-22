@@ -25,7 +25,7 @@ export default function ListaOcorrencias({ ocorrencias, selecionado, onLimparFil
     <section className="card">
       <div className="card-cabecalho">
         <h2>
-          <span className="num-secao">06</span>
+          
           Notícias e boletins coletados
           <span className="contador">{itens.length}</span>
         </h2>

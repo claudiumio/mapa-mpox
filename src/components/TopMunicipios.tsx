@@ -7,13 +7,13 @@ interface Props {
 /** Ranking limpo dos municípios com mais casos confirmados (dado oficial). */
 export default function TopMunicipios({ painel }: Props) {
   const comCasos = (painel?.oficial?.porMunicipio ?? []).filter((m) => m.confirmados > 0);
-  const top = comCasos.slice(0, 8);
+  const top = comCasos.slice(0, 6);
   const maximo = top[0]?.confirmados ?? 1;
 
   return (
     <section className="card">
       <h2>
-        <span className="num-secao">03</span>Municípios com mais casos
+        Municípios com mais casos
       </h2>
       <p className="dica">confirmados oficiais, por município de residência</p>
 

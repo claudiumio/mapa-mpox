@@ -308,10 +308,12 @@ export default function MapaRJ({
     [onSelect],
   );
 
-  const voltarAoEstado = useCallback(() => {
-    onSelect(null);
+  // Voltar ao estado é um controle único, na faixa do topo. Aqui o mapa apenas acompanha
+  // a seleção, para não existirem dois botões com o mesmo efeito na mesma tela.
+  useEffect(() => {
+    if (selecionado) return;
     mapaRef.current?.flyTo(CENTRO_RJ, ZOOM_ESTADO, { duration: 0.8 });
-  }, [onSelect]);
+  }, [selecionado]);
 
   const dados = useMemo(() => geojson, [geojson]);
 
@@ -351,12 +353,6 @@ export default function MapaRJ({
           onSelect={onSelect}
         />
       </MapContainer>
-
-      {selecionado && (
-        <button type="button" className="mapa-voltar" onClick={voltarAoEstado}>
-          Ver o estado inteiro
-        </button>
-      )}
 
       <div className="legenda">
         <strong>Casos confirmados por município</strong>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   Area,
   AreaChart,
@@ -20,33 +20,49 @@ const ESTILO_TOOLTIP = {
   boxShadow: '0 1px 2px rgba(20,24,28,0.05)',
 } as const;
 
-/** Linha de estatísticas logo abaixo do cabeçalho. */
+/**
+ * Linha de estatísticas logo abaixo do cabeçalho. Com um município em foco os
+ * rótulos mudam de estado para município: dizer "no RJ" com número de Niterói
+ * seria o tipo de erro que destrói a confiança no painel.
+ */
 export function Estatisticas({ painel }: { painel: Painel | null }) {
-  const oficial = painel?.oficial?.estado;
-  const comCasos = (painel?.oficial?.porMunicipio ?? []).filter((m) => m.confirmados > 0).length;
+  const estado = painel?.oficial?.estado;
+  const municipios = painel?.oficial?.porMunicipio ?? [];
+  const foco = painel?.municipioFoco ? municipios.find((m) => m.codigo === painel.municipioFoco) : null;
+
+  const confirmados = foco ? foco.confirmados : (estado?.confirmados ?? 0);
+  const notificacoes = foco ? foco.notificacoes : (estado?.notificacoes ?? 0);
+  const provaveis = foco ? (foco.provaveis ?? 0) : (estado?.provaveis ?? 0);
+  const comCasos = municipios.filter((m) => m.confirmados > 0).length;
   const ultimaSemana = (painel?.ocorrencias ?? []).filter(
     (o) => Date.now() - Date.parse(o.coletado_em) < 7 * 24 * 60 * 60 * 1000,
   ).length;
+  const onde = foco ? foco.nome : 'no RJ';
 
   return (
     <div className="estatisticas">
       <div className="card estatistica principal">
-        <span className="rotulo">Casos confirmados no RJ</span>
-        <span className="valor">{(oficial?.confirmados ?? 0).toLocaleString('pt-BR')}</span>
+        <span className="rotulo">Casos confirmados {onde}</span>
+        <span className="valor">{confirmados.toLocaleString('pt-BR')}</span>
         <span className="detalhe">
-          e-SUS Sinan — Ministério da Saúde{oficial ? ` · sincronizado ${formatarData(oficial.concluidaEm.slice(0, 10))}` : ''}
+          e-SUS Sinan — Ministério da Saúde
+          {estado ? ` · sincronizado ${formatarData(estado.concluidaEm.slice(0, 10))}` : ''}
         </span>
       </div>
       <div className="card estatistica">
         <span className="rotulo">Municípios com casos</span>
-        <span className="valor">{comCasos} de 92</span>
+        <span className="valor">
+          {foco ? (foco.confirmados > 0 ? 'com casos' : 'sem casos') : `${comCasos} de 92`}
+        </span>
         <span className="detalhe">confirmados por município de residência</span>
       </div>
       <div className="card estatistica">
-        <span className="rotulo">Notificações no RJ</span>
-        <span className="valor">{(oficial?.notificacoes ?? 0).toLocaleString('pt-BR')}</span>
+        <span className="rotulo">Notificações {onde}</span>
+        <span className="valor">{notificacoes.toLocaleString('pt-BR')}</span>
         <span className="detalhe">
-          {oficial?.provaveis ? `${oficial.provaveis.toLocaleString('pt-BR')} ainda prováveis` : 'inclui casos em investigação'}
+          {provaveis > 0
+            ? `${provaveis.toLocaleString('pt-BR')} ainda prováveis`
+            : 'inclui casos em investigação'}
         </span>
       </div>
       <div className="card estatistica">
@@ -62,14 +78,25 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
   );
 }
 
-/** Série de casos noticiados por data (rede de notícias e boletins). */
+/**
+ * Casos confirmados por semana epidemiológica, da base oficial. É a série que
+ * alimenta o diagrama de controle: compara o período atual com o comportamento
+ * habitual, em vez de mostrar manchetes acumuladas que se repetem.
+ */
 export function SerieTemporal({ painel }: { painel: Painel | null }) {
   const serie = useMemo(
-    () => (painel?.porDia ?? []).map((p) => ({ data: formatarData(p.dia), casos: p.casos })),
+    () =>
+      (painel?.serie ?? [])
+        .filter((p) => p.semana >= 1 && p.semana <= 53)
+        .map((p) => ({
+          data: `SE ${p.semana}/${String(p.ano).slice(2)}`,
+          casos: p.confirmados,
+          notificacoes: p.notificacoes,
+        })),
     [painel],
   );
 
-  if (!painel || painel.registros === 0) {
+  if (!painel || serie.length === 0) {
     return null;
   }
 
@@ -77,9 +104,9 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
     <section className="card">
       <div className="card-cabecalho">
         <h2>
-          <span className="num-secao">05</span>Casos noticiados por data
+          Casos confirmados por semana epidemiológica
         </h2>
-        <span className="dica">rede de notícias e boletins — monitoramento automático</span>
+        <span className="dica">e-SUS Sinan · por data de início dos sintomas</span>
       </div>
       <div className="area-grafico">
         <ResponsiveContainer>
@@ -107,7 +134,7 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
             <Area
               type="monotone"
               dataKey="casos"
-              name="Casos"
+              name="Confirmados"
               stroke="#b3541e"
               strokeWidth={2}
               fill="url(#corSerie)"
@@ -116,8 +143,10 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
         </ResponsiveContainer>
       </div>
       <p className="nota">
-        Cada ponto soma, por dia, o maior total divulgado por município na rede de notícias.
-        Totais acumulados se repetem entre dias — a curva não equivale a casos novos.
+        Cada ponto conta os casos confirmados cuja data de início dos sintomas caiu
+        naquela semana epidemiológica, segundo o e-SUS Sinan. Semanas sem registro aparecem
+        com zero porque a notificação é a fonte, não a ocorrência do caso.
+        {painel.municipioFoco ? ' Série do município selecionado.' : ' Série do estado.'}
       </p>
     </section>
   );

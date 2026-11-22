@@ -1,4 +1,5 @@
 import { MUNICIPIOS } from './municipios';
+import { POPULACAO_POR_CODIGO } from './populacao';
 
 /**
  * Sincronização com a API oficial de dados abertos do Ministério da Saúde:
@@ -26,13 +27,69 @@ interface Registro {
   classi_fin?: string;
   co_uf_res?: string;
   id_mn_resi?: string;
+  evolucao?: string;
+  hospital?: string;
+  uti?: string;
+  dt_notific?: string;
+  dt_sin_pri?: string;
+  dt_conclusao?: string;
 }
 
-/** c = confirmados (classi_fin 1), p = prováveis (3), n = notificações. */
+/**
+ * Contagens por município. Os códigos foram conferidos contra a base completa do RJ
+ * (7.851 notificações): classi_fin 1 confirmado, 2 descartado, 3 provável, 4/5/6/8 sem
+ * classificação final; evolucao 1 óbito pelo agravo, 2 cura, 3 óbito por outra causa.
+ * Isso fecha 2.061 confirmados e 5 óbitos, coerente com a letalidade da literatura.
+ */
 interface Contagem {
+  /** confirmados */
   c: number;
+  /** prováveis */
   p: number;
+  /** descartados */
+  d: number;
+  /** sem classificação final */
+  a: number;
+  /** notificações */
   n: number;
+  /** óbitos pelo agravo */
+  o: number;
+  /** hospitalizados */
+  h: number;
+  /** passaram por UTI */
+  u: number;
+  /** com data de encerramento */
+  enc: number;
+  /** encerrados em até 60 dias */
+  enc60: number;
+  /** sem data de encerramento */
+  aber: number;
+}
+
+const VAZIO: Contagem = { c: 0, p: 0, d: 0, a: 0, n: 0, o: 0, h: 0, u: 0, enc: 0, enc60: 0, aber: 0 };
+
+/** Semana epidemiológica ISO, a unidade do diagrama de controle. */
+export function semanaEpidemiologica(iso: string | undefined): { ano: number; semana: number } | null {
+  if (!iso) return null;
+  const data = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
+  if (Number.isNaN(data.getTime())) return null;
+  const alvo = new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth(), data.getUTCDate()));
+  const diaDaSemana = alvo.getUTCDay() || 7;
+  alvo.setUTCDate(alvo.getUTCDate() + 4 - diaDaSemana);
+  const inicioDoAno = new Date(Date.UTC(alvo.getUTCFullYear(), 0, 1));
+  const semana = Math.ceil(((alvo.getTime() - inicioDoAno.getTime()) / 86400000 + 1) / 7);
+  return { ano: alvo.getUTCFullYear(), semana };
+}
+
+/** Dias entre notificação e encerramento; negativo ou absurdo é descartado. */
+function diasAteEncerrar(notificacao?: string, conclusao?: string): number | null {
+  if (!notificacao || !conclusao) return null;
+  const a = new Date(`${notificacao.slice(0, 10)}T00:00:00Z`).getTime();
+  const b = new Date(`${conclusao.slice(0, 10)}T00:00:00Z`).getTime();
+  if (Number.isNaN(a) || Number.isNaN(b)) return null;
+  const dias = (b - a) / 86400000;
+  if (dias < 0 || dias > 3650) return null;
+  return dias;
 }
 
 interface EstadoSync {
@@ -123,9 +180,20 @@ async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promis
     .run();
 }
 
-/** Agrega os residentes do RJ de uma página ao acumulado da varredura. */
-function absorverPagina(registros: Registro[], estado: EstadoSync): number {
+/** Série da página, agregada por município e semana epidemiológica. */
+export interface PontoSerie {
+  codigo: string;
+  ano: number;
+  semana: number;
+  confirmados: number;
+  notificacoes: number;
+}
+
+/** Agrega os residentes do RJ de uma página ao acumulado e à série dela. */
+function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina: number; serie: PontoSerie[] } {
   let rjNaPagina = 0;
+  const serie = new Map<string, PontoSerie>();
+
   for (const r of registros) {
     estado.registrosLidos += 1;
     if (String(r.co_uf_res ?? '') !== '33') continue;
@@ -135,53 +203,148 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): number {
     const codigo6 = String(r.id_mn_resi ?? '').trim();
     if (!codigo6 || !CODIGO6_POR_IBGE.has(codigo6)) continue;
 
-    const atual = estado.acumulado[codigo6] ?? { c: 0, p: 0, n: 0 };
+    const atual = estado.acumulado[codigo6] ?? { ...VAZIO };
+    const confirmado = r.classi_fin === '1';
     atual.n += 1;
-    if (r.classi_fin === '1') atual.c += 1;
+    if (confirmado) atual.c += 1;
     else if (r.classi_fin === '3') atual.p += 1;
+    else if (r.classi_fin === '2') atual.d += 1;
+    else atual.a += 1;
+
+    if (r.evolucao === '1') atual.o += 1;
+    // Internação e UTI medem gravidade ENTRE confirmados. Contar também descartados
+    // inflava a taxa: no RJ são 107 internados entre confirmados (5,2%) contra 394
+    // no total, número que já não compara com a literatura.
+    if (confirmado && r.hospital === '1') atual.h += 1;
+    if (confirmado && r.uti === '1') atual.u += 1;
+
+    const dias = diasAteEncerrar(r.dt_notific, r.dt_conclusao);
+    if (dias === null) atual.aber += 1;
+    else {
+      atual.enc += 1;
+      if (dias <= 60) atual.enc60 += 1;
+    }
+
     estado.acumulado[codigo6] = atual;
+
+    const periodo = semanaEpidemiologica(r.dt_sin_pri ?? r.dt_notific);
+    if (periodo) {
+      const chave = `${codigo6}-${periodo.ano}-${periodo.semana}`;
+      const ponto = serie.get(chave) ?? {
+        codigo: CODIGO6_POR_IBGE.get(codigo6)!.c,
+        ano: periodo.ano,
+        semana: periodo.semana,
+        confirmados: 0,
+        notificacoes: 0,
+      };
+      ponto.notificacoes += 1;
+      if (confirmado) ponto.confirmados += 1;
+      serie.set(chave, ponto);
+    }
   }
-  return rjNaPagina;
+
+  return { rjNaPagina, serie: [...serie.values()] };
 }
 
 /** Fecha a varredura: publica municípios e estado, reinicia o progresso. */
 async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
   const agora = new Date().toISOString();
-  let confirmados = 0;
-  let provaveis = 0;
+  const total: Contagem = { ...VAZIO };
 
   const insercoes: D1PreparedStatement[] = [];
   for (const [codigo6, contagem] of Object.entries(estado.acumulado)) {
     const municipio = CODIGO6_POR_IBGE.get(codigo6);
     if (!municipio) continue;
-    confirmados += contagem.c;
-    provaveis += contagem.p;
+    total.c += contagem.c;
+    total.p += contagem.p;
+    total.d += contagem.d;
+    total.a += contagem.a;
+    total.n += contagem.n;
+    total.o += contagem.o;
+    total.h += contagem.h;
+    total.u += contagem.u;
+    total.enc += contagem.enc;
+    total.enc60 += contagem.enc60;
+    total.aber += contagem.aber;
+
+    const populacao = POPULACAO_POR_CODIGO.get(municipio.c)?.pop ?? 0;
     insercoes.push(
       env.DB.prepare(
-        `INSERT INTO sinan_municipios (municipio_codigo, municipio_nome, confirmados, provaveis, notificacoes, atualizado_em)
-         VALUES (?, ?, ?, ?, ?, ?)
+        `INSERT INTO sinan_municipios (municipio_codigo, municipio_nome, confirmados, provaveis, notificacoes,
+           descartados, sem_classificacao, obitos, hospitalizados, em_uti, encerrados, encerrados_60d,
+           sem_encerramento, populacao, atualizado_em)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (municipio_codigo) DO UPDATE SET
            municipio_nome = excluded.municipio_nome,
            confirmados = excluded.confirmados,
            provaveis = excluded.provaveis,
            notificacoes = excluded.notificacoes,
+           descartados = excluded.descartados,
+           sem_classificacao = excluded.sem_classificacao,
+           obitos = excluded.obitos,
+           hospitalizados = excluded.hospitalizados,
+           em_uti = excluded.em_uti,
+           encerrados = excluded.encerrados,
+           encerrados_60d = excluded.encerrados_60d,
+           sem_encerramento = excluded.sem_encerramento,
+           populacao = excluded.populacao,
            atualizado_em = excluded.atualizado_em`,
-      ).bind(municipio.c, municipio.n, contagem.c, contagem.p, contagem.n, agora),
+      ).bind(
+        municipio.c,
+        municipio.n,
+        contagem.c,
+        contagem.p,
+        contagem.n,
+        contagem.d,
+        contagem.a,
+        contagem.o,
+        contagem.h,
+        contagem.u,
+        contagem.enc,
+        contagem.enc60,
+        contagem.aber,
+        populacao,
+        agora,
+      ),
     );
   }
 
   insercoes.push(
     env.DB.prepare(
-      `INSERT INTO sinan_estado (id, confirmados, provaveis, notificacoes, registros_nacionais, com_lacunas, concluida_em)
-       VALUES (1, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO sinan_estado (id, confirmados, provaveis, notificacoes, registros_nacionais, com_lacunas, concluida_em,
+         descartados, sem_classificacao, obitos, hospitalizados, em_uti, encerrados, encerrados_60d, sem_encerramento)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (id) DO UPDATE SET
          confirmados = excluded.confirmados,
          provaveis = excluded.provaveis,
          notificacoes = excluded.notificacoes,
          registros_nacionais = excluded.registros_nacionais,
          com_lacunas = excluded.com_lacunas,
-         concluida_em = excluded.concluida_em`,
-    ).bind(confirmados, provaveis, estado.notificacoesRj, estado.registrosLidos, estado.lacunas, agora),
+         concluida_em = excluded.concluida_em,
+         descartados = excluded.descartados,
+         sem_classificacao = excluded.sem_classificacao,
+         obitos = excluded.obitos,
+         hospitalizados = excluded.hospitalizados,
+         em_uti = excluded.em_uti,
+         encerrados = excluded.encerrados,
+         encerrados_60d = excluded.encerrados_60d,
+         sem_encerramento = excluded.sem_encerramento`,
+    ).bind(
+      total.c,
+      total.p,
+      estado.notificacoesRj,
+      estado.registrosLidos,
+      estado.lacunas,
+      agora,
+      total.d,
+      total.a,
+      total.o,
+      total.h,
+      total.u,
+      total.enc,
+      total.enc60,
+      total.aber,
+    ),
   );
 
   await env.DB.batch(insercoes);
@@ -254,7 +417,28 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     };
   }
 
-  const rjNaPagina = absorverPagina(registros, estado);
+  const { rjNaPagina, serie } = absorverPagina(registros, estado);
+
+  // Primeira página de uma passagem: a série anterior é substituída por inteiro,
+  // porque cada passagem relê a base desde o começo.
+  if (estado.pagina === 1) {
+    await env.DB.prepare(`DELETE FROM sinan_serie`).run();
+  }
+  if (serie.length > 0) {
+    const agora = new Date().toISOString();
+    await env.DB.batch(
+      serie.map((p) =>
+        env.DB.prepare(
+          `INSERT INTO sinan_serie (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
+             confirmados = excluded.confirmados,
+             notificacoes = excluded.notificacoes,
+             atualizado_em = excluded.atualizado_em`,
+        ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
+      ),
+    );
+  }
 
   const fimDaVarredura = registros.length < LIMITE_PAGINA;
   if (fimDaVarredura) {
@@ -288,6 +472,15 @@ export interface OficialMunicipio {
   confirmados: number;
   provaveis: number;
   notificacoes: number;
+  descartados?: number;
+  semClassificacao?: number;
+  obitos?: number;
+  hospitalizados?: number;
+  emUti?: number;
+  encerrados?: number;
+  encerrados60d?: number;
+  semEncerramento?: number;
+  populacao?: number;
   atualizadoEm: string;
 }
 
@@ -300,6 +493,14 @@ export interface ConsultaOficial {
     registrosNacionais: number;
     comLacunas: number;
     concluidaEm: string;
+    descartados: number;
+    semClassificacao: number;
+    obitos: number;
+    hospitalizados: number;
+    emUti: number;
+    encerrados: number;
+    encerrados60d: number;
+    semEncerramento: number;
   } | null;
   progresso: {
     pagina: number;
@@ -312,13 +513,17 @@ export async function consultarOficial(env: { DB: D1Database }): Promise<Consult
   const [municipios, estado, sync] = await Promise.all([
     env.DB.prepare(
       `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, provaveis,
-              notificacoes, atualizado_em AS atualizadoEm
+              notificacoes, descartados, sem_classificacao AS semClassificacao, obitos,
+              hospitalizados, em_uti AS emUti, encerrados, encerrados_60d AS encerrados60d,
+              sem_encerramento AS semEncerramento, populacao, atualizado_em AS atualizadoEm
        FROM sinan_municipios
        ORDER BY confirmados DESC, notificacoes DESC`,
     ).all<OficialMunicipio>(),
     env.DB.prepare(
       `SELECT confirmados, provaveis, notificacoes, registros_nacionais AS registrosNacionais,
-              com_lacunas AS comLacunas, concluida_em AS concluidaEm
+              com_lacunas AS comLacunas, concluida_em AS concluidaEm, descartados,
+              sem_classificacao AS semClassificacao, obitos, hospitalizados, em_uti AS emUti,
+              encerrados, encerrados_60d AS encerrados60d, sem_encerramento AS semEncerramento
        FROM sinan_estado WHERE id = 1`,
     ).first<ConsultaOficial['estado']>(),
     env.DB.prepare(

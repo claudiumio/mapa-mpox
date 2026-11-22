@@ -46,6 +46,15 @@ export interface OficialMunicipio {
   confirmados: number;
   provaveis: number;
   notificacoes: number;
+  descartados?: number;
+  semClassificacao?: number;
+  obitos?: number;
+  hospitalizados?: number;
+  emUti?: number;
+  encerrados?: number;
+  encerrados60d?: number;
+  semEncerramento?: number;
+  populacao?: number;
   atualizadoEm: string;
 }
 
@@ -56,6 +65,22 @@ export interface OficialEstado {
   registrosNacionais: number;
   comLacunas: number;
   concluidaEm: string;
+  descartados: number;
+  semClassificacao: number;
+  obitos: number;
+  hospitalizados: number;
+  emUti: number;
+  encerrados: number;
+  encerrados60d: number;
+  semEncerramento: number;
+}
+
+/** Casos confirmados e notificações por semana epidemiológica. */
+export interface PontoSerie {
+  ano: number;
+  semana: number;
+  confirmados: number;
+  notificacoes: number;
 }
 
 export interface SinanProgresso {
@@ -76,8 +101,20 @@ export interface FonteInfo {
   tipo: string;
 }
 
+export interface MunicipioLista {
+  codigo: string;
+  nome: string;
+  confirmados: number;
+  populacao: number;
+}
+
 export interface Painel {
   geradoEm: string;
+  /** Código do município quando o painel está filtrado por drill-down. */
+  municipioFoco: string | null;
+  /** Lista completa dos 92 municípios, sempre sem filtro, para o seletor do topo. */
+  listaMunicipios: MunicipioLista[];
+  serie: PontoSerie[];
   totalCasos: number;
   registros: number;
   municipiosAfetados: number;

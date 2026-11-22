@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getJSON } from './api';
 import { desdeQuando } from './format';
 import type { ColecaoGeo, Painel } from './types';
 import { Estatisticas, SerieTemporal } from './components/Dashboard';
+import Confianca from './components/Confianca';
+import Indicadores from './components/Indicadores';
 import ListaOcorrencias from './components/ListaOcorrencias';
 import MapaRJ from './components/MapaRJ';
 import StatusColeta from './components/StatusColeta';
@@ -17,9 +19,12 @@ export default function App() {
   const [carregando, setCarregando] = useState(true);
   const [selecionado, setSelecionado] = useState<string | null>(null);
 
+  // O filtro por município é resolvido no servidor: indicadores, série, ranking e
+  // notícias chegam já recortados, em vez de o cliente esconder linhas.
   const carregar = useCallback(async () => {
     try {
-      const dados = await getJSON<Painel>('/api/painel');
+      const sufixo = selecionado ? `?municipio=${selecionado}` : '';
+      const dados = await getJSON<Painel>(`/api/painel${sufixo}`);
       setPainel(dados);
       setErro(null);
     } catch {
@@ -27,17 +32,23 @@ export default function App() {
     } finally {
       setCarregando(false);
     }
-  }, []);
+  }, [selecionado]);
+
+  const carregarRef = useRef(carregar);
+  carregarRef.current = carregar;
 
   useEffect(() => {
     carregar();
+  }, [carregar]);
+
+  useEffect(() => {
     getJSON<ColecaoGeo>('/rj-municipios.geojson')
       .then(setGeojson)
       .catch(() => setGeojson(null));
 
-    const timer = window.setInterval(carregar, INTERVALO_ATUALIZACAO_MS);
+    const timer = window.setInterval(() => carregarRef.current(), INTERVALO_ATUALIZACAO_MS);
     const aoVoltar = () => {
-      if (document.visibilityState === 'visible') carregar();
+      if (document.visibilityState === 'visible') carregarRef.current();
     };
     document.addEventListener('visibilitychange', aoVoltar);
 
@@ -45,7 +56,7 @@ export default function App() {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', aoVoltar);
     };
-  }, [carregar]);
+  }, []);
 
   const porMunicipio = useMemo(() => {
     const mapa = new Map<string, { casos: number; registros: number }>();
@@ -71,6 +82,15 @@ export default function App() {
     ? `${painel.registros}-${painel.oficial?.estado?.confirmados ?? 0}-${painel.geradoEm}`
     : 'vazio';
 
+  const municipioFoco = useMemo(() => {
+    if (!selecionado || !painel) return null;
+    return (
+      painel.oficial?.porMunicipio?.find((m) => m.codigo === selecionado)?.nome ??
+      painel.ocorrencias?.find((o) => o.municipio_codigo === selecionado)?.municipio_nome ??
+      selecionado
+    );
+  }, [selecionado, painel]);
+
   return (
     <div className="app">
       <header className="topo">
@@ -82,7 +102,6 @@ export default function App() {
             width={132}
             height={40}
           />
-          <p className="kicker-topo">Monitoramento epidemiológico automático</p>
           <h1>
             Painel Mpox <span>Rio de Janeiro</span>
           </h1>
@@ -121,18 +140,29 @@ export default function App() {
         <span>atualização automática · dados a cada 1 h · notícias a cada 3 h</span>
       </div>
 
-      <p className="secao-kicker">
-        <span className="num-secao">01</span>Panorama epidemiológico
-      </p>
+      {municipioFoco && (
+        <div className="faixa-foco">
+          <div className="faixa-foco-texto">
+            <span className="faixa-foco-rotulo">Município</span>
+            <strong>{municipioFoco}</strong>
+            <span className="faixa-foco-dica">
+              indicadores, mapa e notícias recortados para esta cidade
+            </span>
+          </div>
+          <button type="button" onClick={() => setSelecionado(null)}>
+            Ver o estado inteiro
+          </button>
+        </div>
+      )}
+
+      <p className="secao-kicker">Panorama epidemiológico</p>
 
       <Estatisticas painel={painel} />
 
       <div className="grid-mapa">
         <section className="card mapa-card">
           <div className="card-cabecalho">
-            <h2>
-              <span className="num-secao">02</span>Mapa por município
-            </h2>
+            <h2>Mapa por município</h2>
             <span className="dica">
               clique no município para aproximar e filtrar as notícias · role para ampliar até a rua
             </span>
@@ -158,10 +188,12 @@ export default function App() {
         </section>
 
         <div className="coluna-lateral">
+          <Indicadores painel={painel} />
           <TopMunicipios painel={painel} />
-          <StatusColeta painel={painel} />
         </div>
       </div>
+
+      <StatusColeta painel={painel} />
 
       <SerieTemporal painel={painel} />
 
@@ -170,6 +202,8 @@ export default function App() {
         selecionado={selecionado}
         onLimparFiltro={() => setSelecionado(null)}
       />
+
+      <Confianca municipioFoco={selecionado} />
 
       <footer className="rodape">
         <span>

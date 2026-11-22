@@ -16,25 +16,20 @@ export default function StatusColeta({ painel }: Props) {
   const noticias = (painel?.porTipo ?? []).find((t) => t.tipo === 'noticia')?.total ?? 0;
   const boletins = (painel?.porTipo ?? []).find((t) => t.tipo === 'boletim')?.total ?? 0;
 
-  const classeOficial = estadoOficial
-    ? estadoOficial.comLacunas > 0
-      ? 'atencao'
-      : 'ok'
-    : progresso
-      ? 'atencao'
-      : 'erro';
+  let classeOficial = 'erro';
+  if (estadoOficial) {
+    classeOficial = estadoOficial.comLacunas > 0 ? 'atencao' : 'ok';
+  } else if (progresso) {
+    classeOficial = 'atencao';
+  }
 
   // Uma rodada em que só parte das fontes responde não é saudável, mesmo com status "concluida".
-  const classeNoticias = !execucao
-    ? 'atencao'
-    : execucao.fontes_erro > 0
-      ? 'atencao'
-      : 'ok';
+  const classeNoticias = execucao && execucao.fontes_erro === 0 ? 'ok' : 'atencao';
 
   return (
     <section className="card">
       <h2>
-        <span className="num-secao">04</span>Como este painel é alimentado
+        Como este painel é alimentado
       </h2>
       <p className="dica">sem lançamento manual — tudo coletado de fontes públicas</p>
 
