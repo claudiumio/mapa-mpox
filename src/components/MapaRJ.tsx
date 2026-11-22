@@ -37,13 +37,14 @@ const ZOOM_AO_ABRIR_MUNICIPIO = 12;
 /** A partir daqui o mapa mostra bairros e ruas, e o preenchimento cede lugar ao contorno. */
 const ZOOM_NIVEL_DE_RUA = 12;
 
+/** Escala sépia do boletim: papel para quem não tem caso, vinho para o topo. */
 const FAIXAS: { rotulo: string; cor: string; min: number }[] = [
-  { rotulo: 'Sem casos registrados', cor: '#e3e6e9', min: -1 },
-  { rotulo: '1–9 casos', cor: '#fed976', min: 1 },
-  { rotulo: '10–49 casos', cor: '#feb24c', min: 10 },
-  { rotulo: '50–149 casos', cor: '#fd8d3c', min: 50 },
-  { rotulo: '150–999 casos', cor: '#fc4e2a', min: 150 },
-  { rotulo: '1000+ casos', cor: '#b10026', min: 1000 },
+  { rotulo: 'Sem casos registrados', cor: '#eae4d6', min: -1 },
+  { rotulo: '1–9 casos', cor: '#e3d3ae', min: 1 },
+  { rotulo: '10–49 casos', cor: '#d5b47f', min: 10 },
+  { rotulo: '50–149 casos', cor: '#bf8a52', min: 50 },
+  { rotulo: '150–999 casos', cor: '#9d5535', min: 150 },
+  { rotulo: '1000+ casos', cor: '#7a2318', min: 1000 },
 ];
 
 function corCasos(casos: number): string {
@@ -256,10 +257,10 @@ export default function MapaRJ({
       // e o contorno do município passa a delimitar a área.
       const nivelDeRua = zoom >= ZOOM_NIVEL_DE_RUA;
       return {
-        color: ativo ? '#0f6e8c' : nivelDeRua ? '#8b95a1' : '#ffffff',
-        weight: ativo ? 2.5 : nivelDeRua ? 2 : 1,
+        color: ativo ? '#7a2318' : nivelDeRua ? '#9c9384' : '#f7f5f0',
+        weight: ativo ? 2.2 : nivelDeRua ? 1.4 : 0.8,
         fillColor: corCasos(casos),
-        fillOpacity: nivelDeRua ? 0.18 : agregado || oficial ? 0.9 : 0.55,
+        fillOpacity: nivelDeRua ? 0.22 : agregado || oficial ? 0.92 : 0.6,
       };
     },
     [selecionado, zoom],

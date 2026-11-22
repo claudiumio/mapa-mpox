@@ -16,7 +16,13 @@ export default function Layout({ painel }: Props) {
     <div className="app">
       <header className="site-topo">
         <NavLink to="/" className="site-marca" aria-label="Aegle Labs — início">
-          <img src="/brand/logo-horizontal-ink@2x.png" alt="Aegle Labs" width={124} height={38} />
+          {/* O horizontal em PNG é RGB sem alfa e aparece como caixa branca no papel.
+              Enquanto não houver versão transparente, o símbolo em SVG (que já é)
+              carrega a marca e o nome entra em texto. */}
+          <img src="/brand/logo-mark.svg" alt="" width={26} height={26} aria-hidden="true" />
+          <span className="site-marca-nome">
+            Aegle<span>Labs</span>
+          </span>
         </NavLink>
 
         <nav className="site-nav" aria-label="Seções do painel">
