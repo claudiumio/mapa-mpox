@@ -309,6 +309,11 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
  * Refina a leitura com Workers AI quando a heurística não encontrou município ou casos.
  * Qualquer falha (modelo indisponível, JSON inválido) mantém o resultado heurístico.
  */
+interface RespostaExtracao {
+  response?: string | object;
+  choices?: { message?: { content?: string } }[];
+}
+
 export async function refinarComIA(
   item: ItemFeed,
   base: Extracao,
@@ -335,10 +340,21 @@ export async function refinarComIA(
         { role: 'user', content: prompt },
       ],
       max_tokens: 200,
-    })) as { response?: string };
+    })) as RespostaExtracao;
 
-    const bruto = resposta?.response ?? '';
-    const json = bruto.match(/\{[\s\S]*\}/)?.[0];
+    // Modelos antigos devolvem `response` como string; os de chat completions
+    // devolvem `choices[0].message.content`. E o llama-3.3 devolve `response` como
+    // objeto já parseado, então ler só `.response` como string quebrava a extração
+    // sem dar erro visível: todo item caía de volta na heurística.
+    const direto = resposta?.response;
+    const texto =
+      typeof direto === 'string'
+        ? direto
+        : Array.isArray(resposta?.choices)
+          ? (resposta.choices[0]?.message?.content ?? '')
+          : '';
+
+    const json = texto.match(/\{[\s\S]*\}/)?.[0] ?? (typeof direto === 'object' ? JSON.stringify(direto) : null);
     if (!json) return base;
 
     const dados = JSON.parse(json) as { municipio?: string | null; casos?: number; escopo?: string };

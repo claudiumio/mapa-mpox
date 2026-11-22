@@ -146,7 +146,7 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         const podeUsarIa = chamadasIa < MAX_CHAMADAS_IA;
         if (podeUsarIa) chamadasIa++;
         const extracao = podeUsarIa
-          ? await refinarComIA(item, base, env.AI, env.MODELO_IA ?? '@cf/meta/llama-3.1-8b-instruct')
+          ? await refinarComIA(item, base, env.AI, env.MODELO_IA ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast')
           : base;
         const ocorrencia = montarOcorrencia(item, extracao, new Date().toISOString());
 
