@@ -1,6 +1,7 @@
 import { consultarOficial, sincronizarVarias } from './sinan';
 import { julgar, listarDecisoes, registrarDecisao } from './decisoes';
 import { comSeguranca, erroInterno, limiteExcedido, tokenConfere } from './seguranca';
+import { MUNICIPIOS } from './municipios';
 import {
   ehDoRio,
   ehSobreMpox,
@@ -23,6 +24,16 @@ export interface Env {
 }
 
 const LIMITE_OCORRENCIAS = 400;
+
+/**
+ * Códigos válidos para o recorte por município. Sem esta lista, qualquer sequência
+ * de sete dígitos criaria uma entrada nova de cache e derrubaria o cache de borda.
+ */
+const CODIGOS_VALIDOS = new Set(MUNICIPIOS.map((m) => m.c));
+
+/** Janela do cache de borda da API. A fonte oficial muda de hora em hora. */
+const SEGUNDOS_CACHE_API = 300;
+
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
 const FONTES_POR_RODADA = 10;
@@ -387,7 +398,7 @@ async function painel(env: Env, municipioFoco: string | null) {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
 
     if (!url.pathname.startsWith('/api/')) {
@@ -398,6 +409,20 @@ export default {
       if (url.pathname === '/api/painel') {
         if (request.method !== 'GET') return metodoNaoPermitido('GET');
 
+        // Recorte normalizado: código fora da lista vira estado inteiro, para não
+        // existir uma entrada de cache por sequência inventada de dígitos.
+        const bruto = url.searchParams.get('municipio');
+        const foco = bruto && CODIGOS_VALIDOS.has(bruto) ? bruto : null;
+        const chaveCache = new Request(
+          `${url.origin}/api/painel${foco ? `?municipio=${foco}` : ''}`,
+          { method: 'GET' },
+        );
+
+        // Cache de borda: a fonte muda a cada hora, então 60 s é seguro e reduz
+        // de milhares de execuções por dia para 1.440 por variação.
+        const emCache = await caches.default.match(chaveCache);
+        if (emCache) return comSeguranca(emCache);
+
         const excedeu = await limiteExcedido(env, request, {
           rota: 'painel',
           maximo: 120,
@@ -405,19 +430,30 @@ export default {
         });
         if (excedeu) return comSeguranca(excedeu);
 
-        const foco = url.searchParams.get('municipio');
-        const corpo = await painel(env, foco && /^\d{7}$/.test(foco) ? foco : null);
-        // Dado de origem muda a cada hora; 30 s de cache absorve bot sem servir
-        // número velho, e o stale-while-revalidate evita rajada na virada.
-        return comSeguranca(
-          json(corpo, { headers: { 'Cache-Control': 'public, max-age=30, stale-while-revalidate=120' } }),
-        );
+        const corpo = await painel(env, foco);
+        const resposta = json(corpo, {
+          headers: {
+            'Cache-Control': `public, max-age=${SEGUNDOS_CACHE_API}, stale-while-revalidate=300`,
+          },
+        });
+        ctx.waitUntil(caches.default.put(chaveCache, resposta.clone()));
+        return comSeguranca(resposta);
       }
 
       // Trilha de auditoria dos números: o que foi confirmado, o que pede revisão
       // e o que foi rejeitado, com o motivo de cada veredito.
       if (url.pathname === '/api/decisions') {
         if (request.method !== 'GET') return metodoNaoPermitido('GET');
+
+        // Limite em faixas fixas: sem isso, ?limite=N cria cache infinito.
+        const pedido = Number(url.searchParams.get('limite')) || 40;
+        const limite = Math.min(60, Math.max(20, Math.ceil(pedido / 20) * 20));
+        const chaveCache = new Request(`${url.origin}/api/decisions?limite=${limite}`, {
+          method: 'GET',
+        });
+
+        const emCache = await caches.default.match(chaveCache);
+        if (emCache) return comSeguranca(emCache);
 
         const excedeu = await limiteExcedido(env, request, {
           rota: 'decisions',
@@ -426,8 +462,13 @@ export default {
         });
         if (excedeu) return comSeguranca(excedeu);
 
-        const limite = Number(url.searchParams.get('limite')) || 40;
-        return comSeguranca(json(await listarDecisoes(env, limite)));
+        const resposta = json(await listarDecisoes(env, limite), {
+          headers: {
+            'Cache-Control': `public, max-age=${SEGUNDOS_CACHE_API}, stale-while-revalidate=300`,
+          },
+        });
+        ctx.waitUntil(caches.default.put(chaveCache, resposta.clone()));
+        return comSeguranca(resposta);
       }
 
       if (url.pathname === '/api/coletar') {

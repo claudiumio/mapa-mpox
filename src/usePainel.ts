@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getJSON } from './api';
 import type { ColecaoGeo, Painel } from './types';
 
-const INTERVALO_ATUALIZACAO_MS = 30000;
+const INTERVALO_ATUALIZACAO_MS = 180000;
 
 interface Resultado {
   painel: Painel | null;
