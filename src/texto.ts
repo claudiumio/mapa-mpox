@@ -18,7 +18,7 @@ const ENTIDADES: Record<string, string> = {
   '&mdash;': '—',
 };
 
-export function limparTrecho(bruto: string | null | undefined): string {
+function limparTrecho(bruto: string | null | undefined): string {
   if (!bruto) return '';
   let texto = bruto
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
@@ -36,4 +36,33 @@ export function limparTrecho(bruto: string | null | undefined): string {
 /** Nome curto da fonte, sem o sufixo do agregador. */
 export function limparTituloAgregador(titulo: string): string {
   return titulo.replace(/\s*[-–|]\s*[^-–|]{2,40}$/, '').trim();
+}
+
+/**
+ * O feed costuma repetir o título dentro do resumo, às vezes seguido do nome do
+ * veículo. Repetir isso na leitura ocupa espaço sem informar nada, então o
+ * trecho só é exibido quando acrescenta algo ao título.
+ */
+export function trechoUtil(titulo: string, trecho: string | null | undefined): string {
+  const limpo = limparTrecho(trecho);
+  if (!limpo) return '';
+
+  const chave = (t: string) =>
+    t
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9 ]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const alvo = chave(limparTituloAgregador(titulo));
+  const candidato = chave(limpo);
+
+  if (!alvo) return limpo;
+  // Sem nada além do título, ou com o título inteiro dentro, não vale repetir.
+  if (candidato === alvo) return '';
+  if (candidato.startsWith(alvo) && candidato.length < alvo.length + 40) return '';
+
+  return limpo;
 }

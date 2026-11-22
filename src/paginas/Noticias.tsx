@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatarData } from '../format';
-import { limparTrecho, limparTituloAgregador } from '../texto';
+import { limparTituloAgregador, trechoUtil } from '../texto';
 import type { Ocorrencia, Painel } from '../types';
 
 interface Props {
@@ -214,8 +214,10 @@ export default function Noticias({ painel, carregando, erro }: Props) {
                 </div>
               </dl>
 
-              {limparTrecho(selecionada.trecho) ? (
-                <p className="noticia-trecho">{limparTrecho(selecionada.trecho)}</p>
+              {trechoUtil(selecionada.titulo, selecionada.trecho) ? (
+                <p className="noticia-trecho">
+                  {trechoUtil(selecionada.titulo, selecionada.trecho)}
+                </p>
               ) : (
                 <p className="noticia-trecho vazio-trecho">
                   O feed não trouxe resumo desta matéria. O texto completo está na fonte.

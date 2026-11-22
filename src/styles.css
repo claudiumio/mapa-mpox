@@ -1305,7 +1305,7 @@ details.fontes[open] summary {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
   gap: 32px;
-  align-items: end;
+  align-items: start;
   padding: 8px 0 4px;
 }
 
@@ -1357,7 +1357,7 @@ details.fontes[open] summary {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding-bottom: 4px;
+  padding-top: 30px;
 }
 
 .abertura-estado .corte {
@@ -1368,6 +1368,12 @@ details.fontes[open] summary {
   border-left: 1px solid var(--borda);
   padding: 2px 0 2px 14px;
   font-size: 12.5px;
+}
+
+/* Na coluna vertical o separador herdado do .corte fica solto no início da linha. */
+.abertura-estado .corte span + span::before {
+  content: none;
+  margin: 0;
 }
 
 .abertura-fontes {
