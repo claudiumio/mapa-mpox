@@ -74,10 +74,10 @@ export default function PainelRJ({
             notícias e boletins. Nenhum dado é digitado à mão.
           </p>
           <p className="abertura-iniciativa">
-            O painel é um projeto independente da <strong>Aegle Labs</strong>, dedicado a aplicar
-            inteligência artificial e aprendizado de máquina a problemas de saúde pública. O
-            objetivo é ampliar a conscientização sobre a doença e oferecer aos gestores públicos
-            uma base confiável para a tomada de decisão.
+            O painel é uma iniciativa da <strong>Aegle Labs</strong>, dedicada a estudar e
+            desenvolver aplicações de inteligência artificial e aprendizado de máquina para a
+            transformação tecnológica no Brasil. O objetivo é ampliar a conscientização sobre a
+            doença e oferecer aos gestores públicos uma base confiável para a tomada de decisão.
           </p>
         </div>
 
