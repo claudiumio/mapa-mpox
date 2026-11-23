@@ -1,0 +1,260 @@
+# Painel de mpox no Rio de Janeiro — resumo estruturado
+
+Este arquivo resume o conteúdo das páginas de prevenção e de metodologia do
+painel, para que modelos de linguagem possam lê-lo sem executar JavaScript. É um
+resumo mantido em paralelo às páginas; quando houver divergência, vale o que está
+na página correspondente.
+
+- Prevenção: https://mpox.aeglelabs.dev/prevencao
+- Metodologia: https://mpox.aeglelabs.dev/metodologia
+- Índice para modelos: https://mpox.aeglelabs.dev/llms.txt
+
+O painel é uma iniciativa da Aegle Labs, dedicada a estudar e desenvolver
+aplicações de inteligência artificial e aprendizado de máquina para a
+transformação tecnológica no Brasil.
+
+## Prevenção
+
+Todo o conteúdo desta seção vem do Ministério da Saúde (FAQ da mpox e página
+institucional), da Nota Técnica nº 29/2024-DATHI/SVSA/MS, da Nota Técnica nº
+202/2025-CGHA/DATHI/SVSA/MS e de material da Fiocruz.
+
+### Como o vírus passa
+
+A via principal é o contato físico próximo e direto, pele a pele, com as lesões,
+a pele, as secreções e os fluidos corporais de quem está infectado, como o pus e o
+sangue das lesões. Isso inclui o contato íntimo durante as relações sexuais.
+Lesões na boca também são infectantes, o que significa que o vírus pode passar
+pela saliva.
+
+Outras formas de transmissão: objetos recentemente contaminados, como roupas,
+toalhas, roupa de cama, utensílios e pratos; gotículas respiratórias, em contato
+próximo e prolongado com a pessoa doente; e contato com animais infectados.
+
+Ressalvas que o Ministério da Saúde faz explicitamente:
+
+- Não é transmissão aérea de longa distância, como a covid-19.
+- Não é uma infecção sexualmente transmissível. Pode passar durante o sexo, mas
+  também pelo contato pele a pele em outras situações e por objetos contaminados.
+- A camisinha não protege completamente, porque o vírus pode estar em áreas da
+  pele que o preservativo não cobre.
+
+O período de transmissão começa com o aparecimento dos sinais e sintomas e vai até
+a erupção de pele ter cicatrizado completamente.
+
+### Proteção no dia a dia
+
+Orientação do Ministério da Saúde, em seis pontos: evitar contato com pessoas com
+suspeita ou confirmação; não tocar em lesões, crostas, roupas, toalhas ou lençóis
+de quem está doente; não compartilhar objetos de uso pessoal; lavar as mãos com
+frequência, com água e sabão ou álcool em gel; procurar atendimento ao apresentar
+sintomas e seguir as orientações de isolamento; e vacinar-se, se estiver entre os
+públicos recomendados.
+
+Aglomerações favorecem a proximidade e o contato pele a pele, e devem ser
+evitadas por quem tem suspeita ou confirmação e por seus contatos.
+
+### Cuidado em casa
+
+Não compartilhar toalhas, roupas, lençóis, escovas de dente e talheres até o fim
+do período de transmissão. Quando o contato é necessário, como no caso de
+cuidadores, profissionais de saúde, familiares e parceiros, usar luvas, máscara,
+avental e óculos de proteção. A Fiocruz orienta ainda que a própria pessoa doente
+use máscara cirúrgica durante a aproximação, sobretudo se tiver lesões na boca ou
+estiver tossindo.
+
+Higiene: lavar as mãos depois de tocar na pessoa, nas roupas, nos lençóis, nas
+toalhas, nos utensílios ou em superfícies que possam ter tido contato com lesões
+ou secreções; lavar roupas, toalhas, roupa de cama e talheres com água morna e
+detergente; limpar e desinfetar superfícies contaminadas; descartar corretamente
+resíduos, como curativos; e evitar contato direto com animais domésticos, de
+estimação ou selvagens.
+
+### Diante de sintomas
+
+Procurar uma unidade de saúde, especialmente se houver lesões na pele associadas a
+febre ou ínguas, se houve contato próximo com caso suspeito ou confirmado, ou se a
+pessoa pertence a grupo com maior risco de complicações, como pessoas vivendo com
+HIV/aids, gestantes, transplantados, pacientes oncológicos, crianças e idosos.
+Informar o contato ao profissional de saúde.
+
+Enquanto espera avaliação: evitar contato próximo com outras pessoas, não
+compartilhar objetos, higienizar as mãos com frequência, não espremer nem
+manipular as lesões, e seguir as orientações sobre coleta de exame e isolamento.
+A notificação de casos suspeitos é obrigatória em até 24 horas pelos serviços de
+saúde.
+
+### Vacinação
+
+A vacina existe e seu objetivo principal é reduzir o risco de formas graves.
+Seguindo a recomendação da Organização Mundial da Saúde, o Brasil não realiza
+vacinação em massa. O público recomendado pelo Ministério da Saúde: pessoas
+vivendo com HIV/aids a partir dos 18 anos com contagem de linfócitos T-CD4
+inferior a 100 células por mm³; pessoas com contagem de CD4 inferior a 200
+células por mm³; usuários de profilaxia pré-exposição ao HIV (PrEP); profissionais
+de laboratório que manipulam amostras de mpox; e pessoas vivendo com HIV/aids,
+independentemente da contagem de CD4.
+
+Esquema de duas doses, com intervalo de 28 dias, para maiores de 18 anos. Após
+exposição, a vacinação é preferencialmente em até 4 dias do contato, podendo ser
+considerada até 14 dias, na ausência de sinais ou sintomas. Não é aplicada nas
+Unidades Básicas de Saúde: o público recomendado procura o serviço de referência
+onde já realiza acompanhamento.
+
+### Risco e tratamento
+
+A maioria dos casos evolui de forma leve a moderada, com sintomas que desaparecem
+em duas a quatro semanas, podendo durar mais em pessoas imunocomprometidas. O
+risco de forma grave é maior sobretudo entre pessoas com HIV avançado ou não
+controlado e pessoas com o sistema imunológico comprometido. Viver com HIV não
+significa, por si só, que a doença será grave.
+
+Não há medicamento específico contra a mpox. O tratamento é de suporte: alívio da
+dor, hidratação, cuidados com a pele e higiene das lesões, além da prevenção e do
+tratamento de complicações e sequelas.
+
+### Onde procurar no Rio de Janeiro
+
+A Unidade Básica de Saúde é a primeira porta para avaliação de sintomas; a vacina
+não é aplicada nas UBS. O Instituto Nacional de Infectologia Evandro Chagas
+(INI/Fiocruz) é unidade de referência para casos suspeitos ou confirmados, com
+pronto atendimento 24 horas, todos os dias, na Avenida Brasil, 4.365.
+
+## Metodologia
+
+### Princípios
+
+Nenhum número é digitado à mão. Todo número é rastreável até o registro que o
+originou ou até a matéria que o citou. A inteligência artificial não decide o que
+é verdade: ela audita, e só pode reduzir a confiança de um número. O que não é
+medido não é estimado. O dado oficial é do município de residência, não do local
+de infecção.
+
+### Fontes
+
+- e-SUS Sinan, API de dados abertos do Ministério da Saúde: microdados de
+  notificação individual, com classificação final, evolução, internação e datas.
+  Varredura contínua de 76 páginas de 1.000 registros.
+- 24 fontes de notícia e boletim, entre agregadores, veículos e canais oficiais.
+  Oito fontes por rodada, a cada 3 horas, com ciclo completo em 15 horas.
+- IBGE, agregado 6579 e variável 9324: população residente dos 92 municípios,
+  referência 2021, usada como denominador fixo.
+- IBGE: malha territorial municipal. OpenStreetMap: mapa base.
+
+### Coleta oficial
+
+A API do Ministério da Saúde entrega cerca de 75 mil notificações nacionais em 76
+páginas de mil registros, não aceita filtro por unidade federativa e não devolve
+nada agregado. Cada invocação lê uma página, agrega em memória apenas os
+residentes do Rio de Janeiro, grava a série e o progresso, e a próxima execução
+continua de onde parou. Uma passagem completa leva cerca de 19 horas. Página que
+falha três vezes é pulada e a passagem é marcada com uma lacuna, que aparece na
+interface em vez de ser escondida.
+
+### Coleta de notícias
+
+Vinte e quatro fontes monitoradas. Cada rodada lê oito: os três feeds diretos, a
+consulta estadual e quatro fontes que giram a cada execução. A leitura passa por
+heurística determinística que reconhece município, total e tipo de publicação; o
+modelo de linguagem só é chamado quando a heurística não encontra município ou
+total.
+
+Nenhum total noticiado é somado. O painel guarda, por município, o maior valor já
+citado, porque boletins subsequentes repetem o acumulado e somar multiplicaria os
+mesmos casos.
+
+### Processamento
+
+O código de residência de seis dígitos é convertido para o código IBGE de sete.
+Registro cujo código não pertence aos 92 municípios fluminenses continua contando
+nas notificações do estado, mas não entra em nenhum município.
+
+Classificação final: um é confirmado, dois é descartado, três é provável; os
+códigos quatro, cinco, seis e oito entram como sem classificação. Nada é
+reclassificado pelo painel. Óbito é apenas a evolução um, óbito pelo agravo.
+
+Internação e UTI são contadas somente entre casos confirmados. Incluir
+descartados inflava a taxa de 5,2% para 19%, número que não compara com a
+literatura. A diferença entre notificação e conclusão define se o caso foi
+encerrado e se foi em até 60 dias; sem data de conclusão, o caso é contado como em
+aberto. A semana epidemiológica é a ISO, calculada a partir da data dos primeiros
+sintomas, com a data de notificação como reserva.
+
+### Indicadores
+
+- Incidência: confirmados dividido pela população, vezes 100.000.
+- Letalidade: óbitos dividido por confirmados, vezes 100.
+- Mortalidade: óbitos dividido pela população, vezes 100.000.
+- Sem classificação: sem classificação dividido por notificações, vezes 100.
+- Encerrados em 60 dias: encerrados em até 60 dias dividido por encerrados,
+  vezes 100.
+- Internações: hospitalizados dividido por confirmados, vezes 100.
+
+A escolha dos indicadores segue o painel de vigilância descrito em Ferraz et al.,
+Ciência & Saúde Coletiva, 2024;29:e04142024.
+
+Regras de leitura: quando o numerador é menor que 5 ou o denominador menor que 30,
+a comparação com o estado é substituída por um aviso de base insuficiente. Cada
+métrica tem um sentido próprio, e a cor segue o sentido, não a direção da seta.
+Não há imputação, suavização de série, correção por atraso de notificação nem
+projeção.
+
+### Controle de qualidade
+
+Todo número extraído de notícia passa por regras determinísticas e depois por um
+modelo de decisão. As regras rejeitam total acima da população do município, total
+acima de cinco milhões de casos, e matéria sobre outro agravo que não menciona
+mpox. Marcam para revisão número com formato de ano entre 1990 e 2100, número que
+não aparece em dígitos no texto, número associado a doses de vacina, título que
+cita ano diferente do ano da matéria, e total abaixo da metade do maior já
+noticiado para o município. Total igual ao maior já registrado é confirmado, porque
+é assim que boletins acumulados repetem o número.
+
+A confiança final é a média entre a avaliação das regras e a probabilidade
+informada pelo modelo, acrescida de um pequeno bônus de concordância e limitada a
+95%. O modelo nunca promove um número acima do que as regras permitiram; se
+discordar, o veredito cai para revisão com confiança de no máximo 50%. Cada
+decisão guarda escopo, referência, veredito, confiança, motivo e qual modelo a
+produziu.
+
+### Apresentação
+
+A interface não recalcula nada. Toda agregação acontece no servidor, e o navegador
+recebe o painel montado, com filtro opcional por município. Clicar em um município
+refaz a consulta no servidor em vez de filtrar no cliente, o que mantém uma única
+fonte de verdade para os números.
+
+Os municípios são preenchidos por casos confirmados oficiais em cinco faixas.
+Quando não há registro oficial, o mapa usa o maior total noticiado e diz isso na
+legenda. O rótulo de cada município é posicionado no centro do maior círculo
+inscrito na sua área.
+
+As respostas da API ficam em cache de borda por cinco minutos e o cliente consulta
+a cada três minutos, pausando quando a aba está oculta e recuando progressivamente
+em caso de falha. Página e arquivos estáticos não passam pelo servidor de
+aplicação.
+
+### Modelos de IA utilizados
+
+Dois papéis usam modelos de linguagem, ambos de leitura, nunca de redação:
+
+- Leitura de notícias: ampersand-v0.1, da humansand, modelo gratuito.
+- Reserva da leitura: llama-4-scout, da Meta.
+- Auditoria dos números: d1.2-ultra, da Liquid AI.
+- Reserva da auditoria: clef-flash, da Cloudflare.
+
+Nenhum texto publicado no painel é escrito por modelo, e nenhum número é definido
+por ele. Quando todos os modelos falham, a coleta continua com o resultado das
+regras, e o campo que registra qual modelo decidiu mostra exatamente isso.
+
+### Limitações
+
+Não há recorte por bairro, porque os microdados oficiais trazem apenas o município
+de residência. Ao ampliar até o nível de rua, o mapa mostra bairros do
+OpenStreetMap como referência geográfica, sem cor por casos. Residência não é
+local de infecção. Notícia não é fonte oficial e nunca é somada ao total do Sinan.
+Subnotificação e atraso de digitação existem: o painel reflete o que foi digitado
+no sistema oficial, não a ocorrência real. A varredura leva cerca de 19 horas. A
+série é substituída a cada varredura, então o painel guarda o retrato mais recente,
+não um histórico de versões. Incidência e mortalidade são brutas, sem ajuste por
+idade nem padronização.

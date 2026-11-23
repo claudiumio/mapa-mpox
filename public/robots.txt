@@ -1,17 +1,67 @@
-User-agent: *
-Allow: /$
-Allow: /noticias
+# Painel de mpox no Rio de Janeiro — Aegle Labs
+# Conteúdo público, aberto para indexação por buscadores e por agentes de IA.
 
-# A API é pública para o painel, mas não precisa ser rastreada: cada chamada
-# executa sete consultas e devolve ~120 KB.
+User-agent: *
+Allow: /
 Disallow: /api/
 
-# Robôs de treinamento não têm motivo para baixar este painel.
+# Agentes de IA e assistentes, declarados de forma explícita. Cada grupo repete
+# o bloqueio da API porque, em robots.txt, o grupo mais específico substitui o
+# curinga em vez de somar a ele.
 User-agent: GPTBot
-Disallow: /
+Allow: /
+Disallow: /api/
 
-User-agent: CCBot
-Disallow: /
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /api/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /api/
 
 User-agent: Google-Extended
-Disallow: /
+Allow: /
+Disallow: /api/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: CCBot
+Allow: /
+Disallow: /api/
+
+User-agent: meta-externalagent
+Allow: /
+Disallow: /api/
+
+User-agent: cohere-ai
+Allow: /
+Disallow: /api/
+
+User-agent: DuckAssistBot
+Allow: /
+Disallow: /api/
+
+Sitemap: https://mpox.aeglelabs.dev/sitemap.xml

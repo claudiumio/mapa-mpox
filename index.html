@@ -9,18 +9,152 @@
       name="description"
       content="Painel da mpox nos 92 municípios do Rio de Janeiro, com dados oficiais do e-SUS Sinan e notícias monitoradas. Iniciativa da Aegle Labs, dedicada a estudar e desenvolver aplicações de inteligência artificial e aprendizado de máquina para a transformação tecnológica no Brasil."
     />
+    <!-- Sem canonical fixo: o mesmo index.html responde em todas as rotas, e um
+         canonical apontando para a raiz faria as demais páginas serem lidas como
+         duplicatas. O canonical correto é definido por rota em src/seo.ts. -->
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <meta name="theme-color" content="#f4f5f6" />
+
+    <!-- Endereço curado para modelos de linguagem, no padrão llms.txt. -->
+    <link
+      rel="alternate"
+      type="text/markdown"
+      href="https://mpox.aeglelabs.dev/llms.txt"
+      title="Resumo do painel para modelos de linguagem"
+    />
+
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:site_name" content="Aegle Labs" />
+    <meta property="og:url" content="https://mpox.aeglelabs.dev/" />
     <meta property="og:title" content="Mpox no Rio de Janeiro — painel de monitoramento" />
     <meta
       property="og:description"
       content="Indicadores de vigilância, mapa por município e notícias monitoradas sobre a mpox no Rio de Janeiro. Dados do e-SUS Sinan. Iniciativa da Aegle Labs."
     />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Mpox no Rio de Janeiro — painel de monitoramento" />
+    <meta
+      name="twitter:description"
+      content="Indicadores de vigilância, mapa por município e notícias monitoradas sobre a mpox no Rio de Janeiro. Dados do e-SUS Sinan."
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://mpox.aeglelabs.dev/#aegle-labs",
+            "name": "Aegle Labs",
+            "url": "https://mpox.aeglelabs.dev/",
+            "description": "Aegle Labs estuda e desenvolve aplicações de inteligência artificial e aprendizado de máquina para a transformação tecnológica no Brasil.",
+            "sameAs": [
+              "https://instagram.com/claudioorjunior",
+              "https://x.com/claudioorjunior"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://mpox.aeglelabs.dev/#site",
+            "name": "Painel de mpox no Rio de Janeiro",
+            "alternateName": "Mpox RJ",
+            "url": "https://mpox.aeglelabs.dev/",
+            "inLanguage": "pt-BR",
+            "publisher": { "@id": "https://mpox.aeglelabs.dev/#aegle-labs" },
+            "about": { "@id": "https://mpox.aeglelabs.dev/#dataset" }
+          },
+          {
+            "@type": "Dataset",
+            "@id": "https://mpox.aeglelabs.dev/#dataset",
+            "name": "Mpox no estado do Rio de Janeiro — casos por município, indicadores e série semanal",
+            "description": "Casos confirmados, notificações, óbitos e internações de mpox por município de residência nos 92 municípios fluminenses, a partir dos microdados de notificação do e-SUS Sinan. Inclui incidência por 100 mil habitantes, letalidade, mortalidade, proporção de casos sem classificação final, oportunidade de encerramento em 60 dias, proporção de internações e série por semana epidemiológica.",
+            "url": "https://mpox.aeglelabs.dev/",
+            "creator": { "@id": "https://mpox.aeglelabs.dev/#aegle-labs" },
+            "isAccessibleForFree": true,
+            "inLanguage": "pt-BR",
+            "keywords": [
+              "mpox",
+              "varíola dos macacos",
+              "vigilância epidemiológica",
+              "saúde pública",
+              "Rio de Janeiro",
+              "e-SUS Sinan",
+              "dados abertos"
+            ],
+            "spatialCoverage": {
+              "@type": "Place",
+              "name": "Estado do Rio de Janeiro, Brasil"
+            },
+            "variableMeasured": [
+              "Casos confirmados",
+              "Notificações",
+              "Óbitos",
+              "Internações",
+              "Incidência por 100 mil habitantes",
+              "Letalidade",
+              "Mortalidade",
+              "Oportunidade de encerramento em 60 dias"
+            ],
+            "distribution": [
+              {
+                "@type": "DataDownload",
+                "name": "Painel em JSON",
+                "encodingFormat": "application/json",
+                "contentUrl": "https://mpox.aeglelabs.dev/api/painel"
+              },
+              {
+                "@type": "DataDownload",
+                "name": "Trilha de auditoria das notícias",
+                "encodingFormat": "application/json",
+                "contentUrl": "https://mpox.aeglelabs.dev/api/decisions"
+              }
+            ],
+            "citation": "e-SUS Sinan, Ministério da Saúde. Indicadores conforme Ferraz et al., Ciência & Saúde Coletiva, 2024;29:e04142024."
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="max-width: 68ch; margin: 40px auto; padding: 0 24px; font-family: Georgia, serif; line-height: 1.6; color: #17150f; background: #f7f5f0">
+        <h1 style="font-size: 30px; font-weight: 600">Mpox no Rio de Janeiro</h1>
+        <p>
+          Painel público de monitoramento da mpox nos 92 municípios do estado do Rio de Janeiro. Combina
+          microdados oficiais de notificação do e-SUS Sinan, do Ministério da Saúde, com monitoramento
+          automático de notícias e boletins.
+        </p>
+        <p>
+          Iniciativa da <strong>Aegle Labs</strong>, dedicada a estudar e desenvolver aplicações de
+          inteligência artificial e aprendizado de máquina para a transformação tecnológica no Brasil.
+        </p>
+        <p>
+          O painel entrega casos confirmados, notificações, óbitos e internações por município de
+          residência; incidência por 100 mil habitantes, letalidade, mortalidade, proporção de casos sem
+          classificação final, oportunidade de encerramento em 60 dias e proporção de internações; série
+          por semana epidemiológica; e mapa dos 92 municípios.
+        </p>
+        <h2 style="font-size: 20px; font-weight: 600">Limites declarados</h2>
+        <p>
+          O dado oficial traz município de residência, não local de infecção, e não traz recorte por
+          bairro. Não há imputação, projeção, suavização de série nem correção por atraso de notificação.
+          Incidência e mortalidade são brutas, sem ajuste por idade.
+        </p>
+        <h2 style="font-size: 20px; font-weight: 600">Seções</h2>
+        <ul>
+          <li><a href="/prevencao">Prevenção</a>: orientações do Ministério da Saúde, de notas técnicas federais e da Fiocruz, com a fonte de cada bloco.</li>
+          <li><a href="/metodologia">Metodologia</a>: coleta, processamento, fórmulas, controle de qualidade e limitações.</li>
+          <li><a href="/noticias">Notícias e boletins</a>: monitoramento de 24 fontes.</li>
+        </ul>
+        <p>
+          Este painel exige JavaScript para exibir os números. A versão em texto está em
+          <a href="/llms-full.txt">/llms-full.txt</a> e os dados em
+          <a href="/api/painel">/api/painel</a>.
+        </p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { desdeQuando } from './format';
+import { useMetaRota } from './seo';
 import type { Painel } from './types';
 
 interface Props {
@@ -12,6 +13,8 @@ interface Props {
  * mesmo dado, não seções de uma página longa.
  */
 export default function Layout({ painel }: Props) {
+  useMetaRota();
+
   return (
     <div className="app">
       <header className="site-topo">

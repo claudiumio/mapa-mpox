@@ -1,0 +1,66 @@
+# Painel de mpox no Rio de Janeiro — Aegle Labs
+
+> Painel público de monitoramento da mpox nos 92 municípios do estado do Rio de
+> Janeiro. Combina microdados oficiais de notificação do e-SUS Sinan, do
+> Ministério da Saúde, com monitoramento automático de notícias e boletins. Todo
+> número é rastreável até a origem, e a metodologia está publicada com as
+> fórmulas, as regras de coleta e a trilha de auditoria de cada dado extraído.
+
+O painel é uma iniciativa da Aegle Labs, dedicada a estudar e desenvolver
+aplicações de inteligência artificial e aprendizado de máquina para a
+transformação tecnológica no Brasil.
+
+## O que o painel entrega
+
+- Casos confirmados, notificações, óbitos e internações por município de
+  residência, a partir dos microdados oficiais do e-SUS Sinan.
+- Seis indicadores com numerador e denominador declarados: incidência por 100 mil
+  habitantes, letalidade, mortalidade, proporção de casos sem classificação
+  final, oportunidade de encerramento em 60 dias e proporção de internações.
+- Série por semana epidemiológica, com base na data dos primeiros sintomas.
+- Mapa dos 92 municípios com faixas de cor por casos confirmados.
+- Camada separada de notícias e boletins, com veredito de auditoria por número
+  citado. Os totais noticiados nunca são somados aos oficiais.
+
+## Limites declarados
+
+- O dado oficial traz município de residência, não local de infecção, e não traz
+  recorte por bairro.
+- Não há imputação, projeção, suavização de série nem correção por atraso de
+  notificação. O que não é medido não é estimado.
+- Incidência e mortalidade são brutas, sem ajuste por idade.
+- A varredura dos microdados é contínua e leva cerca de 19 horas por passagem.
+
+## Páginas
+
+- [Painel](https://mpox.aeglelabs.dev/): mapa, panorama, indicadores, ranking de
+  municípios, série semanal e confiança dos dados.
+- [Notícias e boletins](https://mpox.aeglelabs.dev/noticias): monitoramento de 24
+  fontes, com busca, filtro por município e leitura na própria página.
+- [Prevenção](https://mpox.aeglelabs.dev/prevencao): orientações de prevenção e
+  proteção, exclusivamente a partir de documentos do Ministério da Saúde, de notas
+  técnicas federais e da Fiocruz, com a fonte declarada em cada bloco.
+- [Metodologia](https://mpox.aeglelabs.dev/metodologia): coleta, processamento,
+  análise estatística, controle de qualidade, apresentação, modelos de IA
+  utilizados e limitações.
+
+## Dados
+
+- [Painel em JSON](https://mpox.aeglelabs.dev/api/painel): endpoint público com
+  casos por município, indicadores, série por semana epidemiológica e lista dos 92
+  municípios. Aceita o parâmetro `municipio` com o código IBGE de sete dígitos.
+  Cache de borda de cinco minutos.
+- [Trilha de auditoria](https://mpox.aeglelabs.dev/api/decisions): veredito,
+  confiança, motivo e modelo responsável por cada número extraído de notícia.
+
+## Documentos e fontes primárias
+
+- [FAQ da mpox — Ministério da Saúde](https://www.gov.br/saude/pt-br/assuntos/saude-de-a-a-z/m/mpox/faq)
+- [Nota Técnica nº 29/2024-DATHI/SVSA/MS](https://www.gov.br/saude/pt-br/centrais-de-conteudo/publicacoes/notas-tecnicas/2024/nota-tecnica-no-29-2024-dathi-svsa-ms.pdf)
+- [API de dados abertos — vigilância de mpox](https://apidadosabertos.saude.gov.br/vigilancia-e-meio-ambiente/mpox)
+- [Perguntas e respostas sobre prevenção — Fiocruz](https://fiocruz.br/monkeypox-perguntas-e-respostas-prevencao)
+
+## Complemento
+
+- [llms-full.txt](https://mpox.aeglelabs.dev/llms-full.txt): resumo estruturado da
+  prevenção e da metodologia, para leitura sem executar JavaScript.
