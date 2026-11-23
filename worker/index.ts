@@ -21,6 +21,9 @@ export interface Env {
   MODELO_EXTRACAO?: string;
   MODELO_DECISAO?: string;
   COLLECT_TOKEN?: string;
+  /** Chave do catálogo externo, usada pelo juiz e pela extração por HTTP. */
+  JUIZ_API_KEY?: string;
+  EXTRACAO_URL?: string;
 }
 
 const LIMITE_OCORRENCIAS = 400;
@@ -159,7 +162,10 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         const podeUsarIa = chamadasIa < MAX_CHAMADAS_IA;
         if (podeUsarIa) chamadasIa++;
         const extracao = podeUsarIa
-          ? await refinarComIA(item, base, env.AI, env.MODELO_EXTRACAO ?? MODELO_EXTRACAO)
+          ? await refinarComIA(item, base, env.AI, env.MODELO_EXTRACAO ?? MODELO_EXTRACAO, {
+              chave: env.JUIZ_API_KEY,
+              url: env.EXTRACAO_URL,
+            })
           : base;
         const ocorrencia = montarOcorrencia(item, extracao, new Date().toISOString());
 

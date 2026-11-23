@@ -105,8 +105,8 @@ const REGRAS = [
 const MODELOS = [
   {
     papel: 'Ler a notícia',
-    modelo: 'gemma-sea-lion-v4-27b-it',
-    laboratorio: 'AI Singapore (família SEA-LION, sobre o Gemma do Google)',
+    modelo: 'ampersand-v0.1',
+    laboratorio: 'humansand (modelo gratuito)',
     faz: 'Recebe título e resumo e devolve município, total de casos e escopo em JSON.',
   },
   {

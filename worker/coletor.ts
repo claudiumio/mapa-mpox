@@ -311,14 +311,30 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
  * melhor combinação de acerto e latência do catálogo. O llama-3.3 (antigo) fazia
  * 15 e 14, mas o erro dele inventa um caso a mais; aqui o erro é só um município
  * com zero casos, inofensivo para as cores do mapa.
+ * No catálogo da Cheaper Inference, o ampersand-v0.1 acertou 23 de 24 campos no
+ * mesmo gabarito (12 notícias, município e casos): 12 de 12 em casos e 11 de 12 em
+ * município, sem nenhuma falha de chamada, em ~2 s. O único erro é atribuir um
+ * município a uma matéria sobre doses de vacina, com casos 0 — o juiz rejeita esse
+ * registro logo depois, então não muda o painel.
+ *
+ * É um modelo gratuito, servido por HTTP. Se ele desaparecer do catálogo, a reserva
+ * no binding da Cloudflare assume sem mudar nada aqui.
  */
-export const MODELO_EXTRACAO = '@cf/aisingapore/gemma-sea-lion-v4-27b-it';
+export const MODELO_EXTRACAO = 'ampersand-v0.1';
 
 /**
- * Reserva: acerta os mesmos 29 de 30, com 15 de 15 em casos, mas leva ~5,6 s.
- * Só entra quando o principal não devolve JSON utilizável.
+ * Reserva: roda no binding da Cloudflare, sem depender do catálogo externo. Acerta
+ * 29 de 30 no gabarito antigo, com 15 de 15 em casos, mas leva ~5,6 s. Só entra
+ * quando o principal não devolve JSON utilizável.
  */
 export const MODELO_EXTRACAO_RESERVA = '@cf/meta/llama-4-scout-17b-16e-instruct';
+
+export interface CredenciaisExtracao {
+  chave?: string;
+  url?: string;
+}
+
+const URL_CHAT_PADRAO = 'https://api.cheaperinference.com/v1/chat/completions';
 
 interface RespostaExtracao {
   response?: string | object;
@@ -366,17 +382,72 @@ async function lerComModelo(ia: Ai, modelo: string, prompt: string): Promise<Dad
 }
 
 /**
- * Refina a leitura com Workers AI quando a heurística não encontrou município ou casos.
- * Tenta o modelo principal e, se ele falhar, a reserva. Qualquer falha das duas
- * mantém o resultado heurístico.
+ * A mesma leitura, por HTTP, para modelos fora do binding da Cloudflare. Só é
+ * usada quando o nome do modelo não começa com "@cf/".
+ */
+async function lerComModeloHTTP(
+  modelo: string,
+  prompt: string,
+  credenciais: CredenciaisExtracao,
+): Promise<DadosExtraidos | null> {
+  if (!credenciais.chave) return null;
+  try {
+    const resposta = await fetch(credenciais.url ?? URL_CHAT_PADRAO, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${credenciais.chave}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: modelo,
+        messages: [
+          { role: 'system', content: 'Você responde apenas JSON válido.' },
+          { role: 'user', content: prompt },
+        ],
+        max_tokens: 600,
+        temperature: 0,
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!resposta.ok) return null;
+
+    const corpo = (await resposta.json()) as RespostaExtracao;
+    const texto = corpo?.choices?.[0]?.message?.content ?? '';
+    const json = texto.match(/\{[\s\S]*\}/)?.[0];
+    if (!json) return null;
+    return JSON.parse(json) as DadosExtraidos;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Escolhe o caminho pelo nome do modelo: prefixo "@cf/" é binding da Cloudflare;
+ * o resto é catálogo externo, por HTTP.
+ */
+async function lerExtracao(
+  ia: Ai | undefined,
+  modelo: string,
+  prompt: string,
+  credenciais: CredenciaisExtracao,
+): Promise<DadosExtraidos | null> {
+  if (!modelo.startsWith('@cf/')) return lerComModeloHTTP(modelo, prompt, credenciais);
+  return ia ? lerComModelo(ia, modelo, prompt) : null;
+}
+
+/**
+ * Refina a leitura quando a heurística não encontrou município ou casos. Se o
+ * principal falhar, tenta a reserva no binding. Qualquer falha das duas mantém o
+ * resultado heurístico.
  */
 export async function refinarComIA(
   item: ItemFeed,
   base: Extracao,
   ia: Ai | undefined,
   modelo: string,
+  credenciais: CredenciaisExtracao = {},
 ): Promise<Extracao> {
-  if (!ia) return base;
+  if (!ia && !credenciais.chave) return base;
   if (base.municipioCodigo && base.casos > 0) return base;
 
   const prompt = [
@@ -396,8 +467,8 @@ export async function refinarComIA(
     `RESUMO: ${item.descricao.slice(0, 900)}`,
   ].join('\n');
 
-  let dados = await lerComModelo(ia, modelo, prompt);
-  if (!dados && modelo !== MODELO_EXTRACAO_RESERVA) {
+  let dados = await lerExtracao(ia, modelo, prompt, credenciais);
+  if (!dados && ia && modelo !== MODELO_EXTRACAO_RESERVA) {
     dados = await lerComModelo(ia, MODELO_EXTRACAO_RESERVA, prompt);
   }
   if (!dados) return base;
