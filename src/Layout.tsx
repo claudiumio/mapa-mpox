@@ -68,9 +68,8 @@ export default function Layout({ painel }: Props) {
       <footer className="rodape">
         <div className="rodape-texto">
           <p>
-            Iniciativa da <strong>Aegle Labs</strong>, organização sem fins lucrativos dedicada a
-            estudar e desenvolver aplicações de inteligência artificial e aprendizado de máquina
-            para a transformação tecnológica no Brasil.
+            Projeto independente da <strong>Aegle Labs</strong>, dedicado a aplicar inteligência
+            artificial e aprendizado de máquina a problemas de saúde pública no Brasil.
           </p>
           <p className="rodape-nota">
             Dados oficiais do e-SUS Sinan (Ministério da Saúde) e coleta automática de notícias e
