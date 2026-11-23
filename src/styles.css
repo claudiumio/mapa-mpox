@@ -1257,6 +1257,9 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
     gap: 8px 14px;
   }
   .site-nav { order: 3; flex-basis: 100%; gap: 16px; }
+  .site-nav .nav-extra { display: none; }
+  /* O cabecalho cresce em duas linhas no mobile; as ancoras precisam do valor real. */
+  :root { --altura-topo: 104px; }
   .pill-status { margin-left: auto; }
   .faixa-foco { top: 8px; padding: 9px 12px; }
   .faixa-foco-dica { display: none; }
@@ -1289,13 +1292,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   }
 }
 
-/* ---------- Prevenção ----------
-   Conteúdo editorial, não painel: uma coluna de leitura com fio entre as seções
-   e a fonte oficial declarada ao pé de cada bloco. */
+/* ---------- Páginas de conteúdo (prevenção e metodologia) ----------
+   Conteúdo editorial, não painel: coluna de leitura, fio entre as seções e a
+   fonte declarada ao pé de cada bloco. */
 
-.prevencao { gap: 0; }
+.prevencao,
+.metodologia { gap: 0; }
 
-.prev-aviso {
+.indice-vazio { background: var(--papel); }
+
+.doc-aviso {
   margin: 18px 0 0;
   padding: 10px 14px;
   border-left: 3px solid var(--acento);
@@ -1305,7 +1311,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   max-width: 60ch;
 }
 
-.prev-indice {
+.indice-pagina {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
@@ -1315,7 +1321,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   background: var(--fio);
 }
 
-.prev-indice a {
+.indice-pagina a {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1328,16 +1334,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: background 0.18s var(--ease-out), color 0.18s var(--ease-out);
 }
 
-.prev-indice a span {
+.indice-pagina a span {
   font-family: var(--serif);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--acento);
 }
 
-.prev-indice a:hover { background: var(--papel-2); color: var(--tinta); }
+.indice-pagina a:hover { background: var(--papel-2); color: var(--tinta); }
 
-.prev-secao {
+.doc-secao {
   display: flex;
   flex-direction: column;
   gap: 13px;
@@ -1346,14 +1352,14 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   scroll-margin-top: calc(var(--altura-topo) + 22px);
 }
 
-.prev-secao-topo {
+.doc-secao-topo {
   display: flex;
   align-items: baseline;
   gap: 12px;
   margin-bottom: 3px;
 }
 
-.prev-numero {
+.doc-numero {
   font-family: var(--serif);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -1361,7 +1367,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   letter-spacing: 0.04em;
 }
 
-.prev-secao h2 {
+.doc-secao h2 {
   margin: 0;
   font-family: var(--serif);
   font-size: 24px;
@@ -1369,11 +1375,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   letter-spacing: -0.01em;
 }
 
-.prev-secao p { margin: 0; max-width: 68ch; }
+.doc-secao p { margin: 0; max-width: 68ch; }
 
-.prev-secao strong { font-weight: 600; }
+.doc-secao strong { font-weight: 600; }
 
-.prev-secao .prev-subtitulo {
+.doc-secao .doc-subtitulo {
   margin-top: 6px;
   font-size: 11px;
   font-weight: 600;
@@ -1382,8 +1388,8 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--tinta-3);
 }
 
-.prev-lista,
-.prev-passos {
+.doc-lista,
+.doc-passos {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1393,13 +1399,13 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   max-width: 68ch;
 }
 
-.prev-lista li {
+.doc-lista li {
   position: relative;
   padding-left: 17px;
   color: var(--tinta-2);
 }
 
-.prev-lista li::before {
+.doc-lista li::before {
   content: '';
   position: absolute;
   left: 0;
@@ -1409,16 +1415,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   background: var(--acento);
 }
 
-.prev-passos { counter-reset: passo; }
+.doc-passos { counter-reset: passo; }
 
-.prev-passos li {
+.doc-passos li {
   position: relative;
   padding-left: 30px;
   min-height: 22px;
   color: var(--tinta-2);
 }
 
-.prev-passos li::before {
+.doc-passos li::before {
   counter-increment: passo;
   content: counter(passo);
   position: absolute;
@@ -1435,7 +1441,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--acento);
 }
 
-.prev-ressalvas {
+.doc-ressalvas {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
@@ -1444,7 +1450,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border: 1px solid var(--fio);
 }
 
-.prev-ressalvas > div {
+.doc-ressalvas > div {
   padding: 13px 14px;
   background: var(--papel-3);
   font-size: 12.5px;
@@ -1452,9 +1458,9 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--tinta-2);
 }
 
-.prev-ressalvas strong { display: block; margin-bottom: 3px; color: var(--tinta); }
+.doc-ressalvas strong { display: block; margin-bottom: 3px; color: var(--tinta); }
 
-.prev-duas-colunas {
+.doc-duas-colunas {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 26px;
@@ -1462,23 +1468,23 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-top: 1px solid var(--fio);
 }
 
-.prev-duas-colunas h3 {
+.doc-duas-colunas h3 {
   margin: 0 0 10px;
   font-family: var(--serif);
   font-size: 16px;
   font-weight: 600;
 }
 
-.prev-duas-colunas p { font-size: 13px; color: var(--tinta-2); }
+.doc-duas-colunas p { font-size: 13px; color: var(--tinta-2); }
 
-.prev-duas-colunas .prev-nota {
+.doc-duas-colunas .doc-nota {
   margin-top: 10px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--tinta-3);
 }
 
-.prev-fichas {
+.doc-fichas {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
@@ -1487,12 +1493,12 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border: 1px solid var(--fio);
 }
 
-.prev-ficha {
+.doc-ficha {
   padding: 14px 15px;
   background: var(--papel-3);
 }
 
-.prev-ficha-rotulo {
+.doc-ficha-rotulo {
   display: block;
   margin-bottom: 5px;
   font-size: 10px;
@@ -1502,9 +1508,9 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--acento);
 }
 
-.prev-ficha p { font-size: 12.5px; line-height: 1.5; color: var(--tinta-2); }
+.doc-ficha p { font-size: 12.5px; line-height: 1.5; color: var(--tinta-2); }
 
-.prev-secao .prev-fonte {
+.doc-secao .doc-fonte {
   margin-top: 4px;
   max-width: 68ch;
   padding-top: 9px;
@@ -1514,19 +1520,19 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--tinta-3);
 }
 
-.prev-fontes {
+.doc-fontes {
   padding: 34px 0 0;
   max-width: 72ch;
 }
 
-.prev-fontes h2 {
+.doc-fontes h2 {
   margin: 0 0 14px;
   font-family: var(--serif);
   font-size: 19px;
   font-weight: 600;
 }
 
-.prev-fontes ul {
+.doc-fontes ul {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1538,7 +1544,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-bottom: 1px solid var(--fio);
 }
 
-.prev-fontes li {
+.doc-fontes li {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -1548,11 +1554,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   font-size: 13px;
 }
 
-.prev-fontes li a { color: var(--tinta); text-decoration-color: var(--fio); text-underline-offset: 3px; }
-.prev-fontes li a:hover { color: var(--acento); text-decoration-color: var(--acento); }
-.prev-fontes li span { font-size: 11.5px; color: var(--tinta-3); }
+.doc-fontes li a { color: var(--tinta); text-decoration-color: var(--fio); text-underline-offset: 3px; }
+.doc-fontes li a:hover { color: var(--acento); text-decoration-color: var(--acento); }
+.doc-fontes li span { font-size: 11.5px; color: var(--tinta-3); }
 
-.prev-rodape-texto {
+.doc-rodape {
   margin: 18px 0 0;
   font-size: 11.5px;
   line-height: 1.55;
@@ -1560,13 +1566,229 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 @media (max-width: 860px) {
-  .prev-indice { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .prev-ressalvas,
-  .prev-fichas { grid-template-columns: minmax(0, 1fr); }
-  .prev-duas-colunas { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .indice-pagina { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .doc-ressalvas,
+  .doc-fichas { grid-template-columns: minmax(0, 1fr); }
+  .doc-duas-colunas { grid-template-columns: minmax(0, 1fr); gap: 22px; }
 }
 
 @media (max-width: 720px) {
-  .prev-secao h2 { font-size: 21px; }
-  .prev-secao { padding: 28px 0 26px; }
+  .doc-secao h2 { font-size: 21px; }
+  .doc-secao { padding: 28px 0 26px; }
+}
+
+/* ---------- Metodologia: resumo, tabelas e diagramas ---------- */
+
+.met-resumo {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  margin-top: 22px;
+  border-top: 1px solid var(--fio-forte);
+  border-bottom: 1px solid var(--fio);
+  background: var(--fio);
+}
+
+.met-resumo > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px 14px;
+  background: var(--papel);
+}
+
+.met-resumo strong {
+  font-family: var(--serif);
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.met-resumo span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--tinta-3);
+}
+
+.met-tabela-envolucro {
+  margin: 6px 0;
+  overflow-x: auto;
+}
+
+.met-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.met-tabela thead th {
+  padding: 0 14px 8px 0;
+  border-bottom: 1px solid var(--fio-forte);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.met-tabela tbody th {
+  width: 17%;
+  padding: 11px 14px 11px 0;
+  border-bottom: 1px solid var(--fio);
+  font-weight: 600;
+  text-align: left;
+  vertical-align: top;
+}
+
+.met-tabela tbody td:nth-child(2) { width: 33%; }
+
+.met-tabela tbody td {
+  padding: 11px 14px 11px 0;
+  border-bottom: 1px solid var(--fio);
+  vertical-align: top;
+  color: var(--tinta-2);
+}
+
+.met-tabela tbody tr:last-child th,
+.met-tabela tbody tr:last-child td { border-bottom: none; }
+
+.met-tabela code {
+  font-family: var(--serif);
+  font-size: 13px;
+  color: var(--tinta);
+}
+
+.met-denominador {
+  display: block;
+  margin-top: 3px;
+  font-size: 10.5px;
+  color: var(--tinta-3);
+}
+
+.met-referencia { color: var(--tinta-2); }
+
+/* BPMN */
+
+.bpmn { margin: 24px 0 10px; }
+
+.bpmn svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.bpmn figcaption {
+  margin-top: 10px;
+  max-width: 72ch;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--tinta-3);
+}
+
+.bpmn-raia-fundo { fill: none; stroke: var(--fio); stroke-width: 1; }
+.bpmn-raia-faixa { fill: var(--papel-2); stroke: var(--fio); stroke-width: 1; }
+
+.bpmn-raia-titulo {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  fill: var(--tinta-3);
+}
+
+.bpmn-tarefa rect {
+  fill: var(--papel-3);
+  stroke: var(--tinta-2);
+  stroke-width: 1.1;
+}
+
+.bpmn-tarefa text {
+  font-family: var(--sans);
+  font-size: 10.5px;
+  fill: var(--tinta);
+}
+
+.bpmn-tarefa.bpmn-regra rect { stroke: var(--acento); }
+.bpmn-tarefa.bpmn-dados rect { fill: var(--papel-2); }
+
+.bpmn-gateway polygon {
+  fill: var(--papel-3);
+  stroke: var(--tinta-2);
+  stroke-width: 1.1;
+}
+
+.bpmn-gateway-sinal { font-size: 15px; fill: var(--tinta-2); }
+
+.bpmn-rotulo {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  fill: var(--tinta-3);
+}
+
+.bpmn-evento circle {
+  fill: var(--papel-3);
+  stroke: var(--tinta-2);
+  stroke-width: 1.4;
+}
+
+.bpmn-evento.bpmn-fim circle { stroke-width: 3; }
+.bpmn-evento.bpmn-fim circle + circle { stroke-width: 1.2; }
+.bpmn-evento.bpmn-timer circle { stroke-width: 1.2; }
+
+.bpmn-relogio path {
+  fill: none;
+  stroke: var(--tinta-2);
+  stroke-width: 1.1;
+}
+
+.bpmn-fluxo path {
+  fill: none;
+  stroke: var(--tinta-2);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+}
+
+.bpmn-fluxo .bpmn-linha-tracejada {
+  stroke: var(--tinta-3);
+  stroke-dasharray: 5 4;
+}
+
+.bpmn-ponta { fill: var(--tinta-2); }
+
+.bpmn-nota path {
+  fill: none;
+  stroke: var(--fio);
+  stroke-width: 1.2;
+}
+
+.bpmn-nota text {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  fill: var(--tinta-3);
+}
+
+@media (max-width: 860px) {
+  .met-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Diagrama BPMN em tela estreita: manter a largura minima preserva a leitura
+     dos rotulos, e o eixo horizontal rola em vez de encolher o desenho. */
+  .bpmn-rolagem { overflow-x: auto; overscroll-behavior-x: contain; }
+  .bpmn-rolagem svg { min-width: 720px; }
+  .bpmn::after {
+    content: 'role o diagrama para o lado →';
+    display: block;
+    margin-top: 7px;
+    font-size: 11px;
+    color: var(--tinta-3);
+  }
+  .met-tabela { font-size: 11.5px; }
+  .met-tabela tbody th { width: 26%; }
+  .bpmn { margin: 18px 0 8px; }
+}
+
+@media (max-width: 720px) {
+  .met-tabela thead th { white-space: normal; }
+  .met-tabela tbody th { width: 30%; }
 }

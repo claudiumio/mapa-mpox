@@ -33,13 +33,21 @@ export default function Layout({ painel }: Props) {
             to="/noticias"
             className={({ isActive }) => (isActive ? 'ativo' : undefined)}
           >
-            Notícias e boletins
+            <span>
+              Notícias<span className="nav-extra"> e boletins</span>
+            </span>
           </NavLink>
           <NavLink
             to="/prevencao"
             className={({ isActive }) => (isActive ? 'ativo' : undefined)}
           >
             Prevenção
+          </NavLink>
+          <NavLink
+            to="/metodologia"
+            className={({ isActive }) => (isActive ? 'ativo' : undefined)}
+          >
+            Metodologia
           </NavLink>
         </nav>
 

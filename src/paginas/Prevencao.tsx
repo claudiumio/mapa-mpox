@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import IndicePagina from '../components/IndicePagina';
 
 /**
  * Página de prevenção. Todo o conteúdo vem de documentos oficiais: a FAQ e a
@@ -17,9 +18,9 @@ interface SecaoProps {
 
 function Secao({ id, numero, titulo, children }: SecaoProps) {
   return (
-    <section className="prev-secao" id={id} aria-labelledby={`${id}-titulo`}>
-      <header className="prev-secao-topo">
-        <span className="prev-numero" aria-hidden="true">
+    <section className="doc-secao" id={id} aria-labelledby={`${id}-titulo`}>
+      <header className="doc-secao-topo">
+        <span className="doc-numero" aria-hidden="true">
           {numero}
         </span>
         <h2 id={`${id}-titulo`}>{titulo}</h2>
@@ -30,7 +31,7 @@ function Secao({ id, numero, titulo, children }: SecaoProps) {
 }
 
 function Fonte({ children }: { children: React.ReactNode }) {
-  return <p className="prev-fonte">{children}</p>;
+  return <p className="doc-fonte">{children}</p>;
 }
 
 const INDICE = [
@@ -92,20 +93,13 @@ export default function Prevencao() {
           da Fiocruz. Cada bloco informa o documento de onde saiu, para que qualquer pessoa possa
           conferir na fonte.
         </p>
-        <p className="prev-aviso">
+        <p className="doc-aviso">
           Material informativo. Não substitui avaliação médica. Com sintomas, procure uma unidade de
           saúde.
         </p>
       </section>
 
-      <nav className="prev-indice" aria-label="Seções desta página">
-        {INDICE.map((s, i) => (
-          <a key={s.id} href={`#${s.id}`}>
-            <span aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-            {s.titulo}
-          </a>
-        ))}
-      </nav>
+      <IndicePagina itens={INDICE} rotulo="Seções desta página" />
 
       <Secao id="transmissao" numero="01" titulo="Como o vírus passa">
         <p>
@@ -114,13 +108,13 @@ export default function Prevencao() {
           sangue das lesões. Isso inclui o contato íntimo durante as relações sexuais. Lesões na boca
           também são infectantes, o que significa que o vírus pode passar pela saliva.
         </p>
-        <p className="prev-subtitulo">Outras formas de transmissão</p>
-        <ul className="prev-lista">
+        <p className="doc-subtitulo">Outras formas de transmissão</p>
+        <ul className="doc-lista">
           <li>Objetos recentemente contaminados, como roupas, toalhas, roupa de cama, utensílios e pratos.</li>
           <li>Gotículas respiratórias, em contato próximo e prolongado com a pessoa doente.</li>
           <li>Contato com animais infectados.</li>
         </ul>
-        <div className="prev-ressalvas">
+        <div className="doc-ressalvas">
           <div>
             <strong>Não é transmitida pelo ar a longa distância</strong>, como a covid-19. A via
             principal é o contato próximo, especialmente pele a pele.
@@ -145,7 +139,7 @@ export default function Prevencao() {
 
       <Secao id="dia-a-dia" numero="02" titulo="Proteção no dia a dia">
         <p>O Ministério da Saúde resume a proteção individual em seis hábitos.</p>
-        <ol className="prev-passos">
+        <ol className="doc-passos">
           <li>Evite contato com pessoas com suspeita ou confirmação da doença.</li>
           <li>
             Não toque em lesões, crostas, roupas, toalhas ou lençóis de quem está doente.
@@ -170,36 +164,36 @@ export default function Prevencao() {
           compartilhados. A orientação oficial separa o que não pode ser dividido do que precisa de
           proteção.
         </p>
-        <div className="prev-duas-colunas">
+        <div className="doc-duas-colunas">
           <div>
             <h3>Não compartilhe</h3>
-            <ul className="prev-lista">
+            <ul className="doc-lista">
               <li>Toalhas e roupas</li>
               <li>Lençóis e roupa de cama</li>
               <li>Escovas de dente</li>
               <li>Talheres e pratos</li>
             </ul>
-            <p className="prev-nota">
+            <p className="doc-nota">
               Até o fim do período de transmissão da pessoa doente.
             </p>
           </div>
           <div>
             <h3>Quando o contato é necessário</h3>
-            <ul className="prev-lista">
+            <ul className="doc-lista">
               <li>Luvas</li>
               <li>Máscara</li>
               <li>Avental</li>
               <li>Óculos de proteção</li>
             </ul>
-            <p className="prev-nota">
+            <p className="doc-nota">
               Vale para cuidadores, profissionais de saúde, familiares e parceiros. A Fiocruz
               orienta ainda que a própria pessoa doente use máscara cirúrgica durante a aproximação,
               sobretudo se tiver lesões na boca ou estiver tossindo.
             </p>
           </div>
         </div>
-        <p className="prev-subtitulo">Higiene</p>
-        <ul className="prev-lista">
+        <p className="doc-subtitulo">Higiene</p>
+        <ul className="doc-lista">
           <li>
             Lave as mãos depois de tocar na pessoa, nas roupas, nos lençóis, nas toalhas, nos
             utensílios ou em superfícies que possam ter tido contato com lesões ou secreções.
@@ -219,7 +213,7 @@ export default function Prevencao() {
 
       <Secao id="sintomas" numero="04" titulo="Se você tem sintomas">
         <p>Procure uma unidade de saúde, especialmente se você:</p>
-        <ul className="prev-lista">
+        <ul className="doc-lista">
           <li>Apresentar lesões na pele associadas a febre ou ínguas;</li>
           <li>Teve contato próximo com caso suspeito ou confirmado;</li>
           <li>
@@ -228,8 +222,8 @@ export default function Prevencao() {
           </li>
         </ul>
         <p>Informe o contato ao profissional de saúde.</p>
-        <p className="prev-subtitulo">Enquanto espera a avaliação</p>
-        <ul className="prev-lista">
+        <p className="doc-subtitulo">Enquanto espera a avaliação</p>
+        <ul className="doc-lista">
           <li>Evite contato próximo com outras pessoas, se possível.</li>
           <li>Não compartilhe objetos.</li>
           <li>Higienize as mãos com frequência.</li>
@@ -253,8 +247,8 @@ export default function Prevencao() {
           vacinação em massa</strong>. A aplicação é direcionada a grupos com maior risco de
           agravamento.
         </p>
-        <p className="prev-subtitulo">Público recomendado pelo Ministério da Saúde</p>
-        <ul className="prev-lista">
+        <p className="doc-subtitulo">Público recomendado pelo Ministério da Saúde</p>
+        <ul className="doc-lista">
           <li>
             Pessoas vivendo com HIV/aids, a partir dos 18 anos, com contagem de linfócitos T-CD4
             inferior a 100 células/mm³;
@@ -264,20 +258,20 @@ export default function Prevencao() {
           <li>Profissionais de laboratório que manipulam amostras de mpox;</li>
           <li>Pessoas vivendo com HIV/aids, independentemente da contagem de CD4.</li>
         </ul>
-        <div className="prev-fichas">
-          <div className="prev-ficha">
-            <span className="prev-ficha-rotulo">Esquema</span>
+        <div className="doc-fichas">
+          <div className="doc-ficha">
+            <span className="doc-ficha-rotulo">Esquema</span>
             <p>Duas doses, com intervalo de 28 dias, para maiores de 18 anos.</p>
           </div>
-          <div className="prev-ficha">
-            <span className="prev-ficha-rotulo">Após exposição</span>
+          <div className="doc-ficha">
+            <span className="doc-ficha-rotulo">Após exposição</span>
             <p>
               Preferencialmente em até 4 dias do contato, podendo ser considerada até 14 dias, na
               ausência de sinais ou sintomas.
             </p>
           </div>
-          <div className="prev-ficha">
-            <span className="prev-ficha-rotulo">Onde</span>
+          <div className="doc-ficha">
+            <span className="doc-ficha-rotulo">Onde</span>
             <p>
               Não é nas Unidades Básicas de Saúde. O público recomendado procura o serviço de
               referência onde já faz acompanhamento, para cadastro e agendamento.
@@ -325,7 +319,7 @@ export default function Prevencao() {
       </Secao>
 
       <Secao id="onde" numero="08" titulo="Onde procurar no Rio de Janeiro">
-        <div className="prev-duas-colunas">
+        <div className="doc-duas-colunas">
           <div>
             <h3>Unidade Básica de Saúde</h3>
             <p>
@@ -348,7 +342,7 @@ export default function Prevencao() {
         </Fonte>
       </Secao>
 
-      <section className="prev-fontes" aria-labelledby="fontes-titulo">
+      <section className="doc-fontes" aria-labelledby="fontes-titulo">
         <h2 id="fontes-titulo">Documentos consultados</h2>
         <ul>
           {FONTES.map((f) => (
@@ -360,7 +354,7 @@ export default function Prevencao() {
             </li>
           ))}
         </ul>
-        <p className="prev-rodape-texto">
+        <p className="doc-rodape">
           Esta página não contém recomendação própria. Se uma orientação mudar, ela muda primeiro no
           documento oficial e depois aqui.
         </p>
