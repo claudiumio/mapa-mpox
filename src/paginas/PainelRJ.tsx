@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { desdeQuando } from '../format';
+import { desdeQuando, formatarData } from '../format';
 import type { ColecaoGeo, Painel } from '../types';
 import { Estatisticas, SerieTemporal } from '../components/Dashboard';
 import Confianca from '../components/Confianca';
@@ -115,6 +115,14 @@ export default function PainelRJ({
 
       {erro && <div className="alerta">{erro}</div>}
       {carregando && !painel && <p className="aviso">Carregando o painel…</p>}
+      {painel?.manual && (
+        <div className="alerta alerta-manual" role="status">
+          Dados complementares atualizados manualmente em{' '}
+          {formatarData(painel.manual.em.slice(0, 10))}, válidos até{' '}
+          {formatarData(painel.manual.ate.slice(0, 10))}. A base oficial do e-SUS Sinan
+          segue inalterada.
+        </div>
+      )}
 
       {nomeMunicipioFoco && (
         <div className="faixa-foco">

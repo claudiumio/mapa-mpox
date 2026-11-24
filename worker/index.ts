@@ -775,7 +775,12 @@ async function listarOcorrencias(env: Env, municipioFoco: string | null) {
   }
 }
 
-async function painel(env: Env, municipioFoco: string | null, ano: number | null = null) {
+async function painel(
+  env: Env,
+  municipioFoco: string | null,
+  ano: number | null = null,
+  origem: string = 'https://mpox.aeglelabs.dev',
+) {
   // O filtro opcional vai como parâmetro repetido, nunca concatenado na consulta.
   const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista] = await Promise.all([
     listarOcorrencias(env, municipioFoco),
@@ -892,6 +897,42 @@ async function painel(env: Env, municipioFoco: string | null, ano: number | null
     };
   }
 
+  // Complemento manual temporário: arquivo estático gerado só por leitura, com prazo
+  // de validade. Existe para os períodos em que a escrita no banco está indisponível
+  // (cota esgotada): a camada de notícias e o perfil voltam a aparecer sem nenhuma
+  // escrita, e o arquivo expira sozinho — quando a base voltar, nada precisa ser
+  // desfeito. Cada número do arquivo já traz fonte e data.
+  let manual: { em: string; ate: string; motivo: string } | null = null;
+  try {
+    const resposta = await env.ASSETS.fetch(
+      new Request(`${origem}/sobrescrito-manual.json`, { method: 'GET' }),
+    );
+    if (resposta.ok) {
+      const complemento = (await resposta.json()) as {
+        geradoEm: string;
+        validoAte: string;
+        motivo: string;
+        noticias: typeof noticias;
+        perfil: Record<string, { porSexo: { grupo: string; casos: number }[]; porFaixa: { grupo: string; casos: number }[] }>;
+      };
+      if (complemento.validoAte > new Date().toISOString()) {
+        noticias = complemento.noticias;
+        const chavePerfil = `${municipioFoco ?? '*'}|${ano ?? 'tudo'}`;
+        // O cubo guarda por município e por ano; '*' é o agregado do recorte.
+        const recorte =
+          complemento.perfil[chavePerfil] ??
+          complemento.perfil[`*|${ano ?? 'tudo'}`] ??
+          null;
+        if (recorte && oficial) {
+          (oficial as { perfil?: unknown }).perfil = recorte;
+        }
+        manual = { em: complemento.geradoEm, ate: complemento.validoAte, motivo: complemento.motivo };
+      }
+    }
+  } catch (e) {
+    console.error('[manual] complemento indisponível:', e);
+  }
+
   return {
     geradoEm: new Date().toISOString(),
     municipioFoco,
@@ -906,6 +947,7 @@ async function painel(env: Env, municipioFoco: string | null, ano: number | null
       (p) => ({ ...p, ...intervaloDaSemana(p.ano, p.semana) }),
     ),
     serieUltima,
+    manual,
     noticias: { confirmados: noticias.confirmados, suspeitos: noticias.suspeitos },
     estadualNoticiado: noticias.estadual.confirmado,
     estadualSuspeitoNoticiado: noticias.estadual.suspeito,
@@ -1005,7 +1047,7 @@ async function rotaPainel(
     });
     if (excedeu) return comSeguranca(excedeu);
 
-    const corpo = await painel(env, foco, ano);
+    const corpo = await painel(env, foco, ano, url.origin);
     // Serializa uma vez e monta três respostas a partir do mesmo texto.
     const texto = JSON.stringify(corpo);
     const tipos = 'application/json; charset=utf-8';

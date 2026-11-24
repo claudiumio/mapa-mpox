@@ -98,10 +98,11 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
           <span className="detalhe estadual-noticiado">
             A imprensa noticia até{' '}
             <strong>{painel.estadualSuspeitoNoticiado.total.toLocaleString('pt-BR')}</strong>{' '}
-            suspeitos no estado
+            suspeitos no estado ({painel.estadualSuspeitoNoticiado.fonte ?? 'imprensa'}
             {painel.estadualSuspeitoNoticiado.publicadoEm
-              ? ` (${formatarData(painel.estadualSuspeitoNoticiado.publicadoEm.slice(0, 10))})`
+              ? `, ${formatarData(painel.estadualSuspeitoNoticiado.publicadoEm.slice(0, 10))}`
               : ''}
+            )
           </span>
         )}
       </div>

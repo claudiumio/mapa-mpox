@@ -185,6 +185,12 @@ export interface Painel {
     notificacoes: number;
   } | null;
   totalCasos: number;
+  /**
+   * Complemento manual temporário em vigor (nulo quando não há). Traz quando foi
+   * gerado, até quando vale e o motivo — a interface exibe como aviso, nunca como
+   * número silencioso.
+   */
+  manual: { em: string; ate: string; motivo: string } | null;
   registros: number;
   municipiosAfetados: number;
   estaduais: number;
