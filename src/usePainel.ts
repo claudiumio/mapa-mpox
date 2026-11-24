@@ -36,7 +36,12 @@ export function usePainel(municipioFoco: string | null, ano: number | null = nul
     try {
       const parametros = new URLSearchParams();
       if (municipioFoco) parametros.set('municipio', municipioFoco);
-      if (ano) parametros.set('ano', String(ano));
+      // Nulo aqui significa "Tudo" escolhido pelo usuário (o padrão inicial é o ano
+      // em número). Sem o parâmetro explícito, a API aplicaria o padrão anual e o
+      // botão "Tudo" não mudaria nada — além de poder cair numa entrada de cache
+      // antiga da mesma chave sem parâmetro.
+      if (ano === null) parametros.set('ano', 'tudo');
+      else if (ano) parametros.set('ano', String(ano));
       const sufixo = parametros.toString() ? `?${parametros}` : '';
       const dados = await getJSON<Painel>(`/api/painel${sufixo}`);
       setPainel(dados);

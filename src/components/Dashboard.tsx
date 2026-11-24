@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { usePainelStore } from '../store';
 import {
   Area,
   AreaChart,
@@ -150,13 +151,13 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
   // a impressão de que o assunto era outro ano. A janela padrão é o ano corrente; a
   // série completa fica a um clique, porque o histórico continua sendo o contexto.
   const anoCorrente = painel?.serieUltima?.ano ?? new Date().getFullYear();
-  const [janela, setJanela] = useState<'atual' | 'tudo'>('atual');
+  const { escolherAno } = usePainelStore();
+  const tudoAtivo = painel?.ano === null;
 
   const serie = useMemo(
     () =>
       (painel?.serie ?? [])
         .filter((p) => p.semana >= 1 && p.semana <= 53)
-        .filter((p) => janela === 'tudo' || p.ano === anoCorrente)
         .map((p) => ({
           rotulo: `SE ${p.semana}\n${p.ano}`,
           casos: p.confirmados,
@@ -166,13 +167,10 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
               ? `SE ${p.semana} de ${p.ano} · ${diaMes(p.inicio)} a ${diaMes(p.fim)} de ${p.ano}`
               : `SE ${p.semana} de ${p.ano}`,
         })),
-    [painel, janela, anoCorrente],
-  );
-
-  const totalHistorico = useMemo(
-    () => (painel?.serie ?? []).reduce((s, p) => s + p.confirmados, 0),
     [painel],
   );
+
+  const totalNaTela = useMemo(() => serie.reduce((s, p) => s + p.casos, 0), [serie]);
 
   if (!painel || serie.length === 0) {
     return null;
@@ -189,15 +187,15 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
       <div className="serie-janela" role="group" aria-label="Janela do gráfico">
         <button
           type="button"
-          onClick={() => setJanela('atual')}
-          aria-pressed={janela === 'atual'}
+          onClick={() => escolherAno(anoCorrente)}
+          aria-pressed={!tudoAtivo}
         >
           {anoCorrente}
         </button>
         <button
           type="button"
-          onClick={() => setJanela('tudo')}
-          aria-pressed={janela === 'tudo'}
+          onClick={() => escolherAno(null)}
+          aria-pressed={tudoAtivo}
         >
           Série completa
         </button>
@@ -251,19 +249,18 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
         série começa em 2022 e vai até o último lote publicado. Semanas sem registro
         aparecem com zero porque a notificação é a fonte, não a ocorrência do caso.
         {painel.municipioFoco ? ' Série do município selecionado.' : ' Série do estado.'}
-        {janela === 'atual' ? (
+        {tudoAtivo ? (
           <>
             {' '}
-            O gráfico mostra <strong>{anoCorrente}</strong>. O histórico completo, que inclui o surto
-            de 2022 com {totalHistorico.toLocaleString('pt-BR')} casos confirmados, está em{' '}
-            <em>Série completa</em>.
+            Mostrando <strong>a série completa</strong>, com{' '}
+            {totalNaTela.toLocaleString('pt-BR')} casos confirmados no total. O pico de 2022 é o
+            surto inicial, não a situação atual.
           </>
         ) : (
           <>
             {' '}
-            Mostrando <strong>2022 a {anoCorrente}</strong>, com{' '}
-            {totalHistorico.toLocaleString('pt-BR')} casos confirmados no total. O pico de 2022 é o
-            surto inicial, não a situação atual.
+            O gráfico mostra <strong>{anoCorrente}</strong>. O histórico completo está em{' '}
+            <em>Série completa</em>.
           </>
         )}
         {painel.serieUltima && (
