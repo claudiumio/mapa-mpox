@@ -217,6 +217,42 @@ interface LinhaReconciliar {
  * zero) ou muda o total. Linha confirmada que a releitura reproduz igual não é
  * reescrita, para a trilha de auditoria não virar ruído.
  */
+/**
+ * Desempate de atribuição: quando o noticiado municipal passa longe do oficial, pode
+ * ser total estadual atribuído ao município — foi exatamente o caso real de "quase
+ * 400 casos" cravado na capital com oficial em 82. Heurística não decide isso: o
+ * modelo relê o título e diz se o total é do município ou do estado. Se for do
+ * estado, a linha é movida para estadual; se for mesmo do município, vira auditoria
+ * de possível subnotificação, e o teto da consolidação continua valendo.
+ */
+async function desempatarAtribuicao(
+  env: Env,
+  linha: LinhaReconciliar,
+  oficialMunicipio: number,
+  acumuladoMunicipio: number,
+): Promise<'estadual' | 'municipal' | 'inconclusivo'> {
+  const item = {
+    titulo: linha.titulo,
+    descricao: linha.trecho ?? '',
+    link: linha.url,
+    fonte: linha.fonte,
+    publicadoEm: linha.publicadoEm,
+  };
+  const base = extrairPorHeuristica(item);
+  // Força o modelo a decidir: esvazia o município para a heurística não prevalecer.
+  base.municipioCodigo = null;
+  base.municipioNome = null;
+  const refinada = await refinarComIA(item, base, env.AI, env.MODELO_EXTRACAO ?? MODELO_EXTRACAO, {
+    chave: env.JUIZ_API_KEY,
+    url: env.EXTRACAO_URL,
+  });
+  void oficialMunicipio;
+  void acumuladoMunicipio;
+  if (!refinada.municipioCodigo && refinada.escopo === 'estadual') return 'estadual';
+  if (refinada.municipioCodigo === linha.municipio_codigo) return 'municipal';
+  return 'inconclusivo';
+}
+
 async function reconciliarRecentes(
   env: Env,
   maximos: Map<string, number>,
@@ -232,7 +268,25 @@ async function reconciliarRecentes(
      LIMIT 60`,
   ).all<LinhaReconciliar>();
 
+  // Oficial por município no ano da matéria, para o teste do teto. Leitura pequena,
+  // fora do loop.
+  const oficialAno = new Map<string, number>();
+  const acumuladoGeral = new Map<string, number>();
+  try {
+    const { results: linhasAno } = await env.DB.prepare(
+      `SELECT municipio_codigo AS codigo, ano, confirmados FROM sinan_municipios_ano`,
+    ).all<{ codigo: string; ano: number; confirmados: number }>();
+    for (const r of linhasAno ?? []) oficialAno.set(`${r.codigo}|${r.ano}`, r.confirmados ?? 0);
+    const { results: linhasAcum } = await env.DB.prepare(
+      `SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios`,
+    ).all<{ codigo: string; confirmados: number }>();
+    for (const r of linhasAcum ?? []) acumuladoGeral.set(r.codigo, r.confirmados ?? 0);
+  } catch {
+    // Sem as tabelas por ano, o teste do teto usa zero e não dispara.
+  }
+
   let refeitas = 0;
+  let desempates = 0;
   const corrigidas: string[] = [];
   for (const l of results ?? []) {
     if (refeitas >= limite) break;
@@ -297,6 +351,69 @@ async function reconciliarRecentes(
     );
     refeitas += 1;
     corrigidas.push(`${l.id.slice(0, 8)}→${veredito}`);
+
+    // Teste do teto na reconciliação: número municipal muito acima do oficial pode ser
+    // total estadual atribuído ao município. O modelo desempata; sem ele, a heurística
+    // repetiria o mesmo erro. Limitado a 3 desempates por rodada (cada um é 1 chamada IA).
+    const anoLinha = Number(String(l.publicadoEm ?? '').slice(0, 4)) || new Date().getFullYear();
+    const oficialMun = oficialAno.get(`${nova.municipioCodigo}|${anoLinha}`) ?? 0;
+    if (
+      desempates < 3 &&
+      nova.municipioCodigo &&
+      nova.casos > 0 &&
+      oficialMun >= 50 &&
+      nova.casos > oficialMun * 3
+    ) {
+      desempates += 1;
+      try {
+        const saida = await desempatarAtribuicao(env, { ...l, ...nova }, oficialMun, acumuladoGeral.get(nova.municipioCodigo) ?? 0);
+        if (saida === 'estadual') {
+          await env.DB.prepare(
+            `UPDATE ocorrencias SET municipio_codigo = NULL, municipio_nome = NULL, escopo = 'estadual' WHERE id = ?`,
+          )
+            .bind(l.id)
+            .run();
+          await julgarERegistrar(
+            env,
+            {
+              id: l.id,
+              municipioCodigo: null,
+              municipioNome: null,
+              escopo: 'estadual',
+              casos: nova.casos,
+              casosNovos: nova.casosNovos,
+              casosSuspeitos: nova.casosSuspeitos,
+              titulo: l.titulo,
+              trecho: l.trecho,
+              publicadoEm: l.publicadoEm,
+            },
+            maximos,
+          );
+          await registrarDecisao(env, {
+            escopo: 'auditoria',
+            referencia: l.id,
+            veredito: 'revisar',
+            confianca: 0.6,
+            motivo: `total de ${nova.casos} reatribuído do município ao estado após desempate do modelo`,
+            modelo: 'regras+ia',
+            dados: { municipio: nova.municipioCodigo, oficial: oficialMun },
+          });
+          corrigidas.push(`${l.id.slice(0, 8)}→estadual`);
+        } else if (saida === 'municipal') {
+          await registrarDecisao(env, {
+            escopo: 'auditoria',
+            referencia: l.id,
+            veredito: 'revisar',
+            confianca: 0.6,
+            motivo: `noticiado ${nova.casos} contra oficial ${oficialMun} no município: possível subnotificação ou erro de atribuição`,
+            modelo: 'regras+ia',
+            dados: { municipio: nova.municipioCodigo, oficial: oficialMun },
+          });
+        }
+      } catch {
+        // Desempate falhou: mantém o teto da consolidação como proteção.
+      }
+    }
   }
   return { verificadas: results?.length ?? 0, corrigidas };
 }
@@ -402,32 +519,62 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
           : base;
         const ocorrencia = montarOcorrencia(item, extracao, new Date().toISOString());
 
-        const resultado = await env.DB.prepare(
-          `INSERT INTO ocorrencias
-             (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, natureza, casos, casos_novos, casos_suspeitos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT DO NOTHING`,
-        )
-          .bind(
-            ocorrencia.id,
-            ocorrencia.tituloChave,
-            ocorrencia.municipioCodigo,
-            ocorrencia.municipioNome,
-            ocorrencia.escopo,
-            ocorrencia.tipo,
-            ocorrencia.natureza,
-            ocorrencia.casos,
-            ocorrencia.casosNovos,
-            ocorrencia.casosSuspeitos,
-            ocorrencia.titulo,
-            ocorrencia.fonte,
-            ocorrencia.url,
-            ocorrencia.trecho,
-            ocorrencia.publicadoEm,
-            ocorrencia.coletadoEm,
-            ocorrencia.metodo,
+        // Sem as colunas novas a migração ainda não foi aplicada: tenta completo e cai
+        // para o formato antigo. Sem isso, um único item novo abortaria a rodada inteira.
+        let resultado;
+        try {
+          resultado = await env.DB.prepare(
+            `INSERT INTO ocorrencias
+               (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, natureza, casos, casos_novos, casos_suspeitos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO NOTHING`,
           )
-          .run();
+            .bind(
+              ocorrencia.id,
+              ocorrencia.tituloChave,
+              ocorrencia.municipioCodigo,
+              ocorrencia.municipioNome,
+              ocorrencia.escopo,
+              ocorrencia.tipo,
+              ocorrencia.natureza,
+              ocorrencia.casos,
+              ocorrencia.casosNovos,
+              ocorrencia.casosSuspeitos,
+              ocorrencia.titulo,
+              ocorrencia.fonte,
+              ocorrencia.url,
+              ocorrencia.trecho,
+              ocorrencia.publicadoEm,
+              ocorrencia.coletadoEm,
+              ocorrencia.metodo,
+            )
+            .run();
+        } catch {
+          resultado = await env.DB.prepare(
+            `INSERT INTO ocorrencias
+               (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, natureza, casos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT DO NOTHING`,
+          )
+            .bind(
+              ocorrencia.id,
+              ocorrencia.tituloChave,
+              ocorrencia.municipioCodigo,
+              ocorrencia.municipioNome,
+              ocorrencia.escopo,
+              ocorrencia.tipo,
+              ocorrencia.natureza,
+              ocorrencia.casos,
+              ocorrencia.titulo,
+              ocorrencia.fonte,
+              ocorrencia.url,
+              ocorrencia.trecho,
+              ocorrencia.publicadoEm,
+              ocorrencia.coletadoEm,
+              ocorrencia.metodo,
+            )
+            .run();
+        }
 
         if (resultado.meta.changes > 0) {
           itensNovos++;
