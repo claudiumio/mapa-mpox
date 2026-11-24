@@ -1,3 +1,4 @@
+import { NUMEROS_POR_EXTENSO } from './coletor';
 import { POPULACAO_POR_CODIGO } from './populacao';
 
 /**
@@ -19,6 +20,13 @@ export interface Entrada {
   titulo: string;
   trecho: string;
   publicadoEm: string | null;
+  /**
+   * Verdadeiro quando `casos` não é um total acumulado, e sim casos novos ou
+   * suspeitos (matéria sem total). As perguntas ao modelo e as comparações com o
+   * maior total conhecido mudam: seria errado cobrar acumulado de um número que a
+   * própria matéria apresenta como parcial.
+   */
+  parcial?: boolean;
 }
 
 export type Veredito = 'confirmada' | 'revisar' | 'rejeitada';
@@ -81,10 +89,86 @@ function contextoDoNumero(texto: string, casos: number): string {
  * Regras que não dependem de modelo. Barram o impossível e separam repetição de
  * acumulado (boletim que repete o total) de número novo.
  */
+/**
+ * Regras para números parciais: casos novos ou suspeitos sem total acumulado.
+ * Mesmas barreiras de sanidade do total (população, escala, formato de ano, assunto
+ * trocado, contexto de vacina), mas sem as comparações com o maior total conhecido —
+ * e aceitando número por extenso ("dois novos casos"), que é como a imprensa escreve.
+ */
+function avaliarParcial(entrada: Entrada): VereditoParcial {
+  const populacao =
+    entrada.municipioCodigo ? (POPULACAO_POR_CODIGO.get(entrada.municipioCodigo)?.pop ?? 0) : 0;
+
+  if (populacao > 0 && entrada.casos > populacao) {
+    return {
+      veredito: 'rejeitada',
+      confianca: 0.95,
+      motivo: `número acima da população do município (${populacao.toLocaleString('pt-BR')} habitantes)`,
+    };
+  }
+
+  if (entrada.casos > 5_000_000) {
+    return { veredito: 'rejeitada', confianca: 0.9, motivo: 'número incompatível com a escala do agravo' };
+  }
+
+  const texto = normalizar(`${entrada.titulo} ${entrada.trecho}`);
+
+  const citaMpox = /mpox|variola dos macacos|monkeypox|variola simia/.test(texto);
+  if (!citaMpox && /dengue|zika|chikungunya|influenza|covid|sarampo/.test(texto)) {
+    return {
+      veredito: 'rejeitada',
+      confianca: 0.9,
+      motivo: 'a matéria trata de outro agravo e não menciona mpox',
+    };
+  }
+
+  if (entrada.casos >= 1990 && entrada.casos <= 2100) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.6,
+      motivo: 'o número tem formato de ano, não de contagem de casos',
+    };
+  }
+
+  // Parcial vale por extenso: "dois novos casos" não tem dígito e nem por isso
+  // deixa de ser número publicado.
+  const emDigitos =
+    posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) >= 0;
+  const porExtenso = new RegExp(
+    `\\b(${Object.keys(NUMEROS_POR_EXTENSO).join('|')})\\b`,
+  ).test(texto);
+  if (!emDigitos && !porExtenso) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.55,
+      motivo: 'o número não aparece no texto, nem em dígitos nem por extenso',
+    };
+  }
+
+  // Vacina no mesmo texto contamina número parcial com mais facilidade, porque não
+  // há como ancorar o contexto nos dígitos. Exige a palavra perto do começo, onde
+  // ficam título e lead — é onde a matéria declara do que está falando.
+  if (/\b(doses?|vacina|vacinad[oa]s?|imuniz\w*)\b/.test(texto.slice(0, 400))) {
+    return {
+      veredito: 'revisar',
+      confianca: 0.55,
+      motivo: 'o número aparece associado a vacinação, não a casos',
+    };
+  }
+
+  return { veredito: 'confirmada', confianca: 0.7, motivo: 'casos novos ou suspeitos dentro da faixa esperada' };
+}
+
 export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): VereditoParcial {
   if (!Number.isFinite(entrada.casos) || entrada.casos <= 0) {
     return { veredito: 'rejeitada', confianca: 0.9, motivo: 'o texto não traz um total de casos numérico' };
   }
+
+  // Números parciais ("dois novos casos", "119 suspeitos") passam pelas mesmas
+  // barreiras de sanidade, mas nunca pelas comparações com o acumulado: comparar
+  // 2 casos novos com o maior total já noticiado sempre daria "bem abaixo", e o
+  // veredito viraria revisão eterna para um número legítimo.
+  if (entrada.parcial) return avaliarParcial(entrada);
 
   const populacao =
     entrada.municipioCodigo ? (POPULACAO_POR_CODIGO.get(entrada.municipioCodigo)?.pop ?? 0) : 0;
@@ -225,25 +309,45 @@ async function julgarPorDecisaoHTTP(
     `Município: ${entrada.municipioNome ?? 'não identificado'}`,
   ].join('\n');
 
-  const perguntas = [
-    {
-      name: 'mesmoAssunto',
-      type: 'predicate',
-      instructions: 'O texto trata de mpox (varíola dos macacos)?',
-    },
-    {
-      name: 'numeroConfere',
-      type: 'predicate',
-      // Citar o município na pergunta é o que separa "110 casos em Niterói" de
-      // "110 casos em São Gonçalo" quando a matéria cita as duas cidades.
-      instructions: `O número ${entrada.casos} aparece no texto associado a casos de mpox em ${entrada.municipioNome ?? 'território não identificado'}?`,
-    },
-    {
-      name: 'totalAcumulado',
-      type: 'predicate',
-      instructions: `O número ${entrada.casos} representa o total acumulado de casos de ${entrada.municipioNome ?? 'daquele território'}, e não casos novos, descartados, vacinas ou outro número?`,
-    },
-  ];
+  // Linha parcial ("2 casos novos", "119 suspeitos"): o número não é acumulado, então
+  // a pergunta muda — cobrar acumulado de um número parcial seria reprovar por definição.
+  const perguntas = entrada.parcial
+    ? [
+        {
+          name: 'mesmoAssunto',
+          type: 'predicate',
+          instructions: 'O texto trata de mpox (varíola dos macacos)?',
+        },
+        {
+          name: 'numeroConfere',
+          type: 'predicate',
+          instructions: `O número ${entrada.casos} aparece no texto associado a casos novos ou suspeitos de mpox em ${entrada.municipioNome ?? 'território não identificado'}?`,
+        },
+        {
+          name: 'ehParcial',
+          type: 'predicate',
+          instructions: `O número ${entrada.casos} representa casos novos ou suspeitos, e NÃO o total acumulado?`,
+        },
+      ]
+    : [
+        {
+          name: 'mesmoAssunto',
+          type: 'predicate',
+          instructions: 'O texto trata de mpox (varíola dos macacos)?',
+        },
+        {
+          name: 'numeroConfere',
+          type: 'predicate',
+          // Citar o município na pergunta é o que separa "110 casos em Niterói" de
+          // "110 casos em São Gonçalo" quando a matéria cita as duas cidades.
+          instructions: `O número ${entrada.casos} aparece no texto associado a casos de mpox em ${entrada.municipioNome ?? 'território não identificado'}?`,
+        },
+        {
+          name: 'totalAcumulado',
+          type: 'predicate',
+          instructions: `O número ${entrada.casos} representa o total acumulado de casos de ${entrada.municipioNome ?? 'daquele território'}, e não casos novos, descartados, vacinas ou outro número?`,
+        },
+      ];
 
   try {
     const resposta = await fetch(env.JUIZ_URL ?? URL_DECISAO_PADRAO, {
@@ -423,8 +527,12 @@ export async function julgar(
   const doClef = doHTTP ? null : await julgarPorClef(entrada, env);
   const doModelo = doHTTP ?? doClef;
 
-  let parecer: { mesmoAssunto?: boolean; totalAcumulado?: boolean; numeroConfere?: boolean } | null =
-    doModelo ? doModelo.lido : null;
+  let parecer: {
+    mesmoAssunto?: boolean;
+    totalAcumulado?: boolean;
+    numeroConfere?: boolean;
+    ehParcial?: boolean;
+  } | null = doModelo ? doModelo.lido : null;
   const probabilidades: Record<string, number> | null = doModelo ? doModelo.probs : null;
   let usado = doHTTP
     ? (env.JUIZ_MODELO ?? MODELO_DECISAO_HTTP_PADRAO)
@@ -452,6 +560,24 @@ export async function julgar(
     decisao.veredito = 'revisar';
     decisao.confianca = Math.min(decisao.confianca, 0.45);
     decisao.motivo = 'o número proposto não aparece associado a casos no texto';
+    return { decisao, fonte: 'regras+ia' };
+  }
+
+  // Linha parcial: 'acumulado = falso' é o esperado, não motivo de revisão. Se o
+  // modelo diz que o número parcial é na verdade um acumulado, algo está trocado
+  // na extração e o caso pede olho humano.
+  if (entrada.parcial) {
+    if (parecer.ehParcial === false && parecer.totalAcumulado !== false) {
+      decisao.veredito = 'revisar';
+      decisao.confianca = Math.min(decisao.confianca, 0.5);
+      decisao.motivo = 'o número parece ser acumulado, não casos novos ou suspeitos';
+      return { decisao, fonte: 'regras+ia' };
+    }
+    const confiancaIA = probabilidades
+      ? Object.values(probabilidades).reduce((s, p) => s + p, 0) / Object.values(probabilidades).length
+      : 0.7;
+    decisao.confianca = Math.min(0.85, (decisao.confianca + confiancaIA) / 2 + 0.08);
+    decisao.motivo = `${decisao.motivo}; o modelo confirma os casos novos ou suspeitos na matéria`;
     return { decisao, fonte: 'regras+ia' };
   }
 

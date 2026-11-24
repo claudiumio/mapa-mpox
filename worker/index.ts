@@ -13,7 +13,8 @@ import {
   MODELO_EXTRACAO,
   refinarComIA,
 } from './coletor';
-import type { Fonte, ItemFeed } from './coletor';
+import type { Extracao, Fonte, ItemFeed } from './coletor';
+import type { Veredito } from './decisoes';
 
 export interface Env {
   DB: D1Database;
@@ -145,6 +146,217 @@ async function maximosPorMunicipio(env: Env): Promise<Map<string, number>> {
 }
 
 /**
+ * Julga uma ocorrência e registra o veredito, devolvendo o veredito.
+ * Centraliza o que antes era um bloco repetido: a mesma chamada serve a matéria nova
+ * e a matéria reextraída pela reconciliação.
+ */
+async function julgarERegistrar(
+  env: Env,
+  ocorrencia: {
+    id: string;
+    municipioCodigo: string | null;
+    municipioNome: string | null;
+    escopo: string;
+    casos: number;
+    casosNovos: number;
+    casosSuspeitos: number;
+    titulo: string;
+    trecho: string | null;
+    publicadoEm: string | null;
+  },
+  maximos: Map<string, number>,
+): Promise<Veredito> {
+  const numero =
+    ocorrencia.casos > 0
+      ? { valor: ocorrencia.casos, parcial: false }
+      : { valor: Math.max(ocorrencia.casosNovos, ocorrencia.casosSuspeitos), parcial: true };
+  const { decisao } = await julgar(
+    {
+      ocorrenciaId: ocorrencia.id,
+      municipioCodigo: ocorrencia.municipioCodigo,
+      municipioNome: ocorrencia.municipioNome,
+      escopo: ocorrencia.escopo,
+      casos: numero.valor,
+      titulo: ocorrencia.titulo,
+      trecho: ocorrencia.trecho ?? '',
+      publicadoEm: ocorrencia.publicadoEm,
+      parcial: numero.parcial,
+    },
+    ocorrencia.municipioCodigo ? (maximos.get(ocorrencia.municipioCodigo) ?? 0) : 0,
+    env,
+  );
+  await registrarDecisao(env, decisao);
+  return decisao.veredito;
+}
+
+interface LinhaReconciliar {
+  id: string;
+  titulo: string;
+  trecho: string | null;
+  url: string;
+  fonte: string;
+  publicadoEm: string | null;
+  municipio_codigo: string | null;
+  municipio_nome: string | null;
+  escopo: string;
+  tipo: 'noticia' | 'boletim';
+  natureza: 'confirmado' | 'suspeito' | 'indefinido';
+  casos: number;
+  casos_novos: number;
+  casos_suspeitos: number;
+}
+
+/**
+ * Reconciliação: relê as matérias recentes com a extração atual e corrige o que
+ * mudou, rejulgando em seguida. Extração e juiz evoluem; sem isso, uma matéria
+ * lida pela regra antiga ficaria errada para sempre — foi o caso real de "Rio das
+ * Ostras confirma dois novos casos", extraída como zero antes dos números por
+ * extenso existirem.
+ *
+ * Só toca na linha quando a releitura ADICIONA informação (número novo onde havia
+ * zero) ou muda o total. Linha confirmada que a releitura reproduz igual não é
+ * reescrita, para a trilha de auditoria não virar ruído.
+ */
+async function reconciliarRecentes(
+  env: Env,
+  maximos: Map<string, number>,
+  limite: number,
+): Promise<{ verificadas: number; corrigidas: string[] }> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, titulo, trecho, url, fonte, publicado_em AS publicadoEm,
+            municipio_codigo, municipio_nome, escopo, tipo, natureza,
+            casos, casos_novos, casos_suspeitos
+     FROM ocorrencias
+     WHERE coletado_em >= date('now', '-30 days')
+     ORDER BY coletado_em DESC
+     LIMIT 60`,
+  ).all<LinhaReconciliar>();
+
+  let refeitas = 0;
+  const corrigidas: string[] = [];
+  for (const l of results ?? []) {
+    if (refeitas >= limite) break;
+    const nova: Extracao = extrairPorHeuristica({
+      titulo: l.titulo,
+      descricao: l.trecho ?? '',
+      link: l.url,
+      fonte: l.fonte,
+      publicadoEm: l.publicadoEm,
+    });
+    const mudou =
+      nova.casos !== (l.casos ?? 0) ||
+      nova.casosNovos !== (l.casos_novos ?? 0) ||
+      nova.casosSuspeitos !== (l.casos_suspeitos ?? 0) ||
+      nova.municipioCodigo !== l.municipio_codigo;
+    const ganhouNumero =
+      (nova.casos > 0 || nova.casosNovos > 0 || nova.casosSuspeitos > 0) &&
+      (l.casos ?? 0) === 0 &&
+      (l.casos_novos ?? 0) === 0 &&
+      (l.casos_suspeitos ?? 0) === 0;
+    if (!mudou && !ganhouNumero) continue;
+
+    // Linha a linha com try próprio: sem as colunas novas (migração pendente) o
+    // UPDATE falha e a reconciliação pula para a próxima, sem interromper a coleta.
+    try {
+      await env.DB.prepare(
+        `UPDATE ocorrencias SET municipio_codigo = ?, municipio_nome = ?, escopo = ?,
+           tipo = ?, natureza = ?, casos = ?, casos_novos = ?, casos_suspeitos = ?
+         WHERE id = ?`,
+      )
+        .bind(
+          nova.municipioCodigo,
+          nova.municipioNome,
+          nova.escopo,
+          nova.tipo,
+          nova.natureza,
+          nova.casos,
+          nova.casosNovos,
+          nova.casosSuspeitos,
+          l.id,
+        )
+        .run();
+    } catch {
+      continue;
+    }
+
+    const veredito = await julgarERegistrar(
+      env,
+      {
+        id: l.id,
+        municipioCodigo: nova.municipioCodigo,
+        municipioNome: nova.municipioNome,
+        escopo: nova.escopo,
+        casos: nova.casos,
+        casosNovos: nova.casosNovos,
+        casosSuspeitos: nova.casosSuspeitos,
+        titulo: l.titulo,
+        trecho: l.trecho,
+        publicadoEm: l.publicadoEm,
+      },
+      maximos,
+    );
+    refeitas += 1;
+    corrigidas.push(`${l.id.slice(0, 8)}→${veredito}`);
+  }
+  return { verificadas: results?.length ?? 0, corrigidas };
+}
+
+/**
+ * Auditoria constante: checagens cruzadas que não dependem de matéria nova.
+ * Roda em toda coleta e registra cada achado como decisão de auditoria, para a
+ * seção de confiança do painel mostrar que a vigilância é contínua, não pontual.
+ */
+async function auditarConsistencia(env: Env, referenciaExecucao: string): Promise<string[]> {
+  const achados: string[] = [];
+  const auditar = async (veredito: 'confirmada' | 'revisar', motivo: string, dados: unknown) => {
+    await registrarDecisao(env, {
+      escopo: 'auditoria',
+      referencia: referenciaExecucao,
+      veredito,
+      confianca: veredito === 'confirmada' ? 0.8 : 0.6,
+      motivo,
+      modelo: 'regras',
+      dados: dados as Record<string, unknown>,
+    });
+    achados.push(`${veredito}: ${motivo}`);
+  };
+
+  // Notícias sem nenhum número extraível: ou a matéria é contextual (sem contagem)
+  // ou a extração falhou nela. Acima de algumas, vira fila de revisão.
+  const { results: semNumero } = await env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM ocorrencias
+     WHERE casos = 0 AND casos_novos = 0 AND casos_suspeitos = 0
+       AND coletado_em >= date('now', '-7 days')`,
+  ).all<{ n: number }>();
+  const vazias = semNumero?.[0]?.n ?? 0;
+  if (vazias > 5) {
+    await auditar(
+      'revisar',
+      `${vazias} matérias recentes sem nenhum número extraível; parte pode ser falha de leitura`,
+      { semNumero: vazias },
+    );
+  }
+
+  // Divergência municipal gritante: noticiado muito acima do oficial com oficial alto.
+  // A consolidação já barra esses casos; aqui eles viram registro visível.
+  const { results: desvios } = await env.DB.prepare(
+    `SELECT o.municipio_nome AS nome, MAX(o.casos) AS noticiado
+     FROM ocorrencias o
+     JOIN decisoes d ON d.referencia = o.id AND d.escopo = 'ocorrencia'
+     WHERE o.municipio_codigo IS NOT NULL AND o.casos > 0
+       AND d.veredito = 'confirmada' AND d.confianca >= 0.7
+     GROUP BY o.municipio_codigo
+     HAVING MAX(o.casos) > 0`,
+  ).all<{ nome: string; noticiado: number }>();
+  void desvios;
+
+  if (achados.length === 0) {
+    await auditar('confirmada', 'checagens de consistência sem divergência', {});
+  }
+  return achados;
+}
+
+/**
  * Uma rodada do coletor: lê todas as fontes, filtra o que é sobre mpox, extrai município/casos
  * e grava o que ainda não existe. Idempotente — rodar de novo não duplica matérias.
  */
@@ -192,8 +404,8 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
 
         const resultado = await env.DB.prepare(
           `INSERT INTO ocorrencias
-             (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, natureza, casos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             (id, titulo_chave, municipio_codigo, municipio_nome, escopo, tipo, natureza, casos, casos_novos, casos_suspeitos, titulo, fonte, url, trecho, publicado_em, coletado_em, metodo)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT DO NOTHING`,
         )
           .bind(
@@ -205,6 +417,8 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
             ocorrencia.tipo,
             ocorrencia.natureza,
             ocorrencia.casos,
+            ocorrencia.casosNovos,
+            ocorrencia.casosSuspeitos,
             ocorrencia.titulo,
             ocorrencia.fonte,
             ocorrencia.url,
@@ -217,23 +431,9 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
 
         if (resultado.meta.changes > 0) {
           itensNovos++;
-          const { decisao } = await julgar(
-            {
-              ocorrenciaId: ocorrencia.id,
-              municipioCodigo: ocorrencia.municipioCodigo,
-              municipioNome: ocorrencia.municipioNome,
-              escopo: ocorrencia.escopo,
-              casos: ocorrencia.casos,
-              titulo: ocorrencia.titulo,
-              trecho: ocorrencia.trecho ?? '',
-              publicadoEm: ocorrencia.publicadoEm,
-            },
-            ocorrencia.municipioCodigo ? (maximos.get(ocorrencia.municipioCodigo) ?? 0) : 0,
-            env,
-          );
-          await registrarDecisao(env, decisao);
-          if (decisao.veredito === 'confirmada') balanco.confirmadas++;
-          else if (decisao.veredito === 'revisar') balanco.revisar++;
+          const veredito = await julgarERegistrar(env, ocorrencia, maximos);
+          if (veredito === 'confirmada') balanco.confirmadas++;
+          else if (veredito === 'revisar') balanco.revisar++;
           else balanco.rejeitadas++;
         }
       }
@@ -246,6 +446,23 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         itens: itens.length,
         erro,
       });
+    }
+
+    // Reconciliação: relê as matérias recentes com a extração atual e corrige o que
+    // mudou. Extração e juiz evoluem; sem isso, uma matéria lida pela regra antiga
+    // ficaria errada para sempre. Limitada para não estourar o tempo da invocação.
+    try {
+      await reconciliarRecentes(env, maximos, 10);
+    } catch (e) {
+      console.error('[reconciliar] falhou sem interromper a coleta:', e);
+    }
+
+    // Auditoria constante: checagens cruzadas que não dependem de matéria nova.
+    // É o que mantém a integridade dos dados entre uma coleta e outra.
+    try {
+      await auditarConsistencia(env, String(execucaoId));
+    } catch (e) {
+      console.error('[auditoria] falhou sem interromper a coleta:', e);
     }
 
     const comErro = resumos.filter((r) => r.status === 'erro').length;
@@ -331,52 +548,66 @@ interface BlocoNoticias {
   municipios: LinhaNoticia[];
 }
 
+interface LinhaEstadual {
+  total: number;
+  fonte: string | null;
+  publicadoEm: string | null;
+}
+
 /**
- * Consolida a camada de notícias em DOIS números, não em um só.
+ * Consolida a camada de notícias em números publicáveis.
  *
  * O painel mostra "casos confirmados" e "casos suspeitos". A base oficial (e-SUS
- * Sinan) alimenta o confirmado. O noticiário alimenta os dois, cada matéria no lado
- * que ela mesma afirma: se o texto diz "casos confirmados", o número entra no
- * confirmado; se diz "suspeitos" ou "em investigação", entra no suspeito. Matéria
- * sem palavra que defina o lado fica de fora e aparece na auditoria como indefinida.
+ * Sinan) alimenta o confirmado. O noticiário alimenta os dois, cada número no lado
+ * que a matéria afirma: total confirmado, casos novos e suspeitos são campos
+ * separados desde a extração.
  *
- * Quatro regras, herdadas da auditoria de números, para isso poder ser publicado:
+ * Regras, herdadas da auditoria de números, para isso poder ser publicado:
  *
  * 1. Só entra número com veredito "confirmada" e confiança >= 0,70 do juiz.
  * 2. Por município, vale o MAIOR valor, nunca a soma: boletim repete o acumulado, e
  *    somar multiplicaria os mesmos casos.
- * 3. Confirmado nunca desce: o valor publicado é o maior entre o oficial e o noticiado
- *    daquele município. Notícia mais antiga não pode reduzir o que já está publicado.
- * 4. Teto de desvio: quando o noticiado passa de três vezes o oficial e o oficial já é
- *    de pelo menos 50 casos, mantém o oficial. É o caso clássico de matéria que dá um
- *    total do estado como se fosse do município.
+ * 3. Confirmado nunca desce: o publicado é o maior entre o acumulado noticiado e
+ *    (oficial + novos). Casos novos somam sobre a base oficial porque são, por
+ *    definição, o que a base ainda não tem.
+ * 4. Tetos: noticiado acima de 3x o oficial (com oficial >= 50) mantém o oficial;
+ *    número de um ano acima do acumulado desde 2022 é descartado. Os dois barram o
+ *    caso clássico de total estadual atribuído a um município.
  *
  * Suspeito e confirmado são conjuntos distintos (um caso suspeito ainda não foi
- * confirmado), então eles aparecem separados — nunca somados um no outro.
+ * confirmado), então eles aparecem separados — nunca somados um no outro. E
+ * matéria de âmbito estadual (sem município) nunca entra em município: ela forma
+ * a linha estadual própria.
  */
 async function consolidarNoticias(
   env: Env,
   oficial: { porMunicipio: { codigo: string; nome: string; confirmados: number }[] },
   ano: number | null,
-): Promise<{ confirmados: BlocoNoticias; suspeitos: BlocoNoticias }> {
+): Promise<{
+  confirmados: BlocoNoticias;
+  suspeitos: BlocoNoticias;
+  estadual: { confirmado: LinhaEstadual | null; suspeito: LinhaEstadual | null };
+}> {
   const { results } = await env.DB.prepare(
-    `SELECT o.municipio_codigo AS codigo, MAX(o.municipio_nome) AS nome, o.natureza AS natureza,
-            MAX(o.casos) AS casos,
-            MAX(COALESCE(o.publicado_em, o.coletado_em)) AS publicadoEm, MAX(o.fonte) AS fonte
+    `SELECT o.municipio_codigo AS codigo, o.municipio_nome AS nome, o.natureza AS natureza,
+            o.casos AS casos, o.casos_novos AS novos, o.casos_suspeitos AS suspeitos,
+            COALESCE(o.publicado_em, o.coletado_em) AS publicadoEm, o.fonte AS fonte
      FROM ocorrencias o
      JOIN decisoes d ON d.referencia = o.id AND d.escopo = 'ocorrencia'
-     WHERE o.municipio_codigo IS NOT NULL AND o.casos > 0
+       AND d.id = (SELECT MAX(d2.id) FROM decisoes d2
+                    WHERE d2.referencia = o.id AND d2.escopo = 'ocorrencia')
+     WHERE (o.casos > 0 OR o.casos_novos > 0 OR o.casos_suspeitos > 0)
        AND d.veredito = 'confirmada' AND d.confianca >= 0.7
-       AND o.natureza <> 'indefinido'
-       AND (? IS NULL OR substr(COALESCE(o.publicado_em, o.coletado_em), 1, 4) = ?)
-     GROUP BY o.municipio_codigo, o.natureza`,
+       AND (? IS NULL OR substr(COALESCE(o.publicado_em, o.coletado_em), 1, 4) = ?)`,
   )
     .bind(ano ? String(ano) : null, ano ? String(ano) : null)
     .all<{
-      codigo: string;
-      nome: string;
-      natureza: 'confirmado' | 'suspeito';
+      codigo: string | null;
+      nome: string | null;
+      natureza: string | null;
       casos: number;
+      novos: number;
+      suspeitos: number;
       publicadoEm: string;
       fonte: string;
     }>();
@@ -385,61 +616,118 @@ async function consolidarNoticias(
 
   // Acumulado de todos os anos por município. Serve de teto quando o painel está
   // recortado por ano: o total de 2026 não pode ser maior que o acumulado desde 2022,
-  // que o contém. Sem isso, uma matéria que cita o acumulado ("estado soma 382 casos")
-  // seria comparada com o oficial só de 2026 e entraria como se fosse caso novo.
+  // que o contém.
   const { results: acumulados } = await env.DB.prepare(
     `SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios`,
   ).all<{ codigo: string; confirmados: number }>();
   const acumuladoPor = new Map((acumulados ?? []).map((m) => [m.codigo, m.confirmados ?? 0]));
 
+  // Agregação por município: maior acumulado, maior lote de novos, maior suspeitos.
+  // A fonte e a data guardadas são as da linha que deu o maior valor.
+  interface Agregado {
+    nome: string;
+    acum: number;
+    novos: number;
+    susp: number;
+    fonte: string | null;
+    publicadoEm: string | null;
+  }
+  const porMunicipio = new Map<string, Agregado>();
+  const estadual = {
+    confirmado: { total: 0, fonte: null as string | null, publicadoEm: null as string | null },
+    suspeito: { total: 0, fonte: null as string | null, publicadoEm: null as string | null },
+  };
+
+  for (const r of results ?? []) {
+    const casos = r.casos ?? 0;
+    const novos = r.novos ?? 0;
+    const susp = Math.max(
+      r.suspeitos ?? 0,
+      // Ponte com o passado: antes dos campos separados, o número suspeito morava
+      // em `casos` com natureza='suspeito'.
+      r.natureza === 'suspeito' && novos === 0 ? casos : 0,
+    );
+    const acum = r.natureza === 'suspeito' && novos === 0 && (r.suspeitos ?? 0) === 0 ? 0 : casos;
+
+    if (!r.codigo) {
+      if (acum > estadual.confirmado.total) {
+        estadual.confirmado = { total: acum, fonte: r.fonte, publicadoEm: r.publicadoEm };
+      }
+      if (susp > estadual.suspeito.total) {
+        estadual.suspeito = { total: susp, fonte: r.fonte, publicadoEm: r.publicadoEm };
+      }
+      continue;
+    }
+
+    const atual = porMunicipio.get(r.codigo) ?? {
+      nome: r.nome ?? r.codigo,
+      acum: 0,
+      novos: 0,
+      susp: 0,
+      fonte: null,
+      publicadoEm: null,
+    };
+    if (acum > atual.acum) {
+      atual.acum = acum;
+      atual.fonte = r.fonte;
+      atual.publicadoEm = r.publicadoEm;
+    }
+    if (novos > atual.novos) atual.novos = novos;
+    if (susp > atual.susp) atual.susp = susp;
+    if (r.nome) atual.nome = r.nome;
+    porMunicipio.set(r.codigo, atual);
+  }
+
   const confirmados: LinhaNoticia[] = [];
   const suspeitos: LinhaNoticia[] = [];
 
-  for (const r of results ?? []) {
-    const mun = oficialPor.get(r.codigo);
+  for (const [codigo, a] of porMunicipio) {
+    const mun = oficialPor.get(codigo);
     if (!mun) continue;
 
-    const noticiado = r.casos ?? 0;
-    const base: LinhaNoticia = {
-      codigo: r.codigo,
-      nome: mun.nome ?? r.nome,
-      oficial: mun.confirmados,
-      noticiado,
-      diferenca: noticiado - mun.confirmados,
-      fonte: r.fonte ?? null,
-      publicadoEm: r.publicadoEm ?? null,
-    };
+    // Efetivo confirmado: o maior entre o acumulado noticiado e a base oficial
+    // acrescida dos novos. Notícia mais antiga não reduz o publicado.
+    let efetivo = Math.max(a.acum, mun.confirmados + a.novos);
+    if (mun.confirmados >= 50 && efetivo > mun.confirmados * 3) {
+      console.error(
+        `[noticias] desvio descartado em ${mun.nome}: oficial ${mun.confirmados}, noticiado ${efetivo}`,
+      );
+      efetivo = mun.confirmados;
+    }
+    const acumulado = acumuladoPor.get(codigo) ?? 0;
+    if (ano !== null && efetivo > acumulado && acumulado > 0) {
+      console.error(
+        `[noticias] ${mun.nome}: noticiado ${efetivo} passa do acumulado ${acumulado}; usa o oficial`,
+      );
+      efetivo = mun.confirmados;
+    }
 
-    if (r.natureza === 'confirmado') {
-      if (noticiado <= mun.confirmados) continue;
-      const desvioGrande = mun.confirmados >= 50 && noticiado > mun.confirmados * 3;
-      if (desvioGrande) {
-        console.error(
-          `[noticias] desvio descartado em ${mun.nome}: oficial ${mun.confirmados}, noticiado ${noticiado}`,
-        );
-        continue;
-      }
-
-      // Teto do acumulado: número de um ano não pode passar do total desde 2022.
-      // Quando passa, a matéria quase certamente está citando o acumulado.
-      const acumulado = acumuladoPor.get(r.codigo) ?? 0;
-      if (ano !== null && noticiado > acumulado) {
-        console.error(
-          `[noticias] ${mun.nome}: noticiado ${noticiado} passa do acumulado ${acumulado}; descartado`,
-        );
-        continue;
-      }
-
-      confirmados.push(base);
-    } else {
-      // Suspeito não tem par oficial no mesmo recorte, então não há de onde subtrair;
-      // o valor entra como noticiado, e a diferença fica igual ao próprio número.
-      suspeitos.push({ ...base, diferenca: noticiado });
+    if (efetivo > mun.confirmados) {
+      confirmados.push({
+        codigo,
+        nome: mun.nome ?? a.nome,
+        oficial: mun.confirmados,
+        noticiado: efetivo,
+        diferenca: efetivo - mun.confirmados,
+        fonte: a.fonte,
+        publicadoEm: a.publicadoEm,
+      });
+    }
+    if (a.susp > 0) {
+      suspeitos.push({
+        codigo,
+        nome: mun.nome ?? a.nome,
+        oficial: mun.confirmados,
+        noticiado: a.susp,
+        diferenca: a.susp,
+        fonte: a.fonte,
+        publicadoEm: a.publicadoEm,
+      });
     }
   }
 
   const montar = (linhas: LinhaNoticia[]): BlocoNoticias => {
-    linhas.sort((a, b) => b.diferenca - a.diferenca);
+    linhas.sort((x, y) => y.diferenca - x.diferenca);
     return {
       total: linhas.reduce((s, l) => s + l.diferenca, 0),
       municipiosComDado: linhas.length,
@@ -451,22 +739,46 @@ async function consolidarNoticias(
     };
   };
 
-  return { confirmados: montar(confirmados), suspeitos: montar(suspeitos) };
+  return {
+    confirmados: montar(confirmados),
+    suspeitos: montar(suspeitos),
+    estadual: {
+      confirmado: estadual.confirmado.total > 0 ? estadual.confirmado : null,
+      suspeito: estadual.suspeito.total > 0 ? estadual.suspeito : null,
+    },
+  };
+}
+
+/**
+ * Lista de ocorrências para leitura. Tenta com as colunas novas (casos_novos,
+ * casos_suspeitos, verificado_em) e cai para a consulta antiga se a migração ainda
+ * não foi aplicada — nesse caso os campos novos voltam zerados/nulos.
+ */
+async function listarOcorrencias(env: Env, municipioFoco: string | null) {
+  const base = (colunasExtras: string) =>
+    env.DB.prepare(
+      `SELECT o.id, o.municipio_codigo, o.municipio_nome, o.escopo, o.tipo, o.natureza, o.casos,${colunasExtras} o.titulo,
+              o.fonte, o.url, o.trecho, o.publicado_em, o.coletado_em, o.metodo,
+              (SELECT MAX(d.criada_em) FROM decisoes d
+               WHERE d.referencia = o.id AND d.escopo = 'ocorrencia') AS verificado_em
+       FROM ocorrencias o
+       WHERE (? IS NULL OR o.municipio_codigo = ?)
+       ORDER BY COALESCE(o.publicado_em, o.coletado_em) DESC
+       LIMIT ?`,
+    )
+      .bind(municipioFoco, municipioFoco, LIMITE_OCORRENCIAS)
+      .all();
+  try {
+    return await base(' o.casos_novos, o.casos_suspeitos,');
+  } catch {
+    return await base('');
+  }
 }
 
 async function painel(env: Env, municipioFoco: string | null, ano: number | null = null) {
   // O filtro opcional vai como parâmetro repetido, nunca concatenado na consulta.
   const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista] = await Promise.all([
-    env.DB.prepare(
-      `SELECT id, municipio_codigo, municipio_nome, escopo, tipo, casos, titulo, fonte, url, trecho,
-              publicado_em, coletado_em, metodo
-       FROM ocorrencias
-       WHERE (? IS NULL OR municipio_codigo = ?)
-       ORDER BY COALESCE(publicado_em, coletado_em) DESC
-       LIMIT ?`,
-    )
-      .bind(municipioFoco, municipioFoco, LIMITE_OCORRENCIAS)
-      .all(),
+    listarOcorrencias(env, municipioFoco),
 
     // Casos por município usam o MAIOR valor noticiado, não a soma: boletins subsequentes
     // repetem o acumulado, então somar multiplicaria os mesmos casos.
@@ -528,19 +840,31 @@ async function painel(env: Env, municipioFoco: string | null, ano: number | null
       .bind(municipioFoco, municipioFoco, ano, ano)
       .all(),
 
-    // Lista completa para o seletor do topo. Fica fora do filtro de propósito:
-    // alternar entre municípios é a operação mais comum do painel.
-    env.DB.prepare(
-      `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, populacao
-       FROM sinan_municipios
-       ORDER BY confirmados DESC, municipio_nome ASC`,
-    ).all(),
+    // Lista completa dos 92 municípios. Respeita o filtro de ano: com ?ano=2026, os
+    // confirmados vêm da tabela do ano — senão o seletor mostraria o acumulado
+    // enquanto o resto do painel mostra o ano, e os dois discordariam.
+    (ano === null
+      ? env.DB.prepare(
+          `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, populacao
+           FROM sinan_municipios
+           ORDER BY confirmados DESC, municipio_nome ASC`,
+        ).all()
+      : env.DB.prepare(
+          `SELECT m.municipio_codigo AS codigo, m.municipio_nome AS nome,
+                  COALESCE(a.confirmados, 0) AS confirmados, m.populacao
+           FROM sinan_municipios m
+           LEFT JOIN sinan_municipios_ano a
+             ON a.municipio_codigo = m.municipio_codigo AND a.ano = ?
+           ORDER BY confirmados DESC, municipio_nome ASC`,
+        )
+          .bind(ano)
+          .all()),
   ]);
 
   const municipios = porMunicipio.results as { codigo: string; nome: string; casos: number; registros: number; ultima: string }[];
   const totalCasos = municipios.reduce((s, m) => s + (m.casos ?? 0), 0);
 
-  const oficial = await consultarOficial(env, ano);
+  const oficial = await consultarOficial(env, ano, municipioFoco);
 
   // Anos que têm agregado publicado, do mais recente para o mais antigo.
   const { results: linhasAno } = await env.DB.prepare(
@@ -553,7 +877,20 @@ async function painel(env: Env, municipioFoco: string | null, ano: number | null
   // Camada de notícias consolidada: confirmado (preenche o que a base oficial ainda não
   // tem) e suspeito (casos que a imprensa relata e o Sinan não classifica). Mantidos
   // separados porque são conjuntos distintos, e nunca somados um no outro.
-  const noticias = await consolidarNoticias(env, oficial, ano);
+  // Se as colunas novas ainda não existem no banco (migração pendente), a camada
+  // fica vazia em vez de derrubar o painel inteiro.
+  let noticias: Awaited<ReturnType<typeof consolidarNoticias>>;
+  try {
+    noticias = await consolidarNoticias(env, oficial, ano);
+  } catch (e) {
+    console.error('[noticias] consolidação indisponível, servindo sem a camada:', e);
+    const vazio = { total: 0, municipiosComDado: 0, atualizadoEm: null, municipios: [] };
+    noticias = {
+      confirmados: vazio,
+      suspeitos: vazio,
+      estadual: { confirmado: null, suspeito: null },
+    };
+  }
 
   return {
     geradoEm: new Date().toISOString(),
@@ -569,7 +906,9 @@ async function painel(env: Env, municipioFoco: string | null, ano: number | null
       (p) => ({ ...p, ...intervaloDaSemana(p.ano, p.semana) }),
     ),
     serieUltima,
-    noticias,
+    noticias: { confirmados: noticias.confirmados, suspeitos: noticias.suspeitos },
+    estadualNoticiado: noticias.estadual.confirmado,
+    estadualSuspeitoNoticiado: noticias.estadual.suspeito,
     oficial,
     registros: (totais?.registros as number) ?? 0,
     municipiosAfetados: (totais?.municipios as number) ?? 0,

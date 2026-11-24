@@ -39,11 +39,33 @@ interface OficialMunicipio {
   populacao: number;
 }
 
+interface LinhaNoticia {
+  codigo: string;
+  nome: string;
+  oficial: number;
+  noticiado: number;
+  diferenca: number;
+  fonte: string | null;
+  publicadoEm: string | null;
+}
+
 interface Painel {
   geradoEm: string;
   municipioFoco: string | null;
   listaMunicipios: { codigo: string; nome: string; confirmados: number; populacao: number }[];
   serie: { ano: number; semana: number; confirmados: number; notificacoes: number }[];
+  estadualNoticiado: { total: number; fonte: string | null; publicadoEm: string | null } | null;
+  noticias: {
+    confirmados: { total: number; municipios: LinhaNoticia[] };
+    suspeitos: { total: number; municipios: LinhaNoticia[] };
+  };
+  ocorrencias: {
+    id: string;
+    casos: number;
+    casos_novos?: number;
+    casos_suspeitos?: number;
+    verificado_em?: string | null;
+  }[];
   serieUltima: {
     ano: number;
     semana: number;
@@ -70,6 +92,7 @@ interface Painel {
     } | null;
     porMunicipio: OficialMunicipio[];
     progresso: { pagina: number } | null;
+    perfil: { porSexo: { grupo: string; casos: number }[]; porFaixa: { grupo: string; casos: number }[] };
   };
 }
 
@@ -224,7 +247,47 @@ conferir(dec.status === 200, `GET /api/decisions deveria dar 200, deu ${dec.stat
 const decCorpo = (await dec.json()) as { resumo?: { total?: number } };
 conferir(typeof decCorpo.resumo?.total === 'number', '/api/decisions sem resumo.total');
 
-// 12. Páginas e arquivos de descoberta.
+// 12. Perfil sexo/idade: soma tem que fechar com os confirmados do recorte.
+if (estado) {
+  const sexo = soma(p.oficial.perfil.porSexo.map((l) => l.casos));
+  const faixa = soma(p.oficial.perfil.porFaixa.map((l) => l.casos));
+  if (sexo === 0 && faixa === 0) {
+    avisar(false, 'perfil sexo/idade vazio: tabela ainda não populada (rode a varredura completa)');
+  } else {
+    conferir(
+      sexo === estado.confirmados,
+      `perfil por sexo soma ${sexo}, estado diz ${estado.confirmados}`,
+    );
+    conferir(
+      faixa === estado.confirmados,
+      `perfil por idade soma ${faixa}, estado diz ${estado.confirmados}`,
+    );
+  }
+}
+
+// 13. Camada de notícias: municipal soma por município, estadual fica separado.
+conferir(
+  p.noticias.confirmados.total >= 0 && p.noticias.suspeitos.total >= 0,
+  'blocos de notícias com total negativo',
+);
+for (const l of [...p.noticias.confirmados.municipios, ...p.noticias.suspeitos.municipios]) {
+  conferir(!!l.fonte, `município ${l.nome} na camada de notícias sem fonte`);
+}
+if (p.estadualNoticiado) {
+  conferir(
+    p.estadualNoticiado.total > 0,
+    'linha estadual noticiada presente mas zerada',
+  );
+}
+const verificadas = p.ocorrencias.filter((o) => o.verificado_em).length;
+if (p.ocorrencias.length > 0) {
+  avisar(
+    verificadas > 0,
+    'nenhuma matéria com verificado_em: o juiz ainda não passou ou a trilha quebrou',
+  );
+}
+
+// 14. Páginas e arquivos de descoberta.
 for (const rota of ['/', '/noticias', '/prevencao', '/metodologia', '/robots.txt', '/sitemap.xml', '/llms.txt']) {
   const r = await fetch(`${BASE}${rota}`);
   conferir(r.status === 200, `${rota} deveria dar 200, deu ${r.status}`);

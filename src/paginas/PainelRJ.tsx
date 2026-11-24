@@ -3,6 +3,7 @@ import { desdeQuando } from '../format';
 import type { ColecaoGeo, Painel } from '../types';
 import { Estatisticas, SerieTemporal } from '../components/Dashboard';
 import Confianca from '../components/Confianca';
+import Perfil from '../components/Perfil';
 import SeletorAno from '../components/SeletorAno';
 import Indicadores from '../components/Indicadores';
 import MapaRJ from '../components/MapaRJ';
@@ -69,10 +70,16 @@ export default function PainelRJ({
             Mpox no <span>Rio de Janeiro</span>
           </h1>
           <p className="abertura-lede">
-            Este painel acompanha a situação da mpox nos <strong>92 municípios</strong>{' '}
-            fluminenses. Os números vêm de duas fontes: os microdados oficiais do{' '}
+            Este painel acompanha a situação da mpox nos <strong>92 municípios</strong> do Estado
+            do Rio de Janeiro. Os números vêm de duas fontes: os microdados oficiais do{' '}
             <strong>e-SUS Sinan</strong>, do Ministério da Saúde, e o monitoramento automático de
-            notícias e boletins. Nenhum dado é digitado à mão.
+            notícias e boletins — porque a base oficial atrasa e a imprensa continua publicando.
+            Nenhum dado é digitado à mão.
+          </p>
+          <p className="abertura-lede abertura-navegavel">
+            Os filtros por ano e por município recortam todo o painel — cartões, mapa,
+            indicadores e gráfico — para facilitar estudos, pesquisas e a tomada de decisão. O
+            histórico completo desde 2022 continua disponível.
           </p>
           <p className="abertura-iniciativa">
             O painel é uma iniciativa da <strong>Aegle Labs</strong>, dedicada a estudar e
@@ -165,6 +172,8 @@ export default function PainelRJ({
           <TopMunicipios painel={painel} />
         </div>
       </div>
+
+      <Perfil painel={painel} />
 
       <SerieTemporal painel={painel} />
 

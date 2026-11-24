@@ -105,14 +105,14 @@ const REGRAS = [
 const MODELOS = [
   {
     papel: 'Ler a notícia',
-    modelo: 'ampersand-v0.1',
-    laboratorio: 'humansand (modelo gratuito)',
-    faz: 'Recebe título e resumo e devolve município, total de casos e escopo em JSON.',
+    modelo: 'llama-4-scout',
+    laboratorio: 'Meta (modelo gratuito)',
+    faz: 'Recebe título e resumo e devolve município, total, casos novos, suspeitos, natureza e escopo em JSON. Escolhido por acertar os três casos reais que falharam antes, em ~1,5 s por chamada.',
   },
   {
     papel: 'Reserva da leitura',
-    modelo: 'llama-4-scout',
-    laboratorio: 'Meta',
+    modelo: 'ampersand-v0.1',
+    laboratorio: 'humansand (modelo gratuito)',
     faz: 'Assume a mesma tarefa quando o modelo principal não responde.',
   },
   {
@@ -386,9 +386,19 @@ export default function Metodologia() {
         </p>
         <p className="doc-subtitulo">O que a heurística resolve antes do modelo</p>
         <p>
-          Reconhecer município, número e tipo de publicação no título e no resumo é barato e
-          determinístico. O modelo só é chamado quando a regra não encontra o município ou o total.
-          Isso mantém a maior parte das leituras reprodutível e reduz o custo por decisão.
+          Reconhecer município, números e natureza no título e no resumo é barato e
+          determinístico. Cada matéria rende até três números: o total acumulado, os casos
+          novos anunciados (inclusive por extenso, como “dois novos casos”) e os suspeitos.
+          O modelo só é chamado quando a regra não encontra o município, o total ou os
+          suspeitos. Isso mantém a maior parte das leituras reprodutível e reduz o custo
+          por decisão.
+        </p>
+        <p className="doc-subtitulo">Linha estadual</p>
+        <p>
+          Matéria de âmbito estadual (“o estado soma 418 casos”) não tem município e, por
+          isso, nunca entra em nenhum município — ela forma uma linha própria, o total
+          estadual noticiado, exibido à parte com fonte e data. Somar um total estadual
+          dentro de um município seria atribuir casos a quem não os tem.
         </p>
       </section>
 
@@ -556,6 +566,21 @@ export default function Metodologia() {
           Cada decisão guarda escopo, referência, veredito, confiança, motivo e qual modelo a
           produziu. A trilha é exposta em <code>/api/decisions</code> e alimenta a seção de confiança
           dos dados no painel.
+        </p>
+        <p className="doc-subtitulo">Auditoria constante</p>
+        <p>
+          A cada coleta, o painel relê as matérias recentes com a extração atual e corrige o que
+          mudou — a extração evolui, e uma leitura antiga não pode ficar errada para sempre. Também
+          roda checagens cruzadas que não dependem de matéria nova, como matérias recentes sem
+          nenhum número extraível. Cada achado vira uma decisão de auditoria registrada, de modo
+          que a seção de confiança mostra que a vigilância é contínua, não pontual.
+        </p>
+        <p className="doc-subtitulo">Perfil dos casos</p>
+        <p>
+          Sexo e faixa etária vêm só do registro oficial, agregados por município e ano. Notícia
+          não traz esses campos, então a camada de notícias fica de fora desse recorte — forçar
+          a divisão criaria números que não fecham com os cartões. O bloco de perfil declara a
+          origem no título.
         </p>
       </section>
 

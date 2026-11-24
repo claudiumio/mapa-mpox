@@ -73,6 +73,17 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
             : 'e-SUS Sinan — Ministério da Saúde'}
           {estado ? ` · sincronizado ${formatarData(estado.concluidaEm.slice(0, 10))}` : ''}
         </span>
+        {!foco && painel?.estadualNoticiado && painel.estadualNoticiado.total > confirmados && (
+          <span className="detalhe estadual-noticiado">
+            A imprensa noticia até{' '}
+            <strong>{painel.estadualNoticiado.total.toLocaleString('pt-BR')}</strong> no estado
+            ({painel.estadualNoticiado.fonte ?? 'imprensa'}
+            {painel.estadualNoticiado.publicadoEm
+              ? `, ${formatarData(painel.estadualNoticiado.publicadoEm.slice(0, 10))}`
+              : ''}
+            ) — total estadual, sem recorte por município
+          </span>
+        )}
       </div>
 
       <div className="card estatistica suspeitos">
@@ -83,6 +94,16 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
             ? 'noticiados, aguardando classificação oficial'
             : 'nenhum caso suspeito noticiado no período'}
         </span>
+        {!foco && painel?.estadualSuspeitoNoticiado && painel.estadualSuspeitoNoticiado.total > suspeitos && (
+          <span className="detalhe estadual-noticiado">
+            A imprensa noticia até{' '}
+            <strong>{painel.estadualSuspeitoNoticiado.total.toLocaleString('pt-BR')}</strong>{' '}
+            suspeitos no estado
+            {painel.estadualSuspeitoNoticiado.publicadoEm
+              ? ` (${formatarData(painel.estadualSuspeitoNoticiado.publicadoEm.slice(0, 10))})`
+              : ''}
+          </span>
+        )}
       </div>
 
       <div className="card estatistica">

@@ -200,18 +200,121 @@ export function ehDoRio(titulo: string): boolean {
 }
 
 /**
+ * Números por extenso. A imprensa escreve "dois novos casos" sem dígito nenhum, e
+ * sem isto a matéria chegava com casos=0 — exatamente o caso real que motivou a
+ * mudança ("Rio das Ostras confirma dois novos casos", extraído como zero).
+ * O texto já vem sem acento (normalizar), então as chaves também são sem acento.
+ */
+export const NUMEROS_POR_EXTENSO: Record<string, number> = {
+  um: 1,
+  uma: 1,
+  dois: 2,
+  duas: 2,
+  tres: 3,
+  quatro: 4,
+  cinco: 5,
+  seis: 6,
+  sete: 7,
+  oito: 8,
+  nove: 9,
+  dez: 10,
+  onze: 11,
+  doze: 12,
+  treze: 13,
+  quatorze: 14,
+  catorze: 14,
+  quinze: 15,
+  dezesseis: 16,
+  dezessete: 17,
+  dezoito: 18,
+  dezenove: 19,
+  vinte: 20,
+};
+
+const ALTERNATIVA_NUMERO =
+  '\\d{1,6}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte';
+
+function numeroDoTrecho(trecho: string): number {
+  const digito = trecho.match(/\d{1,6}/);
+  if (digito) return Number(digito[0]);
+  const palavra = trecho
+    .toLowerCase()
+    .match(
+      /\b(um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte)\b/,
+    );
+  if (palavra) return NUMEROS_POR_EXTENSO[palavra[1]] ?? 0;
+  return 0;
+}
+
+/** Trecho onde está o número de casos novos, para o total não o roubar. */
+function trechoDosNovos(t: string): { numero: number; inicio: number; fim: number } | null {
+  const padroes = [
+    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
+    new RegExp(`casos?\\s+nov[oa]s?(?:\\s+\\w+){0,3}\\s+(${ALTERNATIVA_NUMERO})`, 'i'),
+  ];
+  for (const padrao of padroes) {
+    const m = t.match(padrao);
+    if (!m || m.index === undefined) continue;
+    const n = numeroDoTrecho(m[1]);
+    if (n >= 1 && n <= 50000) return { numero: n, inicio: m.index, fim: m.index + m[0].length };
+  }
+  return null;
+}
+
+/**
+ * Casos novos anunciados. "2 casos novos" não é total acumulado: somar como total
+ * inventaria casos onde a matéria só disse que surgiram. Volta 0 quando a matéria
+ * só dá o total.
+ */
+export function extrairNovos(texto: string): number {
+  const t = normalizar(texto).replace(/\s+/g, ' ');
+  return trechoDosNovos(t)?.numero ?? 0;
+}
+
+/**
+ * Casos suspeitos citados. "Investiga outros 119 suspeitos" não é confirmado, e sem
+ * este campo o 119 sumia ou — pior — caía no balde de confirmado.
+ */
+export function extrairSuspeitos(texto: string): number {
+  const t = normalizar(texto).replace(/\s+/g, ' ');
+  const padroes = [
+    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+(?:casos?\\s+)?suspeit\\w*`, 'gi'),
+    new RegExp(
+      `suspeit\\w*(?:\\s+\\w+){0,3}\\s+(?:de\\s+)?(?:outr\\w+\\s+)?(${ALTERNATIVA_NUMERO})\\s+casos?`,
+      'gi',
+    ),
+    new RegExp(`investiga\\w*\\s+(?:outr\\w+\\s+)?(${ALTERNATIVA_NUMERO})`, 'gi'),
+    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+casos?\\s+(?:sob\\s+)?investigacao`, 'gi'),
+    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+provave\\w*`, 'gi'),
+  ];
+  for (const padrao of padroes) {
+    for (const m of t.matchAll(padrao)) {
+      const n = numeroDoTrecho(m[1]);
+      if (n >= 1 && n <= 50000) return n;
+    }
+  }
+  return 0;
+}
+
+/**
  * Extrai a contagem de casos do texto. Só aceita números colados em "caso(s)" com contexto de
  * contagem — a versão anterior capturava idade ("homem de 28 anos") e ano ("2026 casos").
  */
 export function extrairCasos(texto: string): number {
   const t = texto.replace(/\s+/g, ' ');
+  // O número que modifica "novos" pertence aos casos novos, não ao total. Sem este
+  // desconto, "soma 382, 12 novos" correria o risco de parar no número errado.
+  const novos = trechoDosNovos(normalizar(texto).replace(/\s+/g, ' '));
+  const dentroDosNovos = (inicio: number, fim: number) =>
+    novos !== null && inicio < novos.fim && fim > novos.inicio;
+
   const padroes = [
-    /(\d{1,6})\s*(?:novos\s+)?casos?\s+(?:confirmados?|notificados?|registrados?)/gi,
-    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*(?:novos\s+)?casos?/gi,
-    /(\d{1,6})\s*(?:novos\s+)?casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao))/gi,
+    /(\d{1,6})\s*casos?\s+(?:confirmados?|notificados?|registrados?)/gi,
+    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*casos?/gi,
+    /(\d{1,6})\s*casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao|nov[oa]s?))/gi,
   ];
 
-  if (/\bconfirma(m|do|da)?\s+(?:um\s+)?(?:novo\s+)?caso\b/i.test(t)) {
+  if (/\bconfirma(m|do|da)?\s+caso\b/i.test(t)) {
     return 1;
   }
 
@@ -219,7 +322,9 @@ export function extrairCasos(texto: string): number {
     for (const m of t.matchAll(padrao)) {
       const n = Number(m[1]);
       const inicio = m.index ?? 0;
-      const depois = t.slice(inicio + m[0].length, inicio + m[0].length + 14).toLowerCase();
+      const fim = inicio + m[0].length;
+      if (dentroDosNovos(inicio, fim)) continue;
+      const depois = t.slice(fim, fim + 14).toLowerCase();
       const antes = t.slice(Math.max(0, inicio - 24), inicio).toLowerCase();
 
       if (!Number.isFinite(n) || n < 1 || n > 50000) continue;
@@ -348,6 +453,10 @@ export interface Extracao {
   municipioNome: string | null;
   escopo: 'municipal' | 'estadual';
   casos: number;
+  /** Casos novos anunciados ("dois novos casos"), zero se a matéria só dá o total. */
+  casosNovos: number;
+  /** Suspeitos citados ("investiga outros 119 suspeitos"), zero se não houver. */
+  casosSuspeitos: number;
   tipo: 'noticia' | 'boletim';
   /** Se a matéria fala de caso confirmado ou suspeito. */
   natureza: Natureza;
@@ -363,6 +472,8 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
     municipioNome: local.municipio?.n ?? null,
     escopo: local.escopo,
     casos: extrairCasos(texto),
+    casosNovos: extrairNovos(texto),
+    casosSuspeitos: extrairSuspeitos(texto),
     tipo: classificarTipo(texto),
     natureza: classificarNatureza(texto),
     metodo: 'heuristica',
@@ -370,28 +481,22 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
 }
 
 /**
- * Modelo que lê a notícia. Escolhido por medição contra 15 notícias com gabarito
- * declarado: 14 de 15 em município e 15 de 15 em casos, em 0,9 s por chamada —
- * melhor combinação de acerto e latência do catálogo. O llama-3.3 (antigo) fazia
- * 15 e 14, mas o erro dele inventa um caso a mais; aqui o erro é só um município
- * com zero casos, inofensivo para as cores do mapa.
- * No catálogo da Cheaper Inference, o ampersand-v0.1 acertou 23 de 24 campos no
- * mesmo gabarito (12 notícias, município e casos): 12 de 12 em casos e 11 de 12 em
- * município, sem nenhuma falha de chamada, em ~2 s. O único erro é atribuir um
- * município a uma matéria sobre doses de vacina, com casos 0 — o juiz rejeita esse
- * registro logo depois, então não muda o painel.
+ * Modelo que lê a notícia (Meta, gratuito). Escolhido por medição: 3 de 3 nos casos
+ * reais que falharam em produção ("dois novos casos" por extenso, total + suspeitos
+ * na mesma matéria, total estadual sem município), em ~1,5 s por chamada — 4 vezes
+ * mais rápido que o anterior com o mesmo acerto. O teste está em
+ * .cache/bench-falhas.mjs e pode ser repetido.
  *
  * É um modelo gratuito, servido por HTTP. Se ele desaparecer do catálogo, a reserva
- * no binding da Cloudflare assume sem mudar nada aqui.
+ * assume sem mudar nada aqui.
  */
-export const MODELO_EXTRACAO = 'ampersand-v0.1';
+export const MODELO_EXTRACAO = 'llama-4-scout';
 
 /**
- * Reserva: roda no binding da Cloudflare, sem depender do catálogo externo. Acerta
- * 29 de 30 no gabarito antigo, com 15 de 15 em casos, mas leva ~5,6 s. Só entra
- * quando o principal não devolve JSON utilizável.
+ * Reserva: gratuita no catálogo, acertou os mesmos 3 de 3 nos casos reais, mas leva
+ * ~6 s por chamada. Só entra quando o principal não devolve JSON utilizável.
  */
-export const MODELO_EXTRACAO_RESERVA = '@cf/meta/llama-4-scout-17b-16e-instruct';
+export const MODELO_EXTRACAO_RESERVA = 'ampersand-v0.1';
 
 export interface CredenciaisExtracao {
   chave?: string;
@@ -408,6 +513,9 @@ interface RespostaExtracao {
 interface DadosExtraidos {
   municipio?: string | null;
   casos?: number;
+  casos_novos?: number;
+  casos_suspeitos?: number;
+  natureza?: string;
   escopo?: string;
 }
 
@@ -512,44 +620,57 @@ export async function refinarComIA(
   credenciais: CredenciaisExtracao = {},
 ): Promise<Extracao> {
   if (!ia && !credenciais.chave) return base;
-  if (base.municipioCodigo && base.casos > 0) return base;
+  if (base.municipioCodigo && base.casos > 0 && base.casosSuspeitos === 0) return base;
 
   const prompt = [
     'Você extrai dados de notícias sobre mpox no estado do Rio de Janeiro.',
     'Responda SOMENTE um objeto JSON, sem explicação, com as chaves:',
-    'municipio (nome exato de um município do RJ ou null), casos (inteiro de casos confirmados noticiados, 0 se não houver),',
+    'municipio (nome exato de um município do RJ ou null),',
+    'casos (total acumulado de casos confirmados noticiados; 0 se a matéria não der total),',
+    'casos_novos (casos novos anunciados, inclusive por extenso como "dois"; 0 se não houver),',
+    'casos_suspeitos (total de suspeitos citado; 0 se não houver),',
+    'natureza ("confirmado" se os números são de confirmados, "suspeito" se são de suspeitos; o padrão é "confirmado" quando a matéria não qualifica),',
     'escopo ("municipal" ou "estadual" quando a notícia tratar o estado todo).',
     '',
     'Regras que você deve seguir:',
     '- O município é o do caso, não o que a matéria cita como sem registros ou como comparação.',
     '- "Rio de Janeiro" sozinho é ambíguo: use null e escopo "estadual" quando o texto falar do estado.',
     '- Se a matéria soma vários municípios num único total, use municipio null.',
-    '- casos é o total acumulado de casos confirmados; doses de vacina e casos suspeitos não contam.',
-    '- Se não houver número de casos, use 0.',
+    '- Doses de vacina não contam como casos.',
     '',
     `TÍTULO: ${item.titulo}`,
     `RESUMO: ${item.descricao.slice(0, 900)}`,
   ].join('\n');
 
   let dados = await lerExtracao(ia, modelo, prompt, credenciais);
-  if (!dados && ia && modelo !== MODELO_EXTRACAO_RESERVA) {
-    dados = await lerComModelo(ia, MODELO_EXTRACAO_RESERVA, prompt);
+  if (!dados && modelo !== MODELO_EXTRACAO_RESERVA) {
+    // A reserva vai pelo mesmo roteador: funciona seja ela binding (@cf/) ou HTTP.
+    dados = await lerExtracao(ia, MODELO_EXTRACAO_RESERVA, prompt, credenciais);
   }
   if (!dados) return base;
 
   const nome = typeof dados.municipio === 'string' ? acharMunicipio(dados.municipio) : null;
   const casos = Number(dados.casos);
+  const novos = Number(dados.casos_novos);
+  const suspeitos = Number(dados.casos_suspeitos);
   const municipio = nome?.municipio ?? null;
+  const dentro = (n: number, reserva: number) =>
+    Number.isInteger(n) && n >= 0 && n < 200000 ? n : reserva;
+  let natureza: Natureza = base.natureza;
+  if (dados.natureza === 'suspeito' || dados.natureza === 'confirmado') natureza = dados.natureza;
 
   return {
     municipioCodigo: municipio?.c ?? base.municipioCodigo,
     municipioNome: municipio?.n ?? base.municipioNome,
     escopo: dados.escopo === 'estadual' ? 'estadual' : municipio ? 'municipal' : base.escopo,
-    casos: Number.isInteger(casos) && casos >= 0 && casos < 200000 ? casos : base.casos,
+    casos: dentro(casos, base.casos),
+    casosNovos: dentro(novos, base.casosNovos),
+    casosSuspeitos: dentro(suspeitos, base.casosSuspeitos),
     tipo: base.tipo,
-    // O modelo lê município e total; a natureza (confirmado ou suspeito) continua
-    // sendo decidida pelas palavras da matéria, para a regra não depender do modelo.
-    natureza: base.natureza,
+    // Quando o modelo lê, a natureza vem dele: só ele viu a matéria inteira e pode
+    // dizer se o número citado é de confirmados ou de suspeitos. A heurística decide
+    // sozinha apenas quando o modelo não é chamado.
+    natureza,
     metodo: 'ia',
   };
 }
@@ -563,6 +684,8 @@ export interface OcorrenciaNova {
   tipo: 'noticia' | 'boletim';
   natureza: Natureza;
   casos: number;
+  casosNovos: number;
+  casosSuspeitos: number;
   titulo: string;
   fonte: string;
   url: string;
@@ -586,6 +709,8 @@ export function montarOcorrencia(
     tipo: extracao.tipo,
     natureza: extracao.natureza,
     casos: extracao.casos,
+    casosNovos: extracao.casosNovos,
+    casosSuspeitos: extracao.casosSuspeitos,
     titulo: item.titulo,
     fonte: item.fonte,
     url: item.link,

@@ -12,6 +12,9 @@ export interface Ocorrencia {
   publicado_em: string | null;
   coletado_em: string;
   metodo: 'heuristica' | 'ia';
+  natureza?: 'confirmado' | 'suspeito' | 'indefinido';
+  /** Quando o painel verificou esta matéria (veredito do juiz). Nulo = ainda sem veredito. */
+  verificado_em?: string | null;
 }
 
 export interface AgregadoMunicipio {
@@ -93,10 +96,17 @@ export interface SinanProgresso {
   atualizadoEm: string;
 }
 
+export interface PerfilLinha {
+  grupo: string;
+  casos: number;
+}
+
 export interface ConsultaOficial {
   porMunicipio: OficialMunicipio[];
   estado: OficialEstado | null;
   progresso: SinanProgresso | null;
+  /** Perfil dos confirmados no recorte: sexo e faixa etária, sempre oficial. */
+  perfil: { porSexo: PerfilLinha[]; porFaixa: PerfilLinha[] };
 }
 
 export interface FonteInfo {
@@ -145,6 +155,18 @@ export interface Painel {
    * período. Serve para o painel dizer até quando o dado chega, em vez de deixar
    * o leitor supor que o gráfico está incompleto.
    */
+  /** Linha estadual noticiada: total sem município atribuível (ex.: "estado soma 418").
+   * Nunca somado aos municípios; exibido à parte com fonte. */
+  estadualNoticiado: {
+    total: number;
+    fonte: string | null;
+    publicadoEm: string | null;
+  } | null;
+  estadualSuspeitoNoticiado: {
+    total: number;
+    fonte: string | null;
+    publicadoEm: string | null;
+  } | null;
   /**
    * Camada de notícias, consolidada por município (maior valor, nunca soma).
    * confirmados = o que a matéria chama de confirmado e a base oficial ainda não tem.

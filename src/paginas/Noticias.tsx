@@ -221,6 +221,14 @@ export default function Noticias({ painel, carregando, erro }: Props) {
                   <dt>Casos citados</dt>
                   <dd>{selecionada.casos > 0 ? selecionada.casos.toLocaleString('pt-BR') : 'não informado'}</dd>
                 </div>
+                <div>
+                  <dt>Verificado pelo painel em</dt>
+                  <dd>
+                    {selecionada.verificado_em
+                      ? `${formatarData(selecionada.verificado_em)} — número checado pelo juiz automático`
+                      : 'aguardando verificação'}
+                  </dd>
+                </div>
               </dl>
 
               {trechoUtil(selecionada.titulo, selecionada.trecho) ? (

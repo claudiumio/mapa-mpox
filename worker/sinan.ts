@@ -34,6 +34,10 @@ interface Registro {
   dt_notific?: string;
   dt_sin_pri?: string;
   dt_conclusao?: string;
+  /** Sexo (cs_sexo): 1 masculino, 2 feminino; resto vira 'NI' no perfil. */
+  cs_sexo?: string;
+  /** Idade em anos (nu_idade_n); inválido vira 'NI' no perfil. */
+  nu_idade_n?: string;
 }
 
 /**
@@ -88,12 +92,42 @@ interface ContagemAno extends Contagem {
   ano: number;
 }
 
+/**
+ * Sexo e faixa etária de um registro, nas convenções do Sinan.
+ * Sexo: cs_sexo 1 é masculino, 2 é feminino; qualquer outro valor, incluindo 9
+ * (ignorado) e vazio, vira 'NI'. Idade (nu_idade_n) já vem em anos na API.
+ */
+export type Sexo = 'M' | 'F' | 'NI';
+export type FaixaEtaria = '0-17' | '18-29' | '30-39' | '40-49' | '50+' | 'NI';
+
+export function sexoDoRegistro(valor: unknown): Sexo {
+  const v = String(valor ?? '').trim();
+  if (v === '1') return 'M';
+  if (v === '2') return 'F';
+  return 'NI';
+}
+
+export function faixaDoRegistro(valor: unknown): FaixaEtaria {
+  const n = Number(valor);
+  if (!Number.isFinite(n) || n < 0 || n > 120) return 'NI';
+  if (n <= 17) return '0-17';
+  if (n <= 29) return '18-29';
+  if (n <= 39) return '30-39';
+  if (n <= 49) return '40-49';
+  return '50+';
+}
+
 interface EstadoSync {
   passagem: string;
   pagina: number;
   acumulado: Record<string, Contagem>;
   /** Chave `${codigo6}|${ano}`. Alimenta o filtro por ano do painel. */
   porAno: Record<string, ContagemAno>;
+  /**
+   * Chave `${codigo6}|${ano}|${sexo}|${faixa}`, só com casos confirmados. É o que
+   * alimenta o bloco de perfil do painel — sempre oficial, nunca de notícia.
+   */
+  perfil: Record<string, number>;
   notificacoesRj: number;
   registrosLidos: number;
   tentativas: number;
@@ -148,6 +182,7 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
     tentativas: number;
     lacunas: number;
     por_ano: string;
+    por_perfil: string;
   }>();
 
   if (!linha) {
@@ -159,6 +194,7 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
       pagina: 0,
       acumulado: {},
       porAno: {},
+      perfil: {},
       notificacoesRj: 0,
       registrosLidos: 0,
       tentativas: 0,
@@ -189,11 +225,23 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
     porAno = {};
   }
 
+  let perfil: Record<string, number> = {};
+  try {
+    const bruto = JSON.parse(linha.por_perfil ?? '{}') as Record<string, unknown>;
+    for (const [chave, valor] of Object.entries(bruto)) {
+      const n = Number(valor);
+      if (Number.isFinite(n) && n > 0) perfil[chave] = n;
+    }
+  } catch {
+    perfil = {};
+  }
+
   return {
     passagem: linha.passagem,
     pagina: linha.pagina,
     acumulado,
     porAno,
+    perfil,
     notificacoesRj: linha.notificacoes_rj,
     registrosLidos: linha.registros_lidos,
     tentativas: linha.tentativas,
@@ -202,31 +250,60 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
 }
 
 async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
+  // Sem as colunas novas, a migração ainda não foi aplicada: tenta completo e, se
+  // o banco recusar, grava sem por_ano/por_perfil para a varredura não parar. O
+  // perfil nasce vazio e é preenchido na próxima passagem completa.
+  const base = [
+    estado.passagem,
+    estado.pagina,
+    JSON.stringify(estado.acumulado),
+  ];
+  const cauda = [
+    estado.notificacoesRj,
+    estado.registrosLidos,
+    estado.tentativas,
+    estado.lacunas,
+    new Date().toISOString(),
+  ];
+  const novas = [JSON.stringify(estado.porAno), JSON.stringify(estado.perfil)];
+  try {
+    await env.DB.prepare(
+      `INSERT INTO sinan_sync
+         (id, passagem, pagina, acumulado, por_ano, por_perfil, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         passagem = excluded.passagem,
+         pagina = excluded.pagina,
+         acumulado = excluded.acumulado,
+         por_ano = excluded.por_ano,
+         por_perfil = excluded.por_perfil,
+         notificacoes_rj = excluded.notificacoes_rj,
+         registros_lidos = excluded.registros_lidos,
+         tentativas = excluded.tentativas,
+         lacunas = excluded.lacunas,
+         atualizado_em = excluded.atualizado_em`,
+    )
+      .bind(...base, ...novas, ...cauda)
+      .run();
+    return;
+  } catch {
+    // Colunas ainda não migradas: segue sem elas.
+  }
   await env.DB.prepare(
-    `INSERT INTO sinan_sync (id, passagem, pagina, acumulado, por_ano, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO sinan_sync
+       (id, passagem, pagina, acumulado, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        passagem = excluded.passagem,
        pagina = excluded.pagina,
        acumulado = excluded.acumulado,
-       por_ano = excluded.por_ano,
        notificacoes_rj = excluded.notificacoes_rj,
        registros_lidos = excluded.registros_lidos,
        tentativas = excluded.tentativas,
        lacunas = excluded.lacunas,
        atualizado_em = excluded.atualizado_em`,
   )
-    .bind(
-      estado.passagem,
-      estado.pagina,
-      JSON.stringify(estado.acumulado),
-      JSON.stringify(estado.porAno),
-      estado.notificacoesRj,
-      estado.registrosLidos,
-      estado.tentativas,
-      estado.lacunas,
-      new Date().toISOString(),
-    )
+    .bind(...base, ...cauda)
     .run();
 }
 
@@ -292,6 +369,13 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
       const doAno = estado.porAno[chaveAno] ?? { ...VAZIO, ano: periodoAno.ano };
       somar(doAno);
       estado.porAno[chaveAno] = doAno;
+
+      // Perfil do caso confirmado: sexo e faixa etária no ano epidemiológico.
+      // Só confirmados, como a OPAS apresenta os perfis de país.
+      if (confirmado) {
+        const chavePerfil = `${codigo6}|${periodoAno.ano}|${sexoDoRegistro(r.cs_sexo)}|${faixaDoRegistro(r.nu_idade_n)}`;
+        estado.perfil[chavePerfil] = (estado.perfil[chavePerfil] ?? 0) + 1;
+      }
     }
 
     const periodo = semanaEpidemiologica(r.dt_sin_pri ?? r.dt_notific);
@@ -534,6 +618,22 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
     );
   }
 
+  // Perfil: cada combinação município|ano|sexo|faixa vira uma linha no preparo. Como
+  // as chaves já carregam tudo, é inserção direta, sem precisar percorrer os 92.
+  for (const [chave, confirmados] of Object.entries(estado.perfil)) {
+    const [codigo6, anoTexto, sexo, faixa] = chave.split('|');
+    const municipio = CODIGO6_POR_IBGE.get(codigo6);
+    if (!municipio) continue;
+    insercoes.push(
+      env.DB.prepare(
+        `INSERT INTO sinan_perfil_nova (municipio_codigo, ano, sexo, faixa, confirmados)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (municipio_codigo, ano, sexo, faixa) DO UPDATE SET
+           confirmados = excluded.confirmados`,
+      ).bind(municipio.c, Number(anoTexto), sexo, faixa, confirmados),
+    );
+  }
+
   // Troca as publicações por ano de uma vez, dentro do mesmo batch.
   insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano`));
   insercoes.push(
@@ -543,6 +643,19 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
   insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano`));
   insercoes.push(env.DB.prepare(`INSERT INTO sinan_estado_ano SELECT * FROM sinan_estado_ano_nova`));
   insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano_nova`));
+  // Sem a tabela de perfil, a migração ainda não foi aplicada: publica o resto e
+  // deixa o perfil para a próxima passagem completa. Verificação direta no catálogo,
+  // porque um batch que referencia tabela inexistente falharia inteiro.
+  const temPerfil = await env.DB.prepare(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sinan_perfil'`,
+  ).first<{ name: string }>();
+  if (temPerfil) {
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil`));
+    insercoes.push(
+      env.DB.prepare(`INSERT INTO sinan_perfil SELECT * FROM sinan_perfil_nova`),
+    );
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+  }
 
   // Publica a série de uma vez, dentro do mesmo batch: troca o que está no ar pelo
   // que a passagem construiu no preparo. É o que impede o gráfico de mostrar uma
@@ -699,6 +812,7 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
   // apareceu em produção: 36 pontos, todos com zero.
   if (estado.pagina === 0) {
     await env.DB.prepare(`DELETE FROM sinan_serie_nova`).run();
+    await env.DB.prepare(`DELETE FROM sinan_perfil_nova`).run();
   }
   if (serie.length > 0) {
     const agora = new Date().toISOString();
@@ -769,8 +883,18 @@ export interface OficialMunicipio {
   atualizadoEm: string;
 }
 
+export interface PerfilLinha {
+  grupo: string;
+  casos: number;
+}
+
 export interface ConsultaOficial {
   porMunicipio: OficialMunicipio[];
+  /**
+   * Perfil dos casos confirmados no recorte (ano e município): sexo e faixa etária.
+   * Sempre oficial — notícia não traz esses campos, então não entra aqui.
+   */
+  perfil: { porSexo: PerfilLinha[]; porFaixa: PerfilLinha[] };
   estado: {
     confirmados: number;
     provaveis: number;
@@ -805,10 +929,11 @@ export interface ConsultaOficial {
 export async function consultarOficial(
   env: { DB: D1Database },
   ano: number | null = null,
+  municipioCodigo: string | null = null,
 ): Promise<ConsultaOficial> {
-  if (ano !== null) return consultarOficialDoAno(env, ano);
+  if (ano !== null) return consultarOficialDoAno(env, ano, municipioCodigo);
 
-  const [municipios, estado, sync] = await Promise.all([
+  const [municipios, estado, sync, perfil] = await Promise.all([
     env.DB.prepare(
       `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, provaveis,
               notificacoes, descartados, sem_classificacao AS semClassificacao, obitos,
@@ -827,10 +952,12 @@ export async function consultarOficial(
     env.DB.prepare(
       `SELECT pagina, atualizado_em AS atualizadoEm FROM sinan_sync WHERE id = 1`,
     ).first<{ pagina: number; atualizadoEm: string }>(),
+    consultarPerfil(env, null, municipioCodigo),
   ]);
 
   return {
     porMunicipio: municipios.results ?? [],
+    perfil,
     estado,
     progresso: sync ? { pagina: sync.pagina, paginasAprox: PAGINAS_APROX, atualizadoEm: sync.atualizadoEm } : null,
   };
@@ -850,8 +977,51 @@ interface EstadoAno {
   semEncerramento: number;
 }
 
-async function consultarOficialDoAno(env: { DB: D1Database }, ano: number): Promise<ConsultaOficial> {
-  const [municipios, estadoAno, global, sync] = await Promise.all([
+async function consultarPerfil(
+  env: { DB: D1Database },
+  ano: number | null,
+  municipioCodigo: string | null,
+): Promise<{ porSexo: PerfilLinha[]; porFaixa: PerfilLinha[] }> {
+  const vazio = { porSexo: [], porFaixa: [] };
+  // Tabela ainda não migrada: perfil vazio em vez de painel quebrado.
+  let porSexo;
+  try {
+    porSexo = await env.DB.prepare(
+      `SELECT sexo AS grupo, SUM(confirmados) AS casos FROM sinan_perfil
+       WHERE (? IS NULL OR ano = ?) AND (? IS NULL OR municipio_codigo = ?)
+       GROUP BY sexo ORDER BY casos DESC`,
+    )
+      .bind(ano, ano, municipioCodigo, municipioCodigo)
+      .all<PerfilLinha>();
+  } catch {
+    return vazio;
+  }
+  let porFaixa;
+  try {
+    porFaixa = await env.DB.prepare(
+      `SELECT faixa AS grupo, SUM(confirmados) AS casos FROM sinan_perfil
+       WHERE (? IS NULL OR ano = ?) AND (? IS NULL OR municipio_codigo = ?)
+       GROUP BY faixa`,
+    )
+      .bind(ano, ano, municipioCodigo, municipioCodigo)
+      .all<PerfilLinha>();
+  } catch {
+    return vazio;
+  }
+  // Ordem de leitura das faixas: 0-17, 18-29, 30-39, 40-49, 50+, NI por último.
+  const ordem = ['0-17', '18-29', '30-39', '40-49', '50+', 'NI'];
+  const faixas = (porFaixa.results ?? []).sort(
+    (a, b) => ordem.indexOf(a.grupo) - ordem.indexOf(b.grupo),
+  );
+  return { porSexo: porSexo.results ?? [], porFaixa: faixas };
+}
+
+async function consultarOficialDoAno(
+  env: { DB: D1Database },
+  ano: number,
+  municipioCodigo: string | null = null,
+): Promise<ConsultaOficial> {
+  const [municipios, estadoAno, global, sync, perfil] = await Promise.all([
     env.DB.prepare(
       `SELECT m.municipio_codigo AS codigo, m.municipio_nome AS nome,
               a.confirmados, a.provaveis, a.notificacoes, a.descartados,
@@ -882,10 +1052,12 @@ async function consultarOficialDoAno(env: { DB: D1Database }, ano: number): Prom
     env.DB.prepare(
       `SELECT pagina, atualizado_em AS atualizadoEm FROM sinan_sync WHERE id = 1`,
     ).first<{ pagina: number; atualizadoEm: string }>(),
+    consultarPerfil(env, ano, municipioCodigo),
   ]);
 
   return {
     porMunicipio: municipios.results ?? [],
+    perfil,
     estado: estadoAno
       ? {
           ...estadoAno,
