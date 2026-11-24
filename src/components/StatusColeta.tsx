@@ -51,10 +51,10 @@ export default function StatusColeta({ painel }: Props) {
               <div
                 className="barra-preenchida"
                 style={{
-                  transform: `scaleX(${Math.min(1, progresso.pagina / (progresso.paginasAprox || 76)).toFixed(3)})`,
+                  transform: `scaleX(${Math.min(1, (progresso.pagina + 1) / (progresso.paginasAprox || 76)).toFixed(3)})`,
                 }}
               />
-              <small>varredura da base nacional: página {progresso.pagina} de ~{progresso.paginasAprox || 76}</small>
+              <small>varredura da base nacional: página {progresso.pagina + 1} de ~{progresso.paginasAprox || 76}</small>
             </div>
           )}
         </div>

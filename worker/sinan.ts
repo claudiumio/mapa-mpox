@@ -2,8 +2,6 @@ import { MUNICIPIOS } from './municipios';
 import { POPULACAO_POR_CODIGO } from './populacao';
 import { semanaEpidemiologica } from './semana';
 
-export { semanaEpidemiologica };
-
 /**
  * Sincronização com a API oficial de dados abertos do Ministério da Saúde:
  * microdados de notificações de mpox do e-SUS Sinan.
@@ -96,7 +94,7 @@ interface EstadoSync {
 }
 
 export interface ResultadoSync {
-  acao: 'processada' | 'finalizada' | 'falha' | 'pulada';
+  acao: 'processada' | 'finalizada' | 'falha' | 'pulada' | 'travada';
   pagina: number;
   rjNaPagina: number;
   notificacoesRj: number;
@@ -147,7 +145,10 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
   if (!linha) {
     return {
       passagem: crypto.randomUUID(),
-      pagina: 1,
+      // O offset da API é baseado em zero: a página 0 é a primeira. Começar em 1
+      // pulava mil registros por varredura — medido: 74.417 lidos contra 75.417
+      // publicados, e 47 notificações do RJ a menos, todas sem classificação final.
+      pagina: 0,
       acumulado: {},
       notificacoesRj: 0,
       registrosLidos: 0,
@@ -378,12 +379,60 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<v
 }
 
 /** Processa várias páginas em sequência, parando ao completar a varredura. */
+/**
+ * Trava de execução. A série é construída somando página a página, e só é apagada
+ * na primeira página da passagem; duas execuções concorrentes somam sobre a mesma
+ * base e a série dobra. Foi observado: 2.061 confirmados viraram 4.238.
+ *
+ * O UPDATE condicional é a parte importante: ele só vale se a trava anterior já
+ * tiver vencido, e o número de linhas alteradas diz se este processo a obteve.
+ */
+const TRAVA_SEGUNDOS = 240;
+
+async function pegarTrava(env: { DB: D1Database }): Promise<boolean> {
+  const agora = new Date();
+  const ate = new Date(agora.getTime() + TRAVA_SEGUNDOS * 1000).toISOString();
+  const agoraIso = agora.toISOString();
+  const resultado = await env.DB.prepare(
+    `INSERT INTO sinan_trava (id, ate, dono) VALUES (1, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET ate = excluded.ate, dono = excluded.dono
+     WHERE sinan_trava.ate < ?`,
+  )
+    .bind(ate, 'varredura', agoraIso)
+    .run();
+  return (resultado.meta.changes ?? 0) > 0;
+}
+
+async function soltarTrava(env: { DB: D1Database }): Promise<void> {
+  await env.DB.prepare(`UPDATE sinan_trava SET ate = ? WHERE id = 1`)
+    .bind(new Date(0).toISOString())
+    .run();
+}
+
 export async function sincronizarVarias(env: { DB: D1Database }, paginas: number): Promise<ResultadoSync[]> {
+  if (!(await pegarTrava(env))) {
+    return [
+      {
+        acao: 'travada',
+        pagina: 0,
+        rjNaPagina: 0,
+        notificacoesRj: 0,
+        registrosLidos: 0,
+        lacunas: 0,
+        erro: 'outra sincronização em andamento',
+      },
+    ];
+  }
+
   const resultados: ResultadoSync[] = [];
-  for (let i = 0; i < paginas; i++) {
-    const resultado = await sincronizarPagina(env);
-    resultados.push(resultado);
-    if (resultado.acao === 'finalizada') break;
+  try {
+    for (let i = 0; i < paginas; i++) {
+      const resultado = await sincronizarPagina(env);
+      resultados.push(resultado);
+      if (resultado.acao === 'finalizada') break;
+    }
+  } finally {
+    await soltarTrava(env);
   }
   return resultados;
 }
@@ -396,8 +445,12 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
   let erro: string | undefined;
 
   try {
+    // A API responde por CDN e, sem instrução contrária, pode devolver uma página
+    // cacheada de outro offset: numa auditoria, duas páginas consecutivas vieram
+    // com 890 de 1.000 registros em comum, e a varredura perdeu 46 registros do RJ.
+    // O no-cache custa uma ida à origem a mais por página, uma vez por hora.
     const resposta = await fetch(`${API_MPOX}?limit=${LIMITE_PAGINA}&offset=${estado.pagina}`, {
-      headers: { Accept: 'application/json' },
+      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!resposta.ok) {
@@ -412,23 +465,12 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
   }
 
   if (!registros) {
+    // Não pula a página. Pular publica uma varredura incompleta, e o painel passa a
+    // mostrar menos casos do que existem — foi observado: 2 páginas puladas, 2.000
+    // registros nacionais e 188 notificações do RJ a menos, com o total anterior
+    // sobrescrito. Manter a página preserva a última publicação completa e deixa a
+    // varredura mais lenta, nunca menor.
     estado.tentativas += 1;
-    if (estado.tentativas >= 3) {
-      // Página que falha repetidamente é pulada; a varredura é marcada com lacuna.
-      estado.lacunas += 1;
-      estado.pagina += 1;
-      estado.tentativas = 0;
-      await gravarEstado(env, estado);
-      return {
-        acao: 'pulada',
-        pagina: estado.pagina - 1,
-        rjNaPagina: 0,
-        notificacoesRj: estado.notificacoesRj,
-        registrosLidos: estado.registrosLidos,
-        lacunas: estado.lacunas,
-        erro,
-      };
-    }
     await gravarEstado(env, estado);
     return {
       acao: 'falha',
@@ -445,7 +487,7 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
 
   // Primeira página de uma passagem: a série anterior é substituída por inteiro,
   // porque cada passagem relê a base desde o começo.
-  if (estado.pagina === 1) {
+  if (estado.pagina === 0) {
     await env.DB.prepare(`DELETE FROM sinan_serie`).run();
   }
   if (serie.length > 0) {
@@ -456,7 +498,7 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
           // SOMA, não substitui. Cada página traz apenas os registros dela; sobrescrever
           // gravava só o que a última página que tocou aquela semana trazia e descartava
           // o resto — a série chegou a somar 869 de 2.061 confirmados. A série é apagada
-          // na página 1 de cada passagem, então a soma reconstrói o total correto.
+          // na primeira página de cada passagem, então a soma reconstrói o total correto.
           `INSERT INTO sinan_serie (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
            VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET

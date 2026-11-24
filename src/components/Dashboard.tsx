@@ -94,6 +94,13 @@ function formatarDia(iso: string): string {
   return `${dia}/${mes}/${ano}`;
 }
 
+/** Dias entre o fim da última semana com dado e hoje. */
+function diasDeDefasagem(fim: string): number {
+  const alvo = new Date(`${fim}T00:00:00Z`).getTime();
+  if (Number.isNaN(alvo)) return 0;
+  return Math.max(0, Math.floor((Date.now() - alvo) / 86_400_000));
+}
+
 export function SerieTemporal({ painel }: { painel: Painel | null }) {
   const serie = useMemo(
     () =>
@@ -166,7 +173,18 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
             <strong>
               SE {painel.serieUltima.semana}/{String(painel.serieUltima.ano).slice(2)}
             </strong>{' '}
-            ({formatarDia(painel.serieUltima.inicio)} a {formatarDia(painel.serieUltima.fim)}).
+            ({formatarDia(painel.serieUltima.inicio)} a {formatarDia(painel.serieUltima.fim)}), o último
+            lote publicado pelo Ministério da Saúde
+            {diasDeDefasagem(painel.serieUltima.fim) > 30 ? (
+              <>
+                {' '}
+                — há <strong>{diasDeDefasagem(painel.serieUltima.fim)} dias</strong>. As semanas
+                seguintes ainda não estão na fonte oficial; o que ocorreu depois disso aparece apenas
+                na camada de notícias.
+              </>
+            ) : (
+              '.'
+            )}
           </>
         )}
       </p>
