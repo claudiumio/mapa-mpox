@@ -272,14 +272,50 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 }
 
 /** Fecha a varredura: publica municípios e estado, reinicia o progresso. */
-async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
+/**
+ * Uma varredura só substitui a publicação anterior se leu uma quantidade plausível
+ * de registros. Sem esta guarda, uma resposta truncada da API — página curta no meio
+ * do caminho — encerraria a varredura antes da hora e publicaria totais menores que
+ * os já publicados, fazendo o painel perder casos sem nenhum erro visível.
+ *
+ * 90% é frouxo de propósito: cobre o crescimento normal da base e barra queda
+ * brusca. Se a fonte algum dia encolher de verdade, o número fica alguns ciclos
+ * parado e o painel segue mostrando o último dado íntegro.
+ */
+const FRACAO_MINIMA_PUBLICACAO = 0.9;
+
+async function podePublicar(env: { DB: D1Database }, lidos: number): Promise<boolean> {
+  const anterior = await env.DB.prepare(
+    `SELECT registros_nacionais AS lidos FROM sinan_estado WHERE id = 1`,
+  ).first<{ lidos: number }>();
+  if (!anterior || !anterior.lidos) return true;
+  return lidos >= anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+}
+
+/**
+ * Fecha a varredura. Devolve false quando a publicação foi recusada pela guarda de
+ * integridade — nesse caso nada é gravado e o ciclo anterior continua no ar.
+ */
+async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<boolean> {
+  if (!(await podePublicar(env, estado.registrosLidos))) {
+    // Descarta o progresso: a próxima execução recomeça do zero em vez de continuar
+    // sobre um acumulado que já nasceu incompleto.
+    await env.DB.prepare(`DELETE FROM sinan_sync WHERE id = 1`).run();
+    return false;
+  }
+
   const agora = new Date().toISOString();
   const total: Contagem = { ...VAZIO };
 
   const insercoes: D1PreparedStatement[] = [];
-  for (const [codigo6, contagem] of Object.entries(estado.acumulado)) {
-    const municipio = CODIGO6_POR_IBGE.get(codigo6);
-    if (!municipio) continue;
+  // Percorre os 92 municípios, não só os que apareceram na varredura. Município sem
+  // registro precisa existir com zero: sem a linha, ele desaparecia do seletor (a
+  // lista chegava a 77) e ficava sem denominador populacional, então incidência e
+  // mortalidade dele nunca poderiam ser calculadas.
+  for (const { c } of MUNICIPIOS) {
+    const municipio = CODIGO6_POR_IBGE.get(c.slice(0, 6));
+    if (!municipio || municipio.c !== c) continue;
+    const contagem = estado.acumulado[c.slice(0, 6)] ?? VAZIO;
     total.c += contagem.c;
     total.p += contagem.p;
     total.d += contagem.d;
@@ -292,7 +328,7 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<v
     total.enc60 += contagem.enc60;
     total.aber += contagem.aber;
 
-    const populacao = POPULACAO_POR_CODIGO.get(municipio.c)?.pop ?? 0;
+    const populacao = POPULACAO_POR_CODIGO.get(c)?.pop ?? 0;
     insercoes.push(
       env.DB.prepare(
         `INSERT INTO sinan_municipios (municipio_codigo, municipio_nome, confirmados, provaveis, notificacoes,
@@ -376,6 +412,29 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<v
 
   // Zera o progresso para começar a próxima varredura do zero.
   await env.DB.prepare(`DELETE FROM sinan_sync WHERE id = 1`).run();
+
+  await conferirIntegridade(env);
+  return true;
+}
+
+/**
+ * Confere, depois de publicar, que a série e o estado contam a mesma coisa. Uma
+ * divergência aqui significa que alguém escreveu em uma tabela sem escrever na
+ * outra — foi exatamente o sintoma do UPSERT que sobrescrevia. Não corrige nada:
+ * registra, para o erro aparecer no log em vez de virar número silencioso.
+ */
+async function conferirIntegridade(env: { DB: D1Database }): Promise<void> {
+  const linha = await env.DB.prepare(
+    `SELECT (SELECT COALESCE(SUM(confirmados),0) FROM sinan_serie) AS serie_c,
+            (SELECT COALESCE(SUM(confirmados),0) FROM sinan_municipios) AS mun_c,
+            (SELECT confirmados FROM sinan_estado WHERE id = 1) AS estado_c`,
+  ).first<{ serie_c: number; mun_c: number; estado_c: number }>();
+  if (!linha) return;
+  if (linha.serie_c !== linha.estado_c || linha.mun_c !== linha.estado_c) {
+    console.error(
+      `[integridade] série=${linha.serie_c} municípios=${linha.mun_c} estado=${linha.estado_c}`,
+    );
+  }
 }
 
 /** Processa várias páginas em sequência, parando ao completar a varredura. */
@@ -512,14 +571,20 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
 
   const fimDaVarredura = registros.length < LIMITE_PAGINA;
   if (fimDaVarredura) {
-    await finalizar(env, estado);
+    const publicado = await finalizar(env, estado);
     return {
-      acao: 'finalizada',
+      // Quando a guarda recusa a publicação, a varredura é descartada e o painel
+      // continua com o último dado íntegro. Reportar 'finalizada' aqui esconderia
+      // um ciclo que não publicou nada.
+      acao: publicado ? 'finalizada' : 'falha',
       pagina: estado.pagina,
       rjNaPagina,
       notificacoesRj: estado.notificacoesRj,
       registrosLidos: estado.registrosLidos,
       lacunas: estado.lacunas,
+      erro: publicado
+        ? undefined
+        : `varredura incompleta (${estado.registrosLidos} registros lidos); mantido o último dado publicado`,
     };
   }
 

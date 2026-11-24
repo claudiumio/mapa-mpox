@@ -425,6 +425,77 @@ async function painel(env: Env, municipioFoco: string | null) {
   };
 }
 
+/**
+ * Rota do painel, com o fallback que mantém o site no ar.
+ *
+ * Aqui três coisas dependem do banco: o cache de borda é lido antes, mas o limite de
+ * taxa grava em D1 e a consulta em si também. Por isso o try envolve a rota inteira,
+ * e não só a consulta. Se qualquer etapa estourar, o painel serve a última publicação
+ * íntegra guardada no cache de longa duração, com o cabeçalho X-Dados dizendo isso.
+ */
+async function rotaPainel(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  url: URL,
+): Promise<Response> {
+  if (request.method !== 'GET') return metodoNaoPermitido('GET');
+
+  // Recorte normalizado: código fora da lista vira estado inteiro, para não
+  // existir uma entrada de cache por sequência inventada de dígitos.
+  const bruto = url.searchParams.get('municipio');
+  const foco = bruto && CODIGOS_VALIDOS.has(bruto) ? bruto : null;
+  const chaveCache = new Request(
+    `${url.origin}/api/painel${foco ? `?municipio=${foco}` : ''}`,
+    { method: 'GET' },
+  );
+  const chaveFallback = new Request(
+    `${url.origin}/__ultimo-painel${foco ? `?municipio=${foco}` : ''}`,
+    { method: 'GET' },
+  );
+
+  try {
+    // Cache de borda: a fonte muda a cada hora, então 60 s é seguro e reduz
+    // de milhares de execuções por dia para 1.440 por variação.
+    const emCache = await caches.default.match(chaveCache);
+    if (emCache) return comSeguranca(emCache);
+
+    const excedeu = await limiteExcedido(env, request, {
+      rota: 'painel',
+      maximo: 120,
+      janelaSegundos: 60,
+    });
+    if (excedeu) return comSeguranca(excedeu);
+
+    const corpo = await painel(env, foco);
+    const resposta = json(corpo, {
+      headers: {
+        'Cache-Control': `public, max-age=${SEGUNDOS_CACHE_API}, stale-while-revalidate=300`,
+      },
+    });
+    ctx.waitUntil(caches.default.put(chaveCache, resposta.clone()));
+
+    // Cópia de longa duração: é o que o painel serve se o banco falhar. Sem isso,
+    // uma indisponibilidade do D1 derruba o site inteiro, e o painel existe
+    // justamente para estar no ar quando alguém precisa do número.
+    const duradoura = new Response(resposta.clone().body, resposta);
+    duradoura.headers.set('Cache-Control', 'public, max-age=86400');
+    ctx.waitUntil(caches.default.put(chaveFallback, duradoura));
+
+    return comSeguranca(resposta);
+  } catch (e) {
+    const anterior = await caches.default.match(chaveFallback).catch(() => null);
+    if (anterior) {
+      console.error('[painel] banco indisponível, servindo o último válido:', e);
+      const copia = new Response(anterior.body, anterior);
+      copia.headers.set('Cache-Control', 'no-store');
+      copia.headers.set('X-Dados', 'ultimo-valido');
+      return comSeguranca(copia);
+    }
+    return comSeguranca(erroInterno('GET /api/painel', e));
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -435,37 +506,7 @@ export default {
 
     try {
       if (url.pathname === '/api/painel') {
-        if (request.method !== 'GET') return metodoNaoPermitido('GET');
-
-        // Recorte normalizado: código fora da lista vira estado inteiro, para não
-        // existir uma entrada de cache por sequência inventada de dígitos.
-        const bruto = url.searchParams.get('municipio');
-        const foco = bruto && CODIGOS_VALIDOS.has(bruto) ? bruto : null;
-        const chaveCache = new Request(
-          `${url.origin}/api/painel${foco ? `?municipio=${foco}` : ''}`,
-          { method: 'GET' },
-        );
-
-        // Cache de borda: a fonte muda a cada hora, então 60 s é seguro e reduz
-        // de milhares de execuções por dia para 1.440 por variação.
-        const emCache = await caches.default.match(chaveCache);
-        if (emCache) return comSeguranca(emCache);
-
-        const excedeu = await limiteExcedido(env, request, {
-          rota: 'painel',
-          maximo: 120,
-          janelaSegundos: 60,
-        });
-        if (excedeu) return comSeguranca(excedeu);
-
-        const corpo = await painel(env, foco);
-        const resposta = json(corpo, {
-          headers: {
-            'Cache-Control': `public, max-age=${SEGUNDOS_CACHE_API}, stale-while-revalidate=300`,
-          },
-        });
-        ctx.waitUntil(caches.default.put(chaveCache, resposta.clone()));
-        return comSeguranca(resposta);
+        return await rotaPainel(request, env, ctx, url);
       }
 
       // Trilha de auditoria dos números: o que foi confirmado, o que pede revisão

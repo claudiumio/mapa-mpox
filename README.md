@@ -48,11 +48,17 @@ npx wrangler d1 migrations apply mpox-rj --local
 npx wrangler dev --port 8787
 ```
 
-Crie `.dev.vars` com `COLLECT_TOKEN=qualquer-coisa` para disparar a coleta sob demanda:
+Crie `.dev.vars` com uma linha `COLLECT_TOKEN=<valor>` para disparar a coleta sob
+demanda. O arquivo é ignorado pelo git.
 
 ```bash
-curl -X POST http://localhost:8787/api/coletar -H "x-coletar-token: qualquer-coisa"
+curl -X POST http://localhost:8787/api/coletar \
+  -H "x-coletar-token: $COLLECT_TOKEN"
 ```
+
+O token nunca vai no comando, no código ou no repositório: em produção ele é
+segredo do Worker (`wrangler secret put`), e localmente mora no `.dev.vars` que o
+git ignora.
 
 ## Deploy
 
