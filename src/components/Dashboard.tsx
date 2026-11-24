@@ -39,6 +39,14 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
   ).length;
   const onde = foco ? foco.nome : 'no RJ';
 
+  // Com um município em foco o número de municípios não se aplica: o card passa a
+  // dizer se aquele município tem caso, em vez de repetir "1 de 92".
+  const valorMunicipios = foco
+    ? foco.confirmados > 0
+      ? 'com casos'
+      : 'sem casos'
+    : `${comCasos} de 92`;
+
   return (
     <div className="estatisticas">
       <div className="card estatistica principal">
@@ -51,9 +59,7 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
       </div>
       <div className="card estatistica">
         <span className="rotulo">Municípios com casos</span>
-        <span className="valor">
-          {foco ? (foco.confirmados > 0 ? 'com casos' : 'sem casos') : `${comCasos} de 92`}
-        </span>
+        <span className="valor">{valorMunicipios}</span>
         <span className="detalhe">confirmados por município de residência</span>
       </div>
       <div className="card estatistica">
@@ -83,6 +89,11 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
  * alimenta o diagrama de controle: compara o período atual com o comportamento
  * habitual, em vez de mostrar manchetes acumuladas que se repetem.
  */
+function formatarDia(iso: string): string {
+  const [ano, mes, dia] = iso.split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
 export function SerieTemporal({ painel }: { painel: Painel | null }) {
   const serie = useMemo(
     () =>
@@ -144,9 +155,20 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
       </div>
       <p className="nota">
         Cada ponto conta os casos confirmados cuja data de início dos sintomas caiu
-        naquela semana epidemiológica, segundo o e-SUS Sinan. Semanas sem registro aparecem
-        com zero porque a notificação é a fonte, não a ocorrência do caso.
+        naquela semana epidemiológica, contada de domingo a sábado segundo o
+        calendário do Sinan. Semanas sem registro aparecem com zero porque a
+        notificação é a fonte, não a ocorrência do caso.
         {painel.municipioFoco ? ' Série do município selecionado.' : ' Série do estado.'}
+        {painel.serieUltima && (
+          <>
+            {' '}
+            A base oficial tem registro até a{' '}
+            <strong>
+              SE {painel.serieUltima.semana}/{String(painel.serieUltima.ano).slice(2)}
+            </strong>{' '}
+            ({formatarDia(painel.serieUltima.inicio)} a {formatarDia(painel.serieUltima.fim)}).
+          </>
+        )}
       </p>
     </section>
   );

@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "deploy": "pnpm build && wrangler deploy",
     "db:migrate:local": "wrangler d1 migrations apply mpox-rj --local",
-    "db:migrate": "wrangler d1 migrations apply mpox-rj --remote"
+    "db:migrate": "wrangler d1 migrations apply mpox-rj --remote",
+    "test:semana": "node --experimental-strip-types scripts/verificar-semana.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",

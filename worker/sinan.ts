@@ -1,5 +1,8 @@
 import { MUNICIPIOS } from './municipios';
 import { POPULACAO_POR_CODIGO } from './populacao';
+import { semanaEpidemiologica } from './semana';
+
+export { semanaEpidemiologica };
 
 /**
  * Sincronização com a API oficial de dados abertos do Ministério da Saúde:
@@ -68,18 +71,8 @@ interface Contagem {
 
 const VAZIO: Contagem = { c: 0, p: 0, d: 0, a: 0, n: 0, o: 0, h: 0, u: 0, enc: 0, enc60: 0, aber: 0 };
 
-/** Semana epidemiológica ISO, a unidade do diagrama de controle. */
-export function semanaEpidemiologica(iso: string | undefined): { ano: number; semana: number } | null {
-  if (!iso) return null;
-  const data = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
-  if (Number.isNaN(data.getTime())) return null;
-  const alvo = new Date(Date.UTC(data.getUTCFullYear(), data.getUTCMonth(), data.getUTCDate()));
-  const diaDaSemana = alvo.getUTCDay() || 7;
-  alvo.setUTCDate(alvo.getUTCDate() + 4 - diaDaSemana);
-  const inicioDoAno = new Date(Date.UTC(alvo.getUTCFullYear(), 0, 1));
-  const semana = Math.ceil(((alvo.getTime() - inicioDoAno.getTime()) / 86400000 + 1) / 7);
-  return { ano: alvo.getUTCFullYear(), semana };
-}
+// A semana epidemiológica vive em worker/semana.ts, porque a regra brasileira
+// (domingo a sábado) difere da ISO e é verificada por scripts/verificar-semana.ts.
 
 /** Dias entre notificação e encerramento; negativo ou absurdo é descartado. */
 function diasAteEncerrar(notificacao?: string, conclusao?: string): number | null {
@@ -112,6 +105,34 @@ export interface ResultadoSync {
   erro?: string;
 }
 
+/**
+ * Normaliza uma contagem vinda do banco. O acumulado é persistido como JSON entre
+ * execuções, então ele pode ter sido gravado por uma versão anterior do schema, com
+ * menos campos, ou com null onde hoje esperamos número. Sem isso, um campo ausente
+ * chega como `undefined` no bind do D1 e a sincronização inteira falha com
+ * D1_TYPE_ERROR — foi o que travou a varredura.
+ */
+function normalizarContagem(valor: unknown): Contagem {
+  const bruto = (valor ?? {}) as Partial<Record<keyof Contagem, unknown>>;
+  const numero = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+  return {
+    c: numero(bruto.c),
+    p: numero(bruto.p),
+    d: numero(bruto.d),
+    a: numero(bruto.a),
+    n: numero(bruto.n),
+    o: numero(bruto.o),
+    h: numero(bruto.h),
+    u: numero(bruto.u),
+    enc: numero(bruto.enc),
+    enc60: numero(bruto.enc60),
+    aber: numero(bruto.aber),
+  };
+}
+
 async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
   const linha = await env.DB.prepare(`SELECT * FROM sinan_sync WHERE id = 1`).first<{
     passagem: string;
@@ -137,7 +158,10 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
 
   let acumulado: Record<string, Contagem> = {};
   try {
-    acumulado = JSON.parse(linha.acumulado) as Record<string, Contagem>;
+    const bruto = JSON.parse(linha.acumulado) as Record<string, unknown>;
+    for (const [codigo, contagem] of Object.entries(bruto)) {
+      acumulado[codigo] = normalizarContagem(contagem);
+    }
   } catch {
     acumulado = {};
   }
@@ -429,11 +453,15 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     await env.DB.batch(
       serie.map((p) =>
         env.DB.prepare(
+          // SOMA, não substitui. Cada página traz apenas os registros dela; sobrescrever
+          // gravava só o que a última página que tocou aquela semana trazia e descartava
+          // o resto — a série chegou a somar 869 de 2.061 confirmados. A série é apagada
+          // na página 1 de cada passagem, então a soma reconstrói o total correto.
           `INSERT INTO sinan_serie (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
            VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
-             confirmados = excluded.confirmados,
-             notificacoes = excluded.notificacoes,
+             confirmados = sinan_serie.confirmados + excluded.confirmados,
+             notificacoes = sinan_serie.notificacoes + excluded.notificacoes,
              atualizado_em = excluded.atualizado_em`,
         ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
       ),

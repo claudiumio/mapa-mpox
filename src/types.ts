@@ -115,6 +115,19 @@ export interface Painel {
   /** Lista completa dos 92 municípios, sempre sem filtro, para o seletor do topo. */
   listaMunicipios: MunicipioLista[];
   serie: PontoSerie[];
+  /**
+   * Última semana epidemiológica com registro na base oficial, com as datas do
+   * período. Serve para o painel dizer até quando o dado chega, em vez de deixar
+   * o leitor supor que o gráfico está incompleto.
+   */
+  serieUltima: {
+    ano: number;
+    semana: number;
+    inicio: string;
+    fim: string;
+    confirmados: number;
+    notificacoes: number;
+  } | null;
   totalCasos: number;
   registros: number;
   municipiosAfetados: number;

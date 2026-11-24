@@ -1,4 +1,5 @@
 import { consultarOficial, sincronizarVarias } from './sinan';
+import { intervaloDaSemana } from './semana';
 import { julgar, listarDecisoes, registrarDecisao } from './decisoes';
 import { comSeguranca, erroInterno, limiteExcedido, tokenConfere } from './seguranca';
 import { MUNICIPIOS } from './municipios';
@@ -27,6 +28,26 @@ export interface Env {
 }
 
 const LIMITE_OCORRENCIAS = 400;
+
+/**
+ * Última semana com registro na base oficial, com as datas do período. A série vem
+ * ordenada por ano e semana, então o último ponto é o mais recente.
+ */
+function ultimaDaSerie(
+  serie: { ano: number; semana: number; confirmados: number; notificacoes: number }[] | undefined,
+) {
+  const ultimo = serie && serie.length > 0 ? serie.at(-1) : undefined;
+  if (!ultimo) return null;
+  const { inicio, fim } = intervaloDaSemana(ultimo.ano, ultimo.semana);
+  return {
+    ano: ultimo.ano,
+    semana: ultimo.semana,
+    inicio,
+    fim,
+    confirmados: ultimo.confirmados ?? 0,
+    notificacoes: ultimo.notificacoes ?? 0,
+  };
+}
 
 /**
  * Códigos válidos para o recorte por município. Sem esta lista, qualquer sequência
@@ -385,6 +406,7 @@ async function painel(env: Env, municipioFoco: string | null) {
     listaMunicipios: lista.results ?? [],
     totalCasos,
     serie: serie.results ?? [],
+    serieUltima: ultimaDaSerie(serie.results as { ano: number; semana: number; confirmados: number; notificacoes: number }[] | undefined),
     oficial,
     registros: (totais?.registros as number) ?? 0,
     municipiosAfetados: (totais?.municipios as number) ?? 0,

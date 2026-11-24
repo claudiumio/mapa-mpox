@@ -428,9 +428,15 @@ export default function Metodologia() {
             <h3>Oportunidade e semana epidemiológica</h3>
             <p>
               A diferença entre notificação e conclusão define se o caso foi encerrado e se foi em até
-              60 dias. Sem data de conclusão, o caso é contado como em aberto. A semana
-              epidemiológica é a ISO, calculada a partir da data dos primeiros sintomas, com a data de
-              notificação como reserva.
+              60 dias. Sem data de conclusão, o caso é contado como em aberto.
+            </p>
+            <p>
+              A semana epidemiológica segue a convenção do Sinan: sete dias consecutivos, de domingo a
+              sábado, e a primeira semana do ano é a que contém o maior número de dias de janeiro. Não
+              é a semana ISO, que começa na segunda-feira — em 2026, a SE 1 vai de 04/01 a 10/01,
+              enquanto a semana ISO 1 vai de 29/12/2025 a 04/01/2026. A semana é calculada a partir da
+              data dos primeiros sintomas, com a data de notificação como reserva, e a regra é conferida
+              contra o calendário publicado pelo Ministério da Saúde.
             </p>
           </div>
         </div>
