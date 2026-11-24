@@ -81,6 +81,10 @@ export interface PontoSerie {
   semana: number;
   confirmados: number;
   notificacoes: number;
+  /** Primeiro dia da semana (domingo), em aaaa-mm-dd. */
+  inicio?: string;
+  /** Último dia da semana (sábado), em aaaa-mm-dd. */
+  fim?: string;
 }
 
 export interface SinanProgresso {
@@ -108,8 +112,29 @@ export interface MunicipioLista {
   populacao: number;
 }
 
+export interface LinhaNoticia {
+  codigo: string;
+  nome: string;
+  oficial: number;
+  noticiado: number;
+  diferenca: number;
+  fonte: string | null;
+  publicadoEm: string | null;
+}
+
+export interface BlocoNoticias {
+  total: number;
+  municipiosComDado: number;
+  atualizadoEm: string | null;
+  municipios: LinhaNoticia[];
+}
+
 export interface Painel {
   geradoEm: string;
+  /** Ano epidemiológico do recorte; null = acumulado desde 2022. */
+  ano: number | null;
+  /** Anos com agregado publicado, do mais recente para o mais antigo. */
+  anos: number[];
   /** Código do município quando o painel está filtrado por drill-down. */
   municipioFoco: string | null;
   /** Lista completa dos 92 municípios, sempre sem filtro, para o seletor do topo. */
@@ -120,6 +145,15 @@ export interface Painel {
    * período. Serve para o painel dizer até quando o dado chega, em vez de deixar
    * o leitor supor que o gráfico está incompleto.
    */
+  /**
+   * Camada de notícias, consolidada por município (maior valor, nunca soma).
+   * confirmados = o que a matéria chama de confirmado e a base oficial ainda não tem.
+   * suspeitos = o que a matéria chama de suspeito. São conjuntos distintos.
+   */
+  noticias: {
+    confirmados: BlocoNoticias;
+    suspeitos: BlocoNoticias;
+  };
   serieUltima: {
     ano: number;
     semana: number;

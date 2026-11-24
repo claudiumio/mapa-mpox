@@ -249,6 +249,67 @@ export function classificarTipo(texto: string): 'boletim' | 'noticia' {
   return MARCADORES_BOLETIM.some((m) => t.includes(m)) ? 'boletim' : 'noticia';
 }
 
+/**
+ * Natureza do número que a matéria afirma: confirmado, suspeito ou indefinido.
+ *
+ * É isto que separa "88 casos confirmados em Niterói" de "12 casos suspeitos em
+ * investigação". Sem a distinção, um número de caso suspeito entraria no total de
+ * confirmados e inflaria o indicador.
+ *
+ * O padrão é CONFIRMADO, e a razão é a forma como a imprensa brasileira escreve: a
+ * manchete diz "estado soma 382 casos", "casos crescem 77%", sem adjetivo nenhum.
+ * Caso suspeito, ao contrário, é sempre nomeado — "12 suspeitos", "em investigação".
+ * Tratar o silêncio como suspeito esvaziaria a camada: numa amostra de 86 matérias,
+ * 76 tinham número e nenhuma palavra de classificação.
+ *
+ * Então: marcador de suspeito vence; na ausência dele, o número é confirmado. A
+ * matéria que diz "eram 12 suspeitos, 3 confirmados" cai em confirmado, que é o lado
+ * certo — o número citado ali é o confirmado.
+ */
+export type Natureza = 'confirmado' | 'suspeito' | 'indefinido';
+
+const MARCADORES_CONFIRMADO = [
+  'caso confirmado',
+  'casos confirmados',
+  'confirmado',
+  'confirmados',
+  'confirmou',
+  'confirmam',
+  'diagnosticado',
+  'diagnosticados',
+  'resultado positivo',
+];
+
+const MARCADORES_SUSPEITO = [
+  'caso suspeito',
+  'casos suspeitos',
+  'suspeito',
+  'suspeitos',
+  'suspeita',
+  'em investigacao',
+  'sob investigacao',
+  'aguardando resultado',
+  'aguardam resultado',
+  'nao confirmado',
+  'nao confirmados',
+  'provavel',
+  'provaveis',
+  'monitorados',
+];
+
+export function classificarNatureza(texto: string): Natureza {
+  const t = normalizar(texto);
+  const confirmado = MARCADORES_CONFIRMADO.some((m) => t.includes(m));
+  const suspeito = MARCADORES_SUSPEITO.some((m) => t.includes(m));
+
+  // "não confirmado" contém "confirmado" — por isso a negação é checada antes.
+  if (/nao confirmad/.test(t)) return 'suspeito';
+  if (confirmado) return 'confirmado';
+  if (suspeito) return 'suspeito';
+
+  return 'confirmado';
+}
+
 function idDe(url: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < url.length; i++) {
@@ -288,6 +349,8 @@ export interface Extracao {
   escopo: 'municipal' | 'estadual';
   casos: number;
   tipo: 'noticia' | 'boletim';
+  /** Se a matéria fala de caso confirmado ou suspeito. */
+  natureza: Natureza;
   metodo: 'heuristica' | 'ia';
 }
 
@@ -301,6 +364,7 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
     escopo: local.escopo,
     casos: extrairCasos(texto),
     tipo: classificarTipo(texto),
+    natureza: classificarNatureza(texto),
     metodo: 'heuristica',
   };
 }
@@ -483,6 +547,9 @@ export async function refinarComIA(
     escopo: dados.escopo === 'estadual' ? 'estadual' : municipio ? 'municipal' : base.escopo,
     casos: Number.isInteger(casos) && casos >= 0 && casos < 200000 ? casos : base.casos,
     tipo: base.tipo,
+    // O modelo lê município e total; a natureza (confirmado ou suspeito) continua
+    // sendo decidida pelas palavras da matéria, para a regra não depender do modelo.
+    natureza: base.natureza,
     metodo: 'ia',
   };
 }
@@ -494,6 +561,7 @@ export interface OcorrenciaNova {
   municipioNome: string | null;
   escopo: 'municipal' | 'estadual';
   tipo: 'noticia' | 'boletim';
+  natureza: Natureza;
   casos: number;
   titulo: string;
   fonte: string;
@@ -516,6 +584,7 @@ export function montarOcorrencia(
     municipioNome: extracao.municipioNome,
     escopo: extracao.escopo,
     tipo: extracao.tipo,
+    natureza: extracao.natureza,
     casos: extracao.casos,
     titulo: item.titulo,
     fonte: item.fonte,

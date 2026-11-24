@@ -3,6 +3,7 @@ import { desdeQuando } from '../format';
 import type { ColecaoGeo, Painel } from '../types';
 import { Estatisticas, SerieTemporal } from '../components/Dashboard';
 import Confianca from '../components/Confianca';
+import SeletorAno from '../components/SeletorAno';
 import Indicadores from '../components/Indicadores';
 import MapaRJ from '../components/MapaRJ';
 import StatusColeta from '../components/StatusColeta';
@@ -124,7 +125,10 @@ export default function PainelRJ({
       )}
 
       <section className="bloco">
-        <h2 className="secao-titulo">Panorama epidemiológico</h2>
+        <div className="panorama-topo">
+          <h2 className="secao-titulo">Panorama epidemiológico</h2>
+          <SeletorAno />
+        </div>
         <Estatisticas painel={painel} />
       </section>
 

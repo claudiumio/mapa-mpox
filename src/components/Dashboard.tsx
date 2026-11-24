@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Area,
   AreaChart,
@@ -29,18 +29,32 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
   const estado = painel?.oficial?.estado;
   const municipios = painel?.oficial?.porMunicipio ?? [];
   const foco = painel?.municipioFoco ? municipios.find((m) => m.codigo === painel.municipioFoco) : null;
+  const noticias = painel?.noticias;
 
-  const confirmados = foco ? foco.confirmados : (estado?.confirmados ?? 0);
+  const oficial = foco ? foco.confirmados : (estado?.confirmados ?? 0);
+
+  // Confirmado publicado = o oficial acrescido do que a imprensa relata a mais, por
+  // município. A soma é segura porque a consolidação já garantiu, em cada município,
+  // que o valor noticiado é maior que o oficial e que é o maior já publicado — nunca
+  // a soma de dois boletins.
+  const extraNoticiado = foco
+    ? (noticias?.confirmados.municipios.find((m) => m.codigo === foco.codigo)?.diferenca ?? 0)
+    : (noticias?.confirmados.total ?? 0);
+  const confirmados = oficial + extraNoticiado;
+
+  // Suspeito é outro conjunto: caso que a imprensa relata e o sistema oficial ainda
+  // não classificou. Não se soma ao confirmado, nem o substitui.
+  const suspeitos = foco
+    ? (noticias?.suspeitos.municipios.find((m) => m.codigo === foco.codigo)?.diferenca ?? 0)
+    : (noticias?.suspeitos.total ?? 0);
+
   const notificacoes = foco ? foco.notificacoes : (estado?.notificacoes ?? 0);
   const provaveis = foco ? (foco.provaveis ?? 0) : (estado?.provaveis ?? 0);
   const comCasos = municipios.filter((m) => m.confirmados > 0).length;
-  const ultimaSemana = (painel?.ocorrencias ?? []).filter(
-    (o) => Date.now() - Date.parse(o.coletado_em) < 7 * 24 * 60 * 60 * 1000,
-  ).length;
   const onde = foco ? foco.nome : 'no RJ';
+  const ano = painel?.ano;
+  const recorte = ano ? ` em ${ano}` : ' desde 2022';
 
-  // Com um município em foco o número de municípios não se aplica: o card passa a
-  // dizer se aquele município tem caso, em vez de repetir "1 de 92".
   const valorMunicipios = foco
     ? foco.confirmados > 0
       ? 'com casos'
@@ -50,18 +64,32 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
   return (
     <div className="estatisticas">
       <div className="card estatistica principal">
-        <span className="rotulo">Casos confirmados {onde}</span>
+        <span className="rotulo">Casos confirmados {onde}{recorte}</span>
         <span className="valor">{confirmados.toLocaleString('pt-BR')}</span>
         <span className="detalhe">
-          e-SUS Sinan — Ministério da Saúde
+          {extraNoticiado > 0
+            ? `${oficial.toLocaleString('pt-BR')} no e-SUS Sinan + ${extraNoticiado.toLocaleString('pt-BR')} noticiados`
+            : 'e-SUS Sinan — Ministério da Saúde'}
           {estado ? ` · sincronizado ${formatarData(estado.concluidaEm.slice(0, 10))}` : ''}
         </span>
       </div>
+
+      <div className="card estatistica suspeitos">
+        <span className="rotulo">Casos suspeitos {onde}{recorte}</span>
+        <span className="valor">{suspeitos.toLocaleString('pt-BR')}</span>
+        <span className="detalhe">
+          {suspeitos > 0
+            ? 'noticiados, aguardando classificação oficial'
+            : 'nenhum caso suspeito noticiado no período'}
+        </span>
+      </div>
+
       <div className="card estatistica">
         <span className="rotulo">Municípios com casos</span>
         <span className="valor">{valorMunicipios}</span>
         <span className="detalhe">confirmados por município de residência</span>
       </div>
+
       <div className="card estatistica">
         <span className="rotulo">Notificações {onde}</span>
         <span className="valor">{notificacoes.toLocaleString('pt-BR')}</span>
@@ -69,15 +97,6 @@ export function Estatisticas({ painel }: { painel: Painel | null }) {
           {provaveis > 0
             ? `${provaveis.toLocaleString('pt-BR')} ainda prováveis`
             : 'inclui casos em investigação'}
-        </span>
-      </div>
-      <div className="card estatistica">
-        <span className="rotulo">Notícias monitoradas</span>
-        <span className="valor">{painel?.registros ?? 0}</span>
-        <span className="detalhe">
-          {ultimaSemana > 0
-            ? `${ultimaSemana} nos últimos 7 dias · coleta a cada 3 h`
-            : 'coleta automática a cada 3 h'}
         </span>
       </div>
     </div>
@@ -101,16 +120,57 @@ function diasDeDefasagem(fim: string): number {
   return Math.max(0, Math.floor((Date.now() - alvo) / 86_400_000));
 }
 
+/**
+ * Eixo de semanas: "SE 36" em cima e o ano embaixo.
+ *
+ * O rótulo anterior era `SE 36/26`, que se lê como fração — foi lido como "36 de
+ * 26 semanas", e o ano tem 52 ou 53. Separar em duas linhas tira a ambiguidade
+ * sem encurtar o eixo.
+ */
+function EticoSemana({ x, y, payload }: { x?: number; y?: number; payload?: { value?: string } }) {
+  const [rotulo, ano] = String(payload?.value ?? '').split('\n');
+  return (
+    <g transform={`translate(${Number(x) || 0},${Number(y) || 0})`}>
+      <text x={0} y={0} dy={11} textAnchor="middle" fill="#98a0aa" fontSize={11}>
+        {rotulo}
+      </text>
+      <text x={0} y={0} dy={24} textAnchor="middle" fill="#b9b1a2" fontSize={9.5}>
+        {ano}
+      </text>
+    </g>
+  );
+}
+
+/** "2026-08-30" vira "30/08". */
+const diaMes = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
+
 export function SerieTemporal({ painel }: { painel: Painel | null }) {
+  // O painel acompanha o surto em curso, não a série histórica inteira. Abrir em 2022
+  // (o pico antigo, 1.346 dos 2.061 casos) esmagava o que está acontecendo agora e dava
+  // a impressão de que o assunto era outro ano. A janela padrão é o ano corrente; a
+  // série completa fica a um clique, porque o histórico continua sendo o contexto.
+  const anoCorrente = painel?.serieUltima?.ano ?? new Date().getFullYear();
+  const [janela, setJanela] = useState<'atual' | 'tudo'>('atual');
+
   const serie = useMemo(
     () =>
       (painel?.serie ?? [])
         .filter((p) => p.semana >= 1 && p.semana <= 53)
+        .filter((p) => janela === 'tudo' || p.ano === anoCorrente)
         .map((p) => ({
-          data: `SE ${p.semana}/${String(p.ano).slice(2)}`,
+          rotulo: `SE ${p.semana}\n${p.ano}`,
           casos: p.confirmados,
           notificacoes: p.notificacoes,
+          periodo:
+            p.inicio && p.fim
+              ? `SE ${p.semana} de ${p.ano} · ${diaMes(p.inicio)} a ${diaMes(p.fim)} de ${p.ano}`
+              : `SE ${p.semana} de ${p.ano}`,
         })),
+    [painel, janela, anoCorrente],
+  );
+
+  const totalHistorico = useMemo(
+    () => (painel?.serie ?? []).reduce((s, p) => s + p.confirmados, 0),
     [painel],
   );
 
@@ -126,9 +186,25 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
         </h2>
         <span className="dica">e-SUS Sinan · por data de início dos sintomas</span>
       </div>
+      <div className="serie-janela" role="group" aria-label="Janela do gráfico">
+        <button
+          type="button"
+          onClick={() => setJanela('atual')}
+          aria-pressed={janela === 'atual'}
+        >
+          {anoCorrente}
+        </button>
+        <button
+          type="button"
+          onClick={() => setJanela('tudo')}
+          aria-pressed={janela === 'tudo'}
+        >
+          Série completa
+        </button>
+      </div>
       <div className="area-grafico">
         <ResponsiveContainer>
-          <AreaChart data={serie} margin={{ top: 8, right: 12, bottom: 0, left: -16 }}>
+          <AreaChart data={serie} margin={{ top: 8, right: 12, bottom: 6, left: -16 }}>
             <defs>
               <linearGradient id="corSerie" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#b3541e" stopOpacity={0.22} />
@@ -137,8 +213,9 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
             </defs>
             <CartesianGrid stroke="#eef0f2" strokeDasharray="3 3" vertical={false} />
             <XAxis
-              dataKey="data"
-              tick={{ fill: '#98a0aa', fontSize: 11 }}
+              dataKey="rotulo"
+              tick={<EticoSemana />}
+              height={40}
               tickLine={false}
               axisLine={{ stroke: '#eef0f2' }}
             />
@@ -148,7 +225,14 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
               axisLine={false}
               allowDecimals={false}
             />
-            <Tooltip contentStyle={ESTILO_TOOLTIP} cursor={{ stroke: '#c9ced4' }} />
+            <Tooltip
+              contentStyle={ESTILO_TOOLTIP}
+              cursor={{ stroke: '#c9ced4' }}
+              labelFormatter={(_, carga) => {
+                const ponto = carga?.[0]?.payload as { periodo?: string } | undefined;
+                return ponto?.periodo ?? '';
+              }}
+            />
             <Area
               type="monotone"
               dataKey="casos"
@@ -161,17 +245,33 @@ export function SerieTemporal({ painel }: { painel: Painel | null }) {
         </ResponsiveContainer>
       </div>
       <p className="nota">
-        Cada ponto conta os casos confirmados cuja data de início dos sintomas caiu
-        naquela semana epidemiológica, contada de domingo a sábado segundo o
-        calendário do Sinan. Semanas sem registro aparecem com zero porque a
-        notificação é a fonte, não a ocorrência do caso.
+        Cada ponto é uma semana epidemiológica: sete dias, de domingo a sábado, segundo o
+        calendário do Sinan. O ano tem <strong>52 ou 53 semanas</strong>, e o número de
+        baixo de cada marca do eixo é o <strong>ano</strong>, não um denominador — a
+        série começa em 2022 e vai até o último lote publicado. Semanas sem registro
+        aparecem com zero porque a notificação é a fonte, não a ocorrência do caso.
         {painel.municipioFoco ? ' Série do município selecionado.' : ' Série do estado.'}
+        {janela === 'atual' ? (
+          <>
+            {' '}
+            O gráfico mostra <strong>{anoCorrente}</strong>. O histórico completo, que inclui o surto
+            de 2022 com {totalHistorico.toLocaleString('pt-BR')} casos confirmados, está em{' '}
+            <em>Série completa</em>.
+          </>
+        ) : (
+          <>
+            {' '}
+            Mostrando <strong>2022 a {anoCorrente}</strong>, com{' '}
+            {totalHistorico.toLocaleString('pt-BR')} casos confirmados no total. O pico de 2022 é o
+            surto inicial, não a situação atual.
+          </>
+        )}
         {painel.serieUltima && (
           <>
             {' '}
             A base oficial tem registro até a{' '}
             <strong>
-              SE {painel.serieUltima.semana}/{String(painel.serieUltima.ano).slice(2)}
+              SE {painel.serieUltima.semana} de {painel.serieUltima.ano}
             </strong>{' '}
             ({formatarDia(painel.serieUltima.inicio)} a {formatarDia(painel.serieUltima.fim)}), o último
             lote publicado pelo Ministério da Saúde

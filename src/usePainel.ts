@@ -22,7 +22,7 @@ interface Resultado {
  * muda mais rápido que isso), recua quando a API responde 429 e respeita o
  * Retry-After que o servidor manda.
  */
-export function usePainel(municipioFoco: string | null): Resultado {
+export function usePainel(municipioFoco: string | null, ano: number | null = null): Resultado {
   const [painel, setPainel] = useState<Painel | null>(null);
   const [geojson, setGeojson] = useState<ColecaoGeo | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -34,7 +34,10 @@ export function usePainel(municipioFoco: string | null): Resultado {
 
   const buscar = useCallback(async () => {
     try {
-      const sufixo = municipioFoco ? `?municipio=${municipioFoco}` : '';
+      const parametros = new URLSearchParams();
+      if (municipioFoco) parametros.set('municipio', municipioFoco);
+      if (ano) parametros.set('ano', String(ano));
+      const sufixo = parametros.toString() ? `?${parametros}` : '';
       const dados = await getJSON<Painel>(`/api/painel${sufixo}`);
       setPainel(dados);
       setErro(null);
@@ -52,7 +55,7 @@ export function usePainel(municipioFoco: string | null): Resultado {
     } finally {
       setCarregando(false);
     }
-  }, [municipioFoco]);
+  }, [municipioFoco, ano]);
 
   const buscarRef = useRef(buscar);
   buscarRef.current = buscar;

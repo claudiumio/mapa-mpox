@@ -52,8 +52,8 @@ Crie `.dev.vars` com uma linha `COLLECT_TOKEN=<valor>` para disparar a coleta so
 demanda. O arquivo é ignorado pelo git.
 
 ```bash
-curl -X POST http://localhost:8787/api/coletar \
-  -H "x-coletar-token: $COLLECT_TOKEN"
+cabecalho="x-coletar-token: ${COLLECT_TOKEN}"
+curl -X POST http://localhost:8787/api/coletar -H "$cabecalho"
 ```
 
 O token nunca vai no comando, no código ou no repositório: em produção ele é

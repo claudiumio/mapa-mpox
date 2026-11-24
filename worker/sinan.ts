@@ -83,10 +83,17 @@ function diasAteEncerrar(notificacao?: string, conclusao?: string): number | nul
   return dias;
 }
 
+/** Contagem com o ano epidemiológico a que pertence. */
+interface ContagemAno extends Contagem {
+  ano: number;
+}
+
 interface EstadoSync {
   passagem: string;
   pagina: number;
   acumulado: Record<string, Contagem>;
+  /** Chave `${codigo6}|${ano}`. Alimenta o filtro por ano do painel. */
+  porAno: Record<string, ContagemAno>;
   notificacoesRj: number;
   registrosLidos: number;
   tentativas: number;
@@ -140,6 +147,7 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
     registros_lidos: number;
     tentativas: number;
     lacunas: number;
+    por_ano: string;
   }>();
 
   if (!linha) {
@@ -150,6 +158,7 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
       // publicados, e 47 notificações do RJ a menos, todas sem classificação final.
       pagina: 0,
       acumulado: {},
+      porAno: {},
       notificacoesRj: 0,
       registrosLidos: 0,
       tentativas: 0,
@@ -167,10 +176,24 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
     acumulado = {};
   }
 
+  let porAno: Record<string, ContagemAno> = {};
+  try {
+    const bruto = JSON.parse(linha.por_ano ?? '{}') as Record<string, unknown>;
+    for (const [chave, contagem] of Object.entries(bruto)) {
+      const base = normalizarContagem(contagem);
+      const ano = Number((contagem as { ano?: unknown })?.ano);
+      if (!Number.isFinite(ano)) continue;
+      porAno[chave] = { ...base, ano };
+    }
+  } catch {
+    porAno = {};
+  }
+
   return {
     passagem: linha.passagem,
     pagina: linha.pagina,
     acumulado,
+    porAno,
     notificacoesRj: linha.notificacoes_rj,
     registrosLidos: linha.registros_lidos,
     tentativas: linha.tentativas,
@@ -180,12 +203,13 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
 
 async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
   await env.DB.prepare(
-    `INSERT INTO sinan_sync (id, passagem, pagina, acumulado, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO sinan_sync (id, passagem, pagina, acumulado, por_ano, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        passagem = excluded.passagem,
        pagina = excluded.pagina,
        acumulado = excluded.acumulado,
+       por_ano = excluded.por_ano,
        notificacoes_rj = excluded.notificacoes_rj,
        registros_lidos = excluded.registros_lidos,
        tentativas = excluded.tentativas,
@@ -196,6 +220,7 @@ async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promis
       estado.passagem,
       estado.pagina,
       JSON.stringify(estado.acumulado),
+      JSON.stringify(estado.porAno),
       estado.notificacoesRj,
       estado.registrosLidos,
       estado.tentativas,
@@ -230,27 +255,44 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 
     const atual = estado.acumulado[codigo6] ?? { ...VAZIO };
     const confirmado = r.classi_fin === '1';
-    atual.n += 1;
-    if (confirmado) atual.c += 1;
-    else if (r.classi_fin === '3') atual.p += 1;
-    else if (r.classi_fin === '2') atual.d += 1;
-    else atual.a += 1;
 
-    if (r.evolucao === '1') atual.o += 1;
-    // Internação e UTI medem gravidade ENTRE confirmados. Contar também descartados
-    // inflava a taxa: no RJ são 107 internados entre confirmados (5,2%) contra 394
-    // no total, número que já não compara com a literatura.
-    if (confirmado && r.hospital === '1') atual.h += 1;
-    if (confirmado && r.uti === '1') atual.u += 1;
+    // O mesmo registro alimenta o acumulado geral e o acumulado do seu ano. Uma função
+    // só, para os dois nunca divergirem na regra.
+    const somar = (destino: Contagem) => {
+      destino.n += 1;
+      if (confirmado) destino.c += 1;
+      else if (r.classi_fin === '3') destino.p += 1;
+      else if (r.classi_fin === '2') destino.d += 1;
+      else destino.a += 1;
 
-    const dias = diasAteEncerrar(r.dt_notific, r.dt_conclusao);
-    if (dias === null) atual.aber += 1;
-    else {
-      atual.enc += 1;
-      if (dias <= 60) atual.enc60 += 1;
-    }
+      if (r.evolucao === '1') destino.o += 1;
+      // Internação e UTI medem gravidade ENTRE confirmados. Contar também descartados
+      // inflava a taxa: no RJ são 107 internados entre confirmados (5,2%) contra 394
+      // no total, número que já não compara com a literatura.
+      if (confirmado && r.hospital === '1') destino.h += 1;
+      if (confirmado && r.uti === '1') destino.u += 1;
 
+      const dias = diasAteEncerrar(r.dt_notific, r.dt_conclusao);
+      if (dias === null) destino.aber += 1;
+      else {
+        destino.enc += 1;
+        if (dias <= 60) destino.enc60 += 1;
+      }
+    };
+
+    somar(atual);
     estado.acumulado[codigo6] = atual;
+
+    // Mesmo recorte, por ANO EPIDEMIOLÓGICO — não por ano civil. A diferença não é
+    // cosmética: 01 a 03/01/2026 pertencem à SE 53 de 2025, então o ano civil jogaria
+    // esses casos em 2026 e o total do ano divergiria da série (115 contra 112).
+    const periodoAno = semanaEpidemiologica(r.dt_sin_pri ?? r.dt_notific);
+    if (periodoAno) {
+      const chaveAno = `${codigo6}|${periodoAno.ano}`;
+      const doAno = estado.porAno[chaveAno] ?? { ...VAZIO, ano: periodoAno.ano };
+      somar(doAno);
+      estado.porAno[chaveAno] = doAno;
+    }
 
     const periodo = semanaEpidemiologica(r.dt_sin_pri ?? r.dt_notific);
     if (periodo) {
@@ -408,6 +450,113 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
     ),
   );
 
+  // Agregados por ano: cada ano recebe os 92 municípios, inclusive quem não teve caso,
+  // para o filtro por ano não esconder município nem deixar incidência sem denominador.
+  const anos = [...new Set(Object.values(estado.porAno).map((c) => c.ano))].sort();
+
+  for (const ano of anos) {
+    const totalAno: Contagem = { ...VAZIO };
+    for (const { c } of MUNICIPIOS) {
+      const municipio = CODIGO6_POR_IBGE.get(c.slice(0, 6));
+      if (!municipio || municipio.c !== c) continue;
+      const contagem = estado.porAno[`${c.slice(0, 6)}|${ano}`] ?? VAZIO;
+      totalAno.c += contagem.c;
+      totalAno.p += contagem.p;
+      totalAno.d += contagem.d;
+      totalAno.a += contagem.a;
+      totalAno.n += contagem.n;
+      totalAno.o += contagem.o;
+      totalAno.h += contagem.h;
+      totalAno.u += contagem.u;
+      totalAno.enc += contagem.enc;
+      totalAno.enc60 += contagem.enc60;
+      totalAno.aber += contagem.aber;
+
+      insercoes.push(
+        env.DB.prepare(
+          `INSERT INTO sinan_municipios_ano_nova (
+             municipio_codigo, ano, confirmados, provaveis, notificacoes, descartados,
+             sem_classificacao, obitos, hospitalizados, em_uti, encerrados, encerrados_60d,
+             sem_encerramento)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (municipio_codigo, ano) DO UPDATE SET
+             confirmados = excluded.confirmados, provaveis = excluded.provaveis,
+             notificacoes = excluded.notificacoes, descartados = excluded.descartados,
+             sem_classificacao = excluded.sem_classificacao, obitos = excluded.obitos,
+             hospitalizados = excluded.hospitalizados, em_uti = excluded.em_uti,
+             encerrados = excluded.encerrados, encerrados_60d = excluded.encerrados_60d,
+             sem_encerramento = excluded.sem_encerramento`,
+        ).bind(
+          c,
+          ano,
+          contagem.c,
+          contagem.p,
+          contagem.n,
+          contagem.d,
+          contagem.a,
+          contagem.o,
+          contagem.h,
+          contagem.u,
+          contagem.enc,
+          contagem.enc60,
+          contagem.aber,
+        ),
+      );
+    }
+
+    insercoes.push(
+      env.DB.prepare(
+        `INSERT INTO sinan_estado_ano_nova (
+           ano, confirmados, provaveis, notificacoes, descartados, sem_classificacao,
+           obitos, hospitalizados, em_uti, encerrados, encerrados_60d, sem_encerramento)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (ano) DO UPDATE SET
+           confirmados = excluded.confirmados, provaveis = excluded.provaveis,
+           notificacoes = excluded.notificacoes, descartados = excluded.descartados,
+           sem_classificacao = excluded.sem_classificacao, obitos = excluded.obitos,
+           hospitalizados = excluded.hospitalizados, em_uti = excluded.em_uti,
+           encerrados = excluded.encerrados, encerrados_60d = excluded.encerrados_60d,
+           sem_encerramento = excluded.sem_encerramento`,
+      ).bind(
+        ano,
+        totalAno.c,
+        totalAno.p,
+        totalAno.n,
+        totalAno.d,
+        totalAno.a,
+        totalAno.o,
+        totalAno.h,
+        totalAno.u,
+        totalAno.enc,
+        totalAno.enc60,
+        totalAno.aber,
+      ),
+    );
+  }
+
+  // Troca as publicações por ano de uma vez, dentro do mesmo batch.
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano`));
+  insercoes.push(
+    env.DB.prepare(`INSERT INTO sinan_municipios_ano SELECT * FROM sinan_municipios_ano_nova`),
+  );
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano_nova`));
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano`));
+  insercoes.push(env.DB.prepare(`INSERT INTO sinan_estado_ano SELECT * FROM sinan_estado_ano_nova`));
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano_nova`));
+
+  // Publica a série de uma vez, dentro do mesmo batch: troca o que está no ar pelo
+  // que a passagem construiu no preparo. É o que impede o gráfico de mostrar uma
+  // passagem pela metade.
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_serie`));
+  insercoes.push(
+    env.DB.prepare(
+      `INSERT INTO sinan_serie (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
+       SELECT municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em
+       FROM sinan_serie_nova`,
+    ),
+  );
+  insercoes.push(env.DB.prepare(`DELETE FROM sinan_serie_nova`));
+
   await env.DB.batch(insercoes);
 
   // Zera o progresso para começar a próxima varredura do zero.
@@ -544,25 +693,26 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
 
   const { rjNaPagina, serie } = absorverPagina(registros, estado);
 
-  // Primeira página de uma passagem: a série anterior é substituída por inteiro,
-  // porque cada passagem relê a base desde o começo.
+  // Primeira página de uma passagem: limpa o preparo, nunca a série publicada. A
+  // publicação acontece só em finalizar(), quando a passagem termina. Antes, apagar
+  // aqui deixava o gráfico zerado durante as ~19 horas da varredura — foi o que
+  // apareceu em produção: 36 pontos, todos com zero.
   if (estado.pagina === 0) {
-    await env.DB.prepare(`DELETE FROM sinan_serie`).run();
+    await env.DB.prepare(`DELETE FROM sinan_serie_nova`).run();
   }
   if (serie.length > 0) {
     const agora = new Date().toISOString();
     await env.DB.batch(
       serie.map((p) =>
         env.DB.prepare(
-          // SOMA, não substitui. Cada página traz apenas os registros dela; sobrescrever
-          // gravava só o que a última página que tocou aquela semana trazia e descartava
-          // o resto — a série chegou a somar 869 de 2.061 confirmados. A série é apagada
-          // na primeira página de cada passagem, então a soma reconstrói o total correto.
-          `INSERT INTO sinan_serie (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
+          // Escreve no preparo, e SOMA. Cada página traz apenas os registros dela;
+          // sobrescrever gravava só o que a última página que tocou aquela semana
+          // trazia e descartava o resto — a série chegou a somar 869 de 2.061.
+          `INSERT INTO sinan_serie_nova (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
            VALUES (?, ?, ?, ?, ?, ?)
            ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
-             confirmados = sinan_serie.confirmados + excluded.confirmados,
-             notificacoes = sinan_serie.notificacoes + excluded.notificacoes,
+             confirmados = sinan_serie_nova.confirmados + excluded.confirmados,
+             notificacoes = sinan_serie_nova.notificacoes + excluded.notificacoes,
              atualizado_em = excluded.atualizado_em`,
         ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
       ),
@@ -644,7 +794,20 @@ export interface ConsultaOficial {
   } | null;
 }
 
-export async function consultarOficial(env: { DB: D1Database }): Promise<ConsultaOficial> {
+/**
+ * Números publicados. Com `ano`, devolve o recorte daquele ano epidemiológico;
+ * sem, devolve o acumulado desde 2022.
+ *
+ * O recorte anual vem de tabelas próprias porque nem tudo é soma: óbito, internação
+ * e classificação final são contados por registro, no ano de início dos sintomas.
+ * Usar o acumulado e dividir pelo ano daria letalidade falsa.
+ */
+export async function consultarOficial(
+  env: { DB: D1Database },
+  ano: number | null = null,
+): Promise<ConsultaOficial> {
+  if (ano !== null) return consultarOficialDoAno(env, ano);
+
   const [municipios, estado, sync] = await Promise.all([
     env.DB.prepare(
       `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, provaveis,
@@ -669,6 +832,68 @@ export async function consultarOficial(env: { DB: D1Database }): Promise<Consult
   return {
     porMunicipio: municipios.results ?? [],
     estado,
+    progresso: sync ? { pagina: sync.pagina, paginasAprox: PAGINAS_APROX, atualizadoEm: sync.atualizadoEm } : null,
+  };
+}
+
+interface EstadoAno {
+  confirmados: number;
+  provaveis: number;
+  notificacoes: number;
+  descartados: number;
+  semClassificacao: number;
+  obitos: number;
+  hospitalizados: number;
+  emUti: number;
+  encerrados: number;
+  encerrados60d: number;
+  semEncerramento: number;
+}
+
+async function consultarOficialDoAno(env: { DB: D1Database }, ano: number): Promise<ConsultaOficial> {
+  const [municipios, estadoAno, global, sync] = await Promise.all([
+    env.DB.prepare(
+      `SELECT m.municipio_codigo AS codigo, m.municipio_nome AS nome,
+              a.confirmados, a.provaveis, a.notificacoes, a.descartados,
+              a.sem_classificacao AS semClassificacao, a.obitos, a.hospitalizados,
+              a.em_uti AS emUti, a.encerrados, a.encerrados_60d AS encerrados60d,
+              a.sem_encerramento AS semEncerramento, m.populacao, m.atualizado_em AS atualizadoEm
+       FROM sinan_municipios_ano a
+       JOIN sinan_municipios m ON m.municipio_codigo = a.municipio_codigo
+       WHERE a.ano = ?
+       ORDER BY a.confirmados DESC, a.notificacoes DESC`,
+    )
+      .bind(ano)
+      .all<OficialMunicipio>(),
+    env.DB.prepare(
+      `SELECT confirmados, provaveis, notificacoes, descartados,
+              sem_classificacao AS semClassificacao, obitos, hospitalizados, em_uti AS emUti,
+              encerrados, encerrados_60d AS encerrados60d, sem_encerramento AS semEncerramento
+       FROM sinan_estado_ano WHERE ano = ?`,
+    )
+      .bind(ano)
+      .first<EstadoAno>(),
+    // A varredura é uma só para todos os anos: procedência e lacunas vêm do global.
+    env.DB.prepare(
+      `SELECT registros_nacionais AS registrosNacionais, com_lacunas AS comLacunas,
+              concluida_em AS concluidaEm
+       FROM sinan_estado WHERE id = 1`,
+    ).first<{ registrosNacionais: number; comLacunas: number; concluidaEm: string }>(),
+    env.DB.prepare(
+      `SELECT pagina, atualizado_em AS atualizadoEm FROM sinan_sync WHERE id = 1`,
+    ).first<{ pagina: number; atualizadoEm: string }>(),
+  ]);
+
+  return {
+    porMunicipio: municipios.results ?? [],
+    estado: estadoAno
+      ? {
+          ...estadoAno,
+          registrosNacionais: global?.registrosNacionais ?? 0,
+          comLacunas: global?.comLacunas ?? 0,
+          concluidaEm: global?.concluidaEm ?? '',
+        }
+      : null,
     progresso: sync ? { pagina: sync.pagina, paginasAprox: PAGINAS_APROX, atualizadoEm: sync.atualizadoEm } : null,
   };
 }

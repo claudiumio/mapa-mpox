@@ -11,6 +11,9 @@ interface EstadoPainel {
   /** Município que recorta o painel; null = estado inteiro. */
   municipioFoco: string | null;
   selecionar: (codigo: string | null) => void;
+  /** Ano epidemiológico; null = acumulado desde 2022. */
+  ano: number | null;
+  escolherAno: (ano: number | null) => void;
   recarregar: () => void;
 }
 
@@ -24,8 +27,10 @@ const Contexto = createContext<EstadoPainel | null>(null);
  */
 export function ProvedorPainel({ children }: { children: ReactNode }) {
   const [municipioFoco, setMunicipioFoco] = useState<string | null>(null);
+  // Padrão: ano corrente. O painel mostra a situação atual; o histórico é opt-in.
+  const [ano, setAno] = useState<number | null>(new Date().getFullYear());
   const { pathname } = useLocation();
-  const { painel, geojson, erro, carregando, recarregar } = usePainel(municipioFoco);
+  const { painel, geojson, erro, carregando, recarregar } = usePainel(municipioFoco, ano);
 
   useEffect(() => {
     if (pathname !== '/') setMunicipioFoco(null);
@@ -39,9 +44,11 @@ export function ProvedorPainel({ children }: { children: ReactNode }) {
       carregando,
       municipioFoco,
       selecionar: setMunicipioFoco,
+      ano,
+      escolherAno: setAno,
       recarregar,
     }),
-    [painel, geojson, erro, carregando, municipioFoco, recarregar],
+    [painel, geojson, erro, carregando, municipioFoco, ano, recarregar],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;

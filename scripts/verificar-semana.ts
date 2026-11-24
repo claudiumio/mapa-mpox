@@ -1,7 +1,8 @@
 /**
  * Confere a regra de semana epidemiológica contra as datas publicadas pelo Sinan.
  *
- * Roda com:  node --experimental-strip-types scripts/verificar-semana.ts
+ * Roda com:  pnpm test:semana
+ * (equivale a: node --experimental-strip-types scripts/verificar-semana.ts)
  *
  * O teste não repete a fórmula: ele verifica, para cada semana do calendário
  * oficial, que todos os sete dias daquele intervalo retornam exatamente aquela

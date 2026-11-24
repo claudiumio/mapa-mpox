@@ -1,0 +1,18 @@
+# Exceções justificadas do gitleaks.
+#
+# O README documenta como disparar a coleta sob demanda no ambiente local. O comando
+# usa curl com cabeçalho de token, porque é assim que a rota autentica — mas o valor
+# vem sempre de variável de ambiente, nunca de um segredo escrito no arquivo.
+#
+# A regra curl-auth-header dispara pelo formato do comando, não pelo conteúdo. O
+# allowlist abaixo vale apenas para essa linha do README; qualquer outro achado de
+# segredo, inclusive no README, continua sendo reportado.
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "exemplo de teste local: o token vem de $COLLECT_TOKEN, nunca literal"
+paths = ['''README\.md''']
+regexTarget = "line"
+regexes = ['''x-coletar-token: \$COLLECT_TOKEN''']

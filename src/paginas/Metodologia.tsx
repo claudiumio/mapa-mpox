@@ -431,12 +431,34 @@ export default function Metodologia() {
               60 dias. Sem data de conclusão, o caso é contado como em aberto.
             </p>
             <p>
-              A semana epidemiológica segue a convenção do Sinan: sete dias consecutivos, de domingo a
-              sábado, e a primeira semana do ano é a que contém o maior número de dias de janeiro. Não
-              é a semana ISO, que começa na segunda-feira — em 2026, a SE 1 vai de 04/01 a 10/01,
-              enquanto a semana ISO 1 vai de 29/12/2025 a 04/01/2026. A semana é calculada a partir da
-              data dos primeiros sintomas, com a data de notificação como reserva, e a regra é conferida
-              contra o calendário publicado pelo Ministério da Saúde.
+              A semana epidemiológica segue a convenção publicada no calendário de notificação do
+              Sinan, do Ministério da Saúde, que diz literalmente: “por convenção internacional as
+              semanas epidemiológicas são contadas de domingo a sábado. A primeira semana do ano é
+              aquela que contém o maior número de dias de janeiro e a última a que contém o maior
+              número de dias de dezembro”.
+            </p>
+            <p>
+              Daí decorrem três consequências que costumam ser lidas errado:
+            </p>
+            <ul className="doc-lista">
+              <li>
+                O ano tem <strong>52 ou 53 semanas</strong>. Em 2025 são 53 (a última vai de 28/12/2025
+                a 03/01/2026); em 2026 são 52.
+              </li>
+              <li>
+                A numeração <strong>não é a da semana ISO 8601</strong>, que começa na segunda-feira.
+                Em 2026, a SE 1 vai de 04/01 a 10/01, enquanto a semana ISO 1 vai de 29/12/2025 a
+                04/01/2026.
+              </li>
+              <li>
+                Como a semana atravessa o ano, os primeiros dias de janeiro podem pertencer à última
+                semana do ano anterior: 01 a 03/01/2026 são SE 53 de 2025, não SE 1 de 2026.
+              </li>
+            </ul>
+            <p>
+              A semana é calculada a partir da data dos primeiros sintomas, com a data de notificação
+              como reserva. A regra é conferida, dia a dia, contra as datas publicadas pelo Ministério
+              da Saúde para 2025 e 2026, e a verificação roda junto com o projeto.
             </p>
           </div>
         </div>

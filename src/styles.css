@@ -1792,3 +1792,62 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .met-tabela thead th { white-space: normal; }
   .met-tabela tbody th { width: 30%; }
 }
+
+/* Seletor de janela do gráfico de semanas: dois estados, sem ornamento. */
+.serie-janela {
+  display: flex;
+  gap: 1px;
+  margin: 0 0 4px;
+  background: var(--fio);
+  border: 1px solid var(--fio);
+  width: fit-content;
+}
+
+.serie-janela button {
+  padding: 5px 12px;
+  border: 0;
+  background: var(--papel-3);
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--tinta-3);
+  cursor: pointer;
+  transition: background 150ms var(--ease-out), color 150ms var(--ease-out);
+}
+
+.serie-janela button[aria-pressed='true'] {
+  background: var(--tinta);
+  color: var(--papel);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .serie-janela button:hover { color: var(--tinta); }
+  .serie-janela button[aria-pressed='true']:hover { color: var(--papel); }
+}
+
+/* Filtro de ano ao lado do título do panorama: mesma linguagem do seletor do gráfico. */
+.panorama-topo {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.seletor-ano { margin: 0 0 2px; }
+
+@media (max-width: 720px) {
+  .panorama-topo { align-items: flex-start; }
+  .seletor-ano { width: 100%; }
+  .seletor-ano button { flex: 1; padding: 7px 6px; }
+}
+
+/* Cartão de casos suspeitos: mesma hierarquia do confirmado, sem competir com ele.
+   Cor de atenção porque é número noticiado, ainda não classificado oficialmente. */
+.estatistica.suspeitos .valor { color: var(--ambar); }
+
+.estatistica.suspeitos {
+  border-left: 2px solid var(--ambar);
+  padding-left: calc(var(--raio) + 10px);
+}
