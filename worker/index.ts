@@ -91,9 +91,10 @@ const SEGUNDOS_CACHE_API = 300;
  * mudar de um jeito que invalide cópias antigas: a Cache API guarda o corpo serializado
  * por até 24 h (a cópia de socorro do `/__ultimo-painel`), então sem isso uma resposta
  * gravada antes do deploy continua sendo servida — foi assim que o texto de erro
- * interno do coletor continuaria saindo depois de removido do SELECT.
+ * interno do coletor continuou saindo depois de removido do SELECT, e por que a lista
+ * de anos do seletor pode voltar sem 2026 numa chave já cacheada.
  */
-const VERSAO_CACHE_PAINEL = '2';
+const VERSAO_CACHE_PAINEL = '3';
 
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
