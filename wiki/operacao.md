@@ -11,11 +11,13 @@
 | `pnpm typecheck` | `tsc --noEmit` sobre `src`, `worker` e `scripts` |
 | `pnpm test:semana` | confere a regra de semana epidemiológica contra o calendário oficial |
 | `pnpm test:fallback` | prova que o painel serve a cópia de 24 h quando o D1 falha |
+| `pnpm test:entidades` | prova que entidade HTML de feed sai decodificada do parser até a tela |
+| `pnpm test:extracao` | prova, com títulos reais, que a extração lê a contagem e devolve zero sem contagem |
 | `pnpm db:migrate:local` | aplica migrations no D1 local |
 | `pnpm deploy` | build + `wrangler deploy` |
 | `pnpm auditar [url]` | auditoria de invariantes contra produção |
 
-Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os dois `test:*` são os que
+Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os `test:*` são os que
 valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
 
 ## Scripts de manutenção
@@ -26,6 +28,7 @@ valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
 | `scripts/conferir-2026.ts` | reconta os confirmados direto da API do Ministério e compara semana a semana com o painel |
 | `scripts/gerar-override.mjs` | gera `public/sobrescrito-manual.json` só por leitura, quando a escrita no D1 está bloqueada por cota |
 | `scripts/backfill-natureza.ts` | preenche `natureza` de ocorrências antigas — **escreve em produção** |
+| `scripts/backfill-entidades.ts` | decodifica entidades em `titulo`/`trecho` e regrava `titulo_chave`; ensaio por padrão, escreve com `--aplicar` — **escreve em produção** |
 | `scripts/verificar-semana.ts` | gate da regra de semana (usado por `test:semana`) |
 | `scripts/verificar-fallback.ts` | gate do fallback de 24 h |
 | `scripts/resolvedor.mjs` | hook ESM que resolve imports sem extensão do Worker no Node |
@@ -54,7 +57,7 @@ pnpm exec wrangler secret put COLLECT_TOKEN
 ```bash
 git pull
 pnpm install --frozen-lockfile
-pnpm typecheck && pnpm test:semana
+pnpm typecheck && pnpm test:semana && pnpm test:entidades && pnpm test:extracao
 pnpm exec wrangler d1 migrations apply mpox-rj --remote
 pnpm deploy
 pnpm auditar
@@ -93,8 +96,12 @@ só é publicada no fim (~19 h). Se `pagina` está travada na mesma posição, h
 **"A coleta não traz item novo."**
 `ultimaExecucao` mostra `fontes_ok` e `fontes_erro`. O texto do erro não vai mais na resposta
 pública: ele fica em `execucoes.erro` no D1 e no log da invocação (`[coleta] fonte <id> falhou`).
-Os dois erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
-com layout alterado (o coletor recusa a leitura em vez de adivinhar o rótulo).
+Os erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
+recebido pela metade — o app Shiny desenha os totais por socket depois do `load`, e a leitura
+recusa a página incompleta em vez de adivinhar o número. A coleta recarrega em sessão nova até
+três vezes, com espera de 4 s e 12 s (`worker/ses-rj.ts`, classe `PainelIncompleto`); falha que
+não é de render — ano que a fonte não publica, filtro de ano ausente — sobe na primeira tentativa.
+Se as três falharem, o retrato vigente permanece: a publicação nunca desce.
 
 **"Apareceu caso em município errado."**
 Confira o título em `/api/painel` → `ocorrencias`. Homônimos (o bairro Niterói de Divinópolis/MG)
