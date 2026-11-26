@@ -11,6 +11,11 @@
  *
  * Roda com: node scripts/gerar-override.mjs
  * (usa --experimental-strip-types + resolvedor como os outros scripts)
+ *
+ * Parâmetros de ambiente, ambos opcionais:
+ *   ANO=<ano>                 recorte da camada de notícias (padrão: ano corrente)
+ *   VALIDO_ATE=<ISO-8601>     prazo do arquivo (padrão: 48 h a partir de agora)
+ * Um prazo no passado é recusado: o Worker ignoraria o arquivo em silêncio.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -30,8 +35,30 @@ function consultar(sql) {
   return JSON.parse(saida.slice(inicio))[0].results ?? [];
 }
 
-const VALIDO_ATE = '2026-11-26T06:00:00Z';
-const ANO = 2026;
+const agora = new Date();
+const ANO = (() => {
+  const bruto = process.env.ANO;
+  if (!bruto) return agora.getUTCFullYear();
+  const ano = Number(bruto);
+  const teto = agora.getUTCFullYear() + 1;
+  if (!Number.isInteger(ano) || ano < 2000 || ano > teto) {
+    throw new Error(`ANO inválido: ${bruto} (use um ano entre 2000 e ${teto})`);
+  }
+  return ano;
+})();
+
+/**
+ * Prazo do arquivo. O Worker compara `validoAte` com o relógio e ignora o arquivo
+ * vencido sem erro — por isso a data no passado é recusada aqui, e não descoberta
+ * depois do deploy.
+ */
+const VALIDO_ATE = (() => {
+  const bruto = process.env.VALIDO_ATE ?? new Date(agora.getTime() + 48 * 3600_000).toISOString();
+  const data = new Date(bruto);
+  if (Number.isNaN(data.getTime())) throw new Error(`VALIDO_ATE inválido: ${bruto}`);
+  if (data <= agora) throw new Error(`VALIDO_ATE precisa estar no futuro: ${bruto}`);
+  return data.toISOString();
+})();
 
 /* ---------- 1. Camada de notícias, espelhando consolidarNoticias ---------- */
 
@@ -63,8 +90,8 @@ for (const d of decisoes) {
   if (linha) ultimas.set(d.referencia, linha);
 }
 
-const oficial2026 = new Map(
-  consultar(`SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios_ano WHERE ano = 2026`).map(
+const oficialAno = new Map(
+  consultar(`SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios_ano WHERE ano = ${ANO}`).map(
     (m) => [m.codigo, m.confirmados ?? 0],
   ),
 );
@@ -134,7 +161,7 @@ for (const o of ocorrencias) {
 const confirmados = [];
 const suspeitos = [];
 for (const [codigo, a] of porMun) {
-  const off = Number(oficial2026.get(codigo) ?? 0);
+  const off = Number(oficialAno.get(codigo) ?? 0);
   let efetivo = Math.max(a.acum, off + a.novos);
   if (off >= 50 && efetivo > off * 3) {
     console.log(`[teto desvio] ${a.nome}: oficial ${off}, noticiado ${efetivo} — mantém oficial`);
@@ -254,7 +281,7 @@ const saida = {
   geradoEm: new Date().toISOString(),
   validoAte: VALIDO_ATE,
   motivo:
-    'Complemento manual temporário enquanto a cota de escrita do banco está esgotada; calculado só por leitura, com as mesmas regras da consolidação automática.',
+    'Complemento manual temporário enquanto a escrita no banco está indisponível; calculado só por leitura, com as mesmas regras da consolidação automática.',
   noticias,
   perfil: perfilFinal,
 };

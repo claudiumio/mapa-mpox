@@ -63,12 +63,12 @@ sem esse filtro engana.
 
 ## Infraestrutura
 
-**O complemento manual sobrescreve dado real enquanto vale.** `public/sobrescrito-manual.json`
-substitui o bloco `noticias` inteiro e injeta o perfil, independentemente de município e ano. O
-único sinal na interface é a faixa `manual` do payload. O arquivo está versionado: cada deploy
-recarrega o mesmo conteúdo até a data de validade passar. E o gerador tem o prazo cravado em
-`scripts/gerar-override.mjs:33` — regenerar sem atualizar `VALIDO_ATE` produz um arquivo já vencido,
-que o Worker ignora sem avisar.
+**O complemento manual sobrescreve dado real enquanto vale.** Quando `public/sobrescrito-manual.json`
+existe e está no prazo, ele substitui o bloco `noticias` inteiro e injeta o perfil,
+independentemente de município e ano — o banco pode estar mais novo e o painel mostra o retrato do
+arquivo. O único sinal na interface é a faixa `manual` do payload. O arquivo é ferramenta de
+emergência de cota, não parte do build: se ficar no repositório, cada deploy republica o mesmo
+retrato do noticiário até a validade passar.
 
 **O rate limiter escreve no D1 no caminho de leitura.** Cada requisição não cacheada de
 `/api/painel` faz `INSERT … ON CONFLICT` em `limites` — exatamente o recurso que a cota esgotada
