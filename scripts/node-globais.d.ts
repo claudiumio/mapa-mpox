@@ -16,6 +16,8 @@ declare const process: {
   execPath: string;
   platform: 'aix' | 'darwin' | 'freebsd' | 'linux' | 'openbsd' | 'sunos' | 'win32';
   exit(codigo?: number): never;
+  /** Código de saída do processo; deixar terminar sozinho não trunca stdout em pipe. */
+  exitCode?: number;
 };
 
 declare module 'node:child_process' {

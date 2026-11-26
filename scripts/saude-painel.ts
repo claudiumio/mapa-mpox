@@ -1,0 +1,332 @@
+/**
+ * Saúde do painel publicado, medida só por HTTP.
+ *
+ * Roda com:  pnpm saude [url] [--json]
+ * (equivale a: node --experimental-strip-types scripts/saude-painel.ts)
+ *
+ * É o contrato da vigília de 2 h: nada de D1, nada de token, nada importado do
+ * Worker. Cada checagem mede um número e devolve um veredito; a saída é 1 quando
+ * qualquer checagem crítica falha — inclusive quando o site não responde, que é o
+ * pior caso de todos.
+ *
+ * Códigos de saída: 0 = tudo passa ou só há avisos; 1 = alguma crítica falhou.
+ */
+const URL_PADRAO = 'https://mpox.aeglelabs.dev';
+const ESPERA_MS = 15_000;
+const MINIMO_HTML_BYTES = 5 * 1024;
+const LIMITE_COLETA_H = 4;
+const LIMITE_SES_RJ_H = 4;
+const LIMITE_SINAN_H = 3;
+const LIMITE_ERRO_FONTES = 0.5;
+const MUNICIPIOS_ESPERADOS = 92;
+
+const CHAVES_CONTRATO = [
+  'geradoEm',
+  'listaMunicipios',
+  'sesRj',
+  'serie',
+  'ocorrencias',
+  'ultimaExecucao',
+  'oficial',
+  'fontes',
+  'totalCasos',
+];
+
+type Nivel = 'ok' | 'aviso' | 'critico' | 'pulado';
+
+interface Checagem {
+  id: string;
+  nome: string;
+  nivel: Nivel;
+  medido: string;
+}
+
+interface Painel {
+  geradoEm?: unknown;
+  totalCasos?: unknown;
+  listaMunicipios?: unknown;
+  serie?: unknown;
+  ocorrencias?: { titulo?: unknown }[];
+  ultimaExecucao?: {
+    finalizada_em?: unknown;
+    fontes_ok?: unknown;
+    fontes_erro?: unknown;
+  } | null;
+  sesRj?: { conferidoEm?: unknown; totais?: { confirmados?: unknown } } | null;
+  oficial?: { progresso?: { atualizadoEm?: unknown } | null } | null;
+  fontes?: unknown;
+}
+
+interface Resposta {
+  ok: true;
+  status: number;
+  tipo: string;
+  bytes: number;
+  texto: string;
+}
+
+type Resultado = Resposta | { ok: false; erro: string };
+
+async function buscar(url: string): Promise<Resultado> {
+  try {
+    const resposta = await fetch(url, {
+      signal: AbortSignal.timeout(ESPERA_MS),
+      headers: { accept: '*/*' },
+    });
+    const corpo = await resposta.arrayBuffer();
+    return {
+      ok: true,
+      status: resposta.status,
+      tipo: resposta.headers.get('content-type') ?? '',
+      bytes: corpo.byteLength,
+      texto: new TextDecoder().decode(corpo),
+    };
+  } catch (erro) {
+    return { ok: false, erro: descreverErro(erro) };
+  }
+}
+
+function descreverErro(erro: unknown): string {
+  if (!(erro instanceof Error)) return String(erro);
+  if (erro.name === 'TimeoutError' || erro.name === 'AbortError') {
+    return `sem resposta em ${ESPERA_MS / 1000} s`;
+  }
+  const codigo = (erro as Error & { cause?: { code?: string } }).cause?.code;
+  return codigo ? `${erro.message} (${codigo})` : erro.message;
+}
+
+function horasDesde(valor: unknown): number | null {
+  if (typeof valor !== 'string') return null;
+  const instante = Date.parse(valor);
+  if (Number.isNaN(instante)) return null;
+  return (Date.now() - instante) / 3_600_000;
+}
+
+const decimal = (valor: number) => valor.toFixed(1).replace('.', ',');
+
+const emSaoPaulo = (iso: string) =>
+  new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'medium',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(iso));
+const kilobytes = (bytes: number) => `${decimal(bytes / 1024)} kB`;
+
+function recorte(texto: string, limite = 70): string {
+  return texto.length <= limite ? texto : `${texto.slice(0, limite)}…`;
+}
+
+function conferirFrescor(
+  id: string,
+  nome: string,
+  valor: unknown,
+  limiteHoras: number,
+  rotulo: string,
+): Checagem {
+  const horas = horasDesde(valor);
+  if (horas === null) {
+    const lido = valor === null || valor === undefined ? 'ausente' : `data inválida (${String(valor)})`;
+    return { id, nome, nivel: 'critico', medido: `${rotulo}: ${lido}` };
+  }
+  return {
+    id,
+    nome,
+    nivel: horas <= limiteHoras ? 'ok' : 'critico',
+    medido: `${rotulo} ${String(valor).slice(11, 16)} UTC · ${decimal(horas)} h atrás (limite ${limiteHoras} h)`,
+  };
+}
+
+const argumentos = process.argv.slice(2);
+const emJson = argumentos.includes('--json');
+const base = (argumentos.find((a) => !a.startsWith('--')) ?? URL_PADRAO).replace(/\/+$/, '');
+
+const checagens: Checagem[] = [];
+const anotar = (id: string, nome: string, nivel: Nivel, medido: string) => {
+  checagens.push({ id, nome, nivel, medido });
+};
+const pular = (id: string, nome: string, motivo: string) => {
+  anotar(id, nome, 'pulado', `não verificado: ${motivo}`);
+};
+
+const [home, api] = await Promise.all([buscar(`${base}/`), buscar(`${base}/api/painel`)]);
+
+// 1. O site responde com o HTML de verdade.
+if (!home.ok) {
+  anotar('site', 'site', 'critico', `GET / falhou: ${home.erro}`);
+} else if (home.status !== 200) {
+  anotar('site', 'site', 'critico', `GET / devolveu ${home.status}`);
+} else if (!home.tipo.includes('text/html')) {
+  anotar('site', 'site', 'critico', `GET / veio como ${home.tipo || 'sem content-type'}, não HTML`);
+} else if (home.bytes <= MINIMO_HTML_BYTES) {
+  anotar('site', 'site', 'critico', `${kilobytes(home.bytes)} de HTML (mínimo 5 kB)`);
+} else {
+  anotar('site', 'site', 'ok', `${home.status} · ${kilobytes(home.bytes)} de HTML`);
+}
+
+// 2. A API responde JSON com o contrato inteiro.
+let painel: Painel | null = null;
+if (!api.ok) {
+  anotar('api', 'api', 'critico', `GET /api/painel falhou: ${api.erro}`);
+} else if (api.status !== 200) {
+  anotar('api', 'api', 'critico', `GET /api/painel devolveu ${api.status}`);
+} else {
+  let lido: Painel | null = null;
+  try {
+    lido = JSON.parse(api.texto) as Painel;
+  } catch {
+    anotar('api', 'api', 'critico', 'GET /api/painel não devolveu JSON');
+  }
+  if (lido !== null) {
+    const faltando: string[] = [];
+    for (const chave of CHAVES_CONTRATO) {
+      if (!(chave in lido) || lido[chave as keyof Painel] === undefined) faltando.push(chave);
+    }
+    if (faltando.length > 0) {
+      anotar('api', 'api', 'critico', `JSON sem as chaves ${faltando.join(', ')}`);
+    } else {
+      painel = lido;
+      anotar('api', 'api', 'ok', `200 · JSON · ${CHAVES_CONTRATO.length} chaves de contrato`);
+    }
+  }
+}
+
+const semApi = '/api/painel indisponível';
+
+// 3. A malha municipal está inteira.
+if (painel === null) {
+  pular('municipios', 'municípios', semApi);
+} else if (!Array.isArray(painel.listaMunicipios)) {
+  anotar('municipios', 'municípios', 'critico', 'listaMunicipios ausente ou não é lista');
+} else if (painel.listaMunicipios.length !== MUNICIPIOS_ESPERADOS) {
+  anotar(
+    'municipios',
+    'municípios',
+    'critico',
+    `${painel.listaMunicipios.length} municípios (esperado ${MUNICIPIOS_ESPERADOS})`,
+  );
+} else {
+  anotar('municipios', 'municípios', 'ok', `${painel.listaMunicipios.length} municípios`);
+}
+
+// 4, 5 e 6. Frescor das três coletas.
+const execucao = painel?.ultimaExecucao ?? null;
+if (painel === null) {
+  pular('coleta', 'coleta', semApi);
+  pular('ses-rj', 'ses-rj', semApi);
+  pular('sinan', 'sinan', semApi);
+} else {
+  checagens.push(
+    conferirFrescor('coleta', 'coleta', execucao?.finalizada_em, LIMITE_COLETA_H, 'coleta finalizada'),
+    conferirFrescor('ses-rj', 'ses-rj', painel.sesRj?.conferidoEm, LIMITE_SES_RJ_H, 'SES-RJ conferida'),
+    conferirFrescor(
+      'sinan',
+      'sinan',
+      painel.oficial?.progresso?.atualizadoEm,
+      LIMITE_SINAN_H,
+      'Sinan atualizado',
+    ),
+  );
+}
+
+// 7. Proporção de fontes com erro na última rodada.
+if (painel === null) {
+  pular('fontes', 'fontes', semApi);
+} else if (execucao === null) {
+  anotar('fontes', 'fontes', 'critico', 'nenhuma execução de coleta registrada');
+} else {
+  const ok = Number(execucao.fontes_ok ?? 0);
+  const erro = Number(execucao.fontes_erro ?? 0);
+  const lidas = ok + erro;
+  if (lidas === 0) {
+    anotar('fontes', 'fontes', 'critico', 'nenhuma fonte lida na última rodada');
+  } else if (ok === 0) {
+    anotar('fontes', 'fontes', 'critico', `nenhuma fonte respondeu (${erro} com erro)`);
+  } else {
+    const razao = erro / lidas;
+    anotar(
+      'fontes',
+      'fontes',
+      razao > LIMITE_ERRO_FONTES ? 'aviso' : 'ok',
+      `${ok} ok / ${erro} erro = ${decimal(razao * 100)}% de erro (limite 50%)`,
+    );
+  }
+}
+
+// 8. Nenhum título com entidade HTML crua — defeito visível de dado.
+if (painel === null) {
+  pular('titulos', 'títulos', semApi);
+} else {
+  const ocorrencias = Array.isArray(painel.ocorrencias) ? painel.ocorrencias : [];
+  const sujas = ocorrencias.filter((o) => typeof o.titulo === 'string' && o.titulo.includes('&#'));
+  if (sujas.length > 0) {
+    const exemplo = recorte(String(sujas[0].titulo));
+    anotar(
+      'titulos',
+      'títulos',
+      'critico',
+      `${sujas.length} de ${ocorrencias.length} matérias com &#… (ex.: "${exemplo}")`,
+    );
+  } else {
+    anotar('titulos', 'títulos', 'ok', `0 de ${ocorrencias.length} matérias com &#…`);
+  }
+}
+
+// 9. Os números fecham: total positivo e confirmados da SES-RJ presentes.
+if (painel === null) {
+  pular('coerencia', 'coerência', semApi);
+} else {
+  const total = typeof painel.totalCasos === 'number' ? painel.totalCasos : null;
+  const confirmados = painel.sesRj?.totais?.confirmados;
+  const semTotal = total === null || total <= 0;
+  const semConfirmados = !!painel.sesRj && typeof confirmados !== 'number';
+  const partes = [total === null ? 'totalCasos ausente' : `totalCasos ${total}`];
+  if (!painel.sesRj) partes.push('sem bloco sesRj');
+  else if (semConfirmados) partes.push('sesRj.totais.confirmados ausente');
+  else partes.push(`SES-RJ ${String(confirmados)} confirmados`);
+  anotar(
+    'coerencia',
+    'coerência',
+    semTotal || semConfirmados ? 'critico' : 'ok',
+    partes.join(' · '),
+  );
+}
+
+const criticas = checagens.filter((c) => c.nivel === 'critico').length;
+const avisos = checagens.filter((c) => c.nivel === 'aviso').length;
+const puladas = checagens.filter((c) => c.nivel === 'pulado').length;
+const aprovadas = checagens.filter((c) => c.nivel === 'ok').length;
+const codigo = criticas > 0 ? 1 : 0;
+
+const relatorio = {
+  url: base,
+  verificadoEm: new Date().toISOString(),
+  ok: codigo === 0,
+  codigoSaida: codigo,
+  totais: { ok: aprovadas, aviso: avisos, critico: criticas, pulado: puladas },
+  checagens,
+};
+
+if (emJson) {
+  console.log(JSON.stringify(relatorio, null, 2));
+} else {
+  const rotulo: Record<Nivel, string> = { ok: 'OK', aviso: 'AVISO', critico: 'CRÍTICO', pulado: 'PULADO' };
+  console.log(`saúde do painel — ${base}`);
+  console.log(`verificado em ${emSaoPaulo(relatorio.verificadoEm)} (America/Sao_Paulo)`);
+  console.log('');
+  checagens.forEach((c, i) => {
+    const titulo = `${i + 1}. ${c.nome}`.padEnd(16);
+    console.log(`  ${rotulo[c.nivel].padEnd(8)} ${titulo}${c.medido}`);
+  });
+  console.log('');
+  const placar = [`${aprovadas} ok`];
+  if (avisos > 0) placar.push(`${avisos} aviso${avisos > 1 ? 's' : ''}`);
+  if (puladas > 0) placar.push(`${puladas} não verificado${puladas > 1 ? 's' : ''}`);
+  if (criticas > 0) placar.push(`${criticas} crítica${criticas > 1 ? 's' : ''}`);
+  const conclusao = codigo === 0 ? 'nada crítico' : 'há falha crítica';
+  console.log(`resultado: ${placar.join(', ')} — ${conclusao} (saída ${codigo})`);
+}
+
+process.exitCode = codigo;
+
+// Marca o arquivo como módulo: sem isso o TypeScript recusa o await de topo.
+export {};
