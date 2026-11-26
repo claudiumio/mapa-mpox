@@ -1,0 +1,134 @@
+/**
+ * Prova, com títulos reais do D1, que a extração lê a contagem que a matéria publica
+ * e devolve zero quando não há contagem nenhuma.
+ *
+ * Roda com:  pnpm test:extracao
+ *
+ * Cada título abaixo foi copiado de `ocorrencias` em 26/11, com o id ao lado. Onze
+ * das 79 matérias zeradas tinham contagem no texto e saíam com zero porque a
+ * heurística só conhecia "N casos"; o resto da amostra é matéria contextual (doses,
+ * óbito, percentual) e precisa continuar zerada — reconhecer número onde não há
+ * caso seria pior do que perder um.
+ */
+import { extrairCasos, extrairNovos, extrairPorHeuristica } from '../worker/coletor.ts';
+
+const falhas: string[] = [];
+const conferir = (condicao: boolean, mensagem: string) => {
+  if (!condicao) falhas.push(mensagem);
+};
+
+const casos: { id: string; texto: string; casos: number; novos: number; porque: string }[] = [
+  {
+    id: 'oc_101e66c8',
+    texto: 'Rio de Janeiro atualiza diariamente casos de mpox com 396 confirmações - Metrô News Jornal',
+    casos: 396,
+    novos: 0,
+    porque: '"confirmações" é como a matéria nomeia os casos confirmados',
+  },
+  {
+    id: 'oc_f23f1ed9',
+    texto: 'Maricá, Niterói e São Gonçalo 50 registram casos de Mpox - News',
+    casos: 50,
+    novos: 0,
+    porque: 'o número vem antes do verbo',
+  },
+  {
+    id: 'oc_546050e4',
+    texto: 'mpox-niteroi-26-casos-metade-leste-fluminense-folha-do-leste-ia - Folha do Leste',
+    casos: 26,
+    novos: 0,
+    porque: 'título em forma de slug separa o número do "casos" por hífen',
+  },
+  {
+    id: 'oc_438da61b',
+    texto: 'SP lidera casos de Mpox no Brasil, com mais de 400 registros; RJ já tem 395 - CNN Brasil',
+    casos: 0,
+    novos: 0,
+    porque: 'a matéria cita o total nacional e o do RJ; cravar um deles no município erraria o número',
+  },
+  {
+    id: 'oc_2c3777dd',
+    texto: 'Campos dos Goytacazes confirma primeiro caso de mpox em 2026 em morador de 45 anos - Sudeste Agora',
+    casos: 0,
+    novos: 1,
+    porque: '"primeiro caso" anuncia um caso novo; 2026 e 45 são ano e idade, não contagem',
+  },
+  {
+    id: 'oc_60084956',
+    texto: 'Três Rios confirma 1º caso de MPOX na cidade - G1',
+    casos: 0,
+    novos: 1,
+    porque: '"1º caso" é o mesmo anúncio escrito em ordinal',
+  },
+  {
+    id: 'oc_25bd73ea',
+    texto: 'Reforço e prevenção: Rio de Janeiro recebe novas doses de vacina contra a mpox',
+    casos: 0,
+    novos: 0,
+    porque: 'matéria de vacinação sem contagem de casos',
+  },
+  {
+    id: 'oc_c9a7af34',
+    texto: 'Rio de Janeiro esgota estoque de vacina contra mpox após 8 mil doses',
+    casos: 0,
+    novos: 0,
+    porque: '"8 mil doses" é vacina, nunca caso',
+  },
+  {
+    id: 'oc_a3b3d3a7',
+    texto: 'Campos registra caso de Mpox; RJ tem alta de 219% nas confirmações da doença - G1',
+    casos: 1,
+    novos: 0,
+    porque: '"registra caso" é um caso; o percentual não é contagem',
+  },
+  {
+    id: 'oc_72406986',
+    texto: 'Rio de Janeiro registra primeira morte por mpox no Brasil em 2026 em meio à alta de casos',
+    casos: 0,
+    novos: 0,
+    porque: 'óbito e ano não são contagem de casos',
+  },
+  {
+    id: 'oc_713db2b5',
+    texto: 'Campos registra primeiro caso de mpox do ano; número de confirmações no RJ cresce 192% - Clique Diário',
+    casos: 0,
+    novos: 1,
+    porque: 'o crescimento percentual não é total; o caso novo é um',
+  },
+];
+
+for (const caso of casos) {
+  const obtido = extrairPorHeuristica({
+    titulo: caso.texto,
+    descricao: '',
+    link: `https://exemplo.test/${caso.id}`,
+    fonte: 'teste',
+    publicadoEm: null,
+  });
+  conferir(
+    obtido.casos === caso.casos && obtido.casosNovos === caso.novos,
+    `${caso.id}: esperado casos=${caso.casos} novos=${caso.novos}, veio casos=${obtido.casos} novos=${obtido.casosNovos} (${caso.porque})`,
+  );
+}
+
+// Fraseado que já funcionava não pode regredir com a ampliação dos padrões.
+const preservados: [string, number, number][] = [
+  ['Rio das Ostras confirma dois novos casos de mpox', 0, 2],
+  ['Estado do Rio soma 382 casos confirmados da doença', 382, 0],
+  ['Niterói registra 88 casos confirmados e investiga outros 119 suspeitos', 88, 0],
+  ['Cidade registra 12 casos novos em uma semana', 0, 12],
+];
+for (const [texto, esperadoCasos, esperadoNovos] of preservados) {
+  conferir(
+    extrairCasos(texto) === esperadoCasos && extrairNovos(texto) === esperadoNovos,
+    `regressão em "${texto}": esperado casos=${esperadoCasos} novos=${esperadoNovos}, veio casos=${extrairCasos(texto)} novos=${extrairNovos(texto)}`,
+  );
+}
+
+if (falhas.length > 0) {
+  console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);
+  for (const f of falhas) console.error('  ' + f);
+  process.exit(1);
+}
+
+console.log(`OK: ${casos.length} títulos reais e ${preservados.length} fraseados preservados conferidos.`);

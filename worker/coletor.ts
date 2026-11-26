@@ -253,6 +253,8 @@ function numeroDoTrecho(trecho: string): number {
 function trechoDosNovos(t: string): { numero: number; inicio: number; fim: number } | null {
   const padroes = [
     new RegExp(`(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
+    // "12 casos novos" é a mesma coisa com as palavras trocadas de lado.
+    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+casos?\\s+nov[oa]s?\\b`, 'i'),
     new RegExp(`casos?\\s+nov[oa]s?(?:\\s+\\w+){0,3}\\s+(${ALTERNATIVA_NUMERO})`, 'i'),
   ];
   for (const padrao of padroes) {
@@ -265,13 +267,22 @@ function trechoDosNovos(t: string): { numero: number; inicio: number; fim: numbe
 }
 
 /**
+ * "Primeiro caso" anuncia um caso novo sem citar quantidade — é um, não zero.
+ * Exige a palavra "caso" (ou "confirmação") depois do ordinal, para "primeira
+ * morte" e "1ª dose" não entrarem como caso.
+ */
+const PRIMEIRO_CASO = /\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b/;
+
+/**
  * Casos novos anunciados. "2 casos novos" não é total acumulado: somar como total
  * inventaria casos onde a matéria só disse que surgiram. Volta 0 quando a matéria
  * só dá o total.
  */
 export function extrairNovos(texto: string): number {
   const t = normalizar(texto).replace(/\s+/g, ' ');
-  return trechoDosNovos(t)?.numero ?? 0;
+  const trecho = trechoDosNovos(t);
+  if (trecho) return trecho.numero;
+  return PRIMEIRO_CASO.test(t) ? 1 : 0;
 }
 
 /**
@@ -300,24 +311,36 @@ export function extrairSuspeitos(texto: string): number {
 }
 
 /**
- * Extrai a contagem de casos do texto. Só aceita números colados em "caso(s)" com contexto de
- * contagem — a versão anterior capturava idade ("homem de 28 anos") e ano ("2026 casos").
+ * Extrai a contagem de casos do texto. Só aceita números colados a uma palavra de
+ * contagem com contexto — a versão anterior capturava idade ("homem de 28 anos") e
+ * ano ("2026 casos").
+ *
+ * A imprensa nomeia a contagem de mais de uma forma, e só "N casos" deixava de fora
+ * fraseado real: "Rio atualiza casos com 396 confirmações" (Metrô News), "Maricá,
+ * Niterói e São Gonçalo 50 registram casos" (News) e o título em forma de slug do
+ * agregador ("mpox-niteroi-26-casos"). Cada padrão abaixo nasceu de uma matéria
+ * medida no D1, não de uma possibilidade imaginada; o teste em
+ * `scripts/verificar-extracao.ts` guarda os casos reais.
  */
 export function extrairCasos(texto: string): number {
-  const t = texto.replace(/\s+/g, ' ');
+  const t = normalizar(texto).replace(/\s+/g, ' ');
   // O número que modifica "novos" pertence aos casos novos, não ao total. Sem este
   // desconto, "soma 382, 12 novos" correria o risco de parar no número errado.
-  const novos = trechoDosNovos(normalizar(texto).replace(/\s+/g, ' '));
+  const novos = trechoDosNovos(t);
   const dentroDosNovos = (inicio: number, fim: number) =>
     novos !== null && inicio < novos.fim && fim > novos.inicio;
 
   const padroes = [
-    /(\d{1,6})\s*casos?\s+(?:confirmados?|notificados?|registrados?)/gi,
-    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*casos?/gi,
-    /(\d{1,6})\s*casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao|nov[oa]s?))/gi,
+    /(\d{1,6})\s*casos?\s+(?:confirmados?|notificados?|registrados?)/g,
+    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*casos?/g,
+    /(\d{1,6})[-\s]+casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao|nov[oa]s?))/g,
+    /(\d{1,6})\s*(?:registra(?:m|ou)|confirma(?:m|ou)|soma(?:m)?|totaliza(?:m|ou))\s+(?:novos?\s+)?casos?\b/g,
+    /(\d{1,6})\s*(?:casos?\s+)?confirma(?:cao|coes)\b/g,
   ];
 
-  if (/\bconfirma(m|do|da)?\s+caso\b/i.test(t)) {
+  // "A cidade confirma um caso" / "registra caso" é um caso, sem dígito e sem
+  // quantidade: a notícia do primeiro caso é exatamente isso na manchete.
+  if (/\b(?:confirma(?:m|do|da)?|registra(?:m|ou)?)\s+(?:um\s+)?caso\b(?!\s*(?:suspeit|provav|descart|possiv))/i.test(t)) {
     return 1;
   }
 
