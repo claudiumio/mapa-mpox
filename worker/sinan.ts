@@ -92,6 +92,21 @@ interface ContagemAno extends Contagem {
   ano: number;
 }
 
+/** Soma uma contagem em outra, campo a campo. */
+function somarContagem(destino: Contagem, origem: Contagem): void {
+  destino.c += origem.c;
+  destino.p += origem.p;
+  destino.d += origem.d;
+  destino.a += origem.a;
+  destino.n += origem.n;
+  destino.o += origem.o;
+  destino.h += origem.h;
+  destino.u += origem.u;
+  destino.enc += origem.enc;
+  destino.enc60 += origem.enc60;
+  destino.aber += origem.aber;
+}
+
 /**
  * Sexo e faixa etária de um registro, nas convenções do Sinan.
  * Sexo: cs_sexo 1 é masculino, 2 é feminino; qualquer outro valor, incluindo 9
@@ -249,62 +264,44 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
   };
 }
 
-async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
-  // Sem as colunas novas, a migração ainda não foi aplicada: tenta completo e, se
-  // o banco recusar, grava sem por_ano/por_perfil para a varredura não parar. O
-  // perfil nasce vazio e é preenchido na próxima passagem completa.
-  const base = [
-    estado.passagem,
-    estado.pagina,
-    JSON.stringify(estado.acumulado),
-  ];
-  const cauda = [
-    estado.notificacoesRj,
-    estado.registrosLidos,
-    estado.tentativas,
-    estado.lacunas,
-    new Date().toISOString(),
-  ];
-  const novas = [JSON.stringify(estado.porAno), JSON.stringify(estado.perfil)];
-  try {
-    await env.DB.prepare(
-      `INSERT INTO sinan_sync
-         (id, passagem, pagina, acumulado, por_ano, por_perfil, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET
-         passagem = excluded.passagem,
-         pagina = excluded.pagina,
-         acumulado = excluded.acumulado,
-         por_ano = excluded.por_ano,
-         por_perfil = excluded.por_perfil,
-         notificacoes_rj = excluded.notificacoes_rj,
-         registros_lidos = excluded.registros_lidos,
-         tentativas = excluded.tentativas,
-         lacunas = excluded.lacunas,
-         atualizado_em = excluded.atualizado_em`,
-    )
-      .bind(...base, ...novas, ...cauda)
-      .run();
-    return;
-  } catch {
-    // Colunas ainda não migradas: segue sem elas.
-  }
-  await env.DB.prepare(
+/**
+ * UPSERT do progresso, pronto para entrar em batch com as outras escritas da página.
+ *
+ * Um comando só, sem caminho alternativo. A versão anterior engolia a falha e gravava
+ * o progresso sem `por_ano`/`por_perfil`: quando o deploy ficou à frente das
+ * migrações, o acumulado seguiu completo e o recorte por ano congelou nas primeiras
+ * páginas — e a publicação seguinte trocou as tabelas por ano por esse retrato
+ * parcial. Falhar alto aqui é o comportamento correto: a página não avança e o painel
+ * mantém a última publicação íntegra.
+ */
+function statementEstado(env: { DB: D1Database }, estado: EstadoSync): D1PreparedStatement {
+  return env.DB.prepare(
     `INSERT INTO sinan_sync
-       (id, passagem, pagina, acumulado, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
+       (id, passagem, pagina, acumulado, por_ano, por_perfil, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT (id) DO UPDATE SET
        passagem = excluded.passagem,
        pagina = excluded.pagina,
        acumulado = excluded.acumulado,
+       por_ano = excluded.por_ano,
+       por_perfil = excluded.por_perfil,
        notificacoes_rj = excluded.notificacoes_rj,
        registros_lidos = excluded.registros_lidos,
        tentativas = excluded.tentativas,
        lacunas = excluded.lacunas,
        atualizado_em = excluded.atualizado_em`,
-  )
-    .bind(...base, ...cauda)
-    .run();
+  ).bind(
+    estado.passagem,
+    estado.pagina,
+    JSON.stringify(estado.acumulado),
+    JSON.stringify(estado.porAno),
+    JSON.stringify(estado.perfil),
+    estado.notificacoesRj,
+    estado.registrosLidos,
+    estado.tentativas,
+    estado.lacunas,
+    new Date().toISOString(),
+  );
 }
 
 /** Série da página, agregada por município e semana epidemiológica. */
@@ -314,6 +311,30 @@ export interface PontoSerie {
   semana: number;
   confirmados: number;
   notificacoes: number;
+}
+
+/**
+ * Linhas da série de uma página, prontas para o batch. SOMA no preparo: cada página
+ * traz apenas os registros dela; sobrescrever gravava só o que a última página que
+ * tocou aquela semana trazia e descartava o resto — a série chegou a somar 869 de
+ * 2.061.
+ *
+ * Devolve instruções em vez de executar porque elas nunca podem ser gravadas
+ * separadas do progresso que diz que a página foi lida: sozinhas, uma falha na
+ * gravação do progresso repetiria a página e contaria tudo duas vezes.
+ */
+function insercoesSerie(env: { DB: D1Database }, serie: PontoSerie[]): D1PreparedStatement[] {
+  const agora = new Date().toISOString();
+  return serie.map((p) =>
+    env.DB.prepare(
+      `INSERT INTO sinan_serie_nova (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
+         confirmados = sinan_serie_nova.confirmados + excluded.confirmados,
+         notificacoes = sinan_serie_nova.notificacoes + excluded.notificacoes,
+         atualizado_em = excluded.atualizado_em`,
+    ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
+  );
 }
 
 /** Agrega os residentes do RJ de uma página ao acumulado e à série dela. */
@@ -419,10 +440,82 @@ async function podePublicar(env: { DB: D1Database }, lidos: number): Promise<boo
 }
 
 /**
+ * Fração mínima do acumulado que o recorte por ano precisa cobrir para substituir a
+ * publicação anterior.
+ *
+ * O recorte anual não vive numa tabela como a série: ele é carregado do JSON de
+ * progresso (`sinan_sync.por_ano`) e consolidado no fim da varredura. Quando esse
+ * JSON fica para trás em relação ao acumulado, a publicação trocaria as tabelas por
+ * ano por um retrato parcial. Foi o que aconteceu em 26/11/2026 02:05 UTC: o deploy
+ * já escrevia `por_perfil`, a migração 0010 só foi aplicada às 01:28, o UPSERT
+ * principal falhava e caía no caminho antigo — o acumulado terminou completo (2.061
+ * confirmados, 75.417 registros lidos) e o por ano parou nas primeiras páginas (58
+ * notificações, só 2022-2024). A troca publicou esse retrato e 2025/2026
+ * desapareceram do painel.
+ *
+ * Como em `podePublicar`, 90% é frouxo de propósito: cobre o crescimento normal da
+ * fonte e barra recorte que nasceu incompleto. Quando a guarda recusa, o painel
+ * continua com o último retrato anual íntegro e o problema aparece no log.
+ */
+const FRACAO_MINIMA_ANUAL = 0.9;
+
+export interface LinhaMunicipioAno {
+  codigo: string;
+  ano: number;
+  contagem: Contagem;
+}
+
+export interface PlanoAnual {
+  anos: number[];
+  estado: { ano: number; contagem: Contagem }[];
+  municipios: LinhaMunicipioAno[];
+}
+
+/**
+ * Consolida o recorte por ano em linhas prontas para o preparo da publicação.
+ *
+ * Cada ano recebe os 92 municípios, inclusive quem não teve caso, para o filtro por
+ * ano não esconder município nem deixar incidência sem denominador. Devolve null
+ * quando o recorte não pode substituir o que está no ar — sem ano nenhum ou cobrindo
+ * menos de `FRACAO_MINIMA_ANUAL` das notificações acumuladas.
+ */
+export function planejarAnual(
+  porAno: Record<string, ContagemAno>,
+  total: Contagem,
+): PlanoAnual | null {
+  const anos = [...new Set(Object.values(porAno).map((c) => c.ano))].sort((a, b) => a - b);
+  if (anos.length === 0) return null;
+
+  const estado: PlanoAnual['estado'] = [];
+  const municipios: LinhaMunicipioAno[] = [];
+  const coberto: Contagem = { ...VAZIO };
+
+  for (const ano of anos) {
+    const doAno: Contagem = { ...VAZIO };
+    for (const { c } of MUNICIPIOS) {
+      const municipio = CODIGO6_POR_IBGE.get(c.slice(0, 6));
+      if (!municipio || municipio.c !== c) continue;
+      const contagem = porAno[`${c.slice(0, 6)}|${ano}`] ?? VAZIO;
+      somarContagem(doAno, contagem);
+      municipios.push({ codigo: c, ano, contagem });
+    }
+    somarContagem(coberto, doAno);
+    estado.push({ ano, contagem: doAno });
+  }
+
+  if (coberto.n < total.n * FRACAO_MINIMA_ANUAL) return null;
+  return { anos, estado, municipios };
+}
+
+/**
  * Fecha a varredura. Devolve false quando a publicação foi recusada pela guarda de
  * integridade — nesse caso nada é gravado e o ciclo anterior continua no ar.
  */
-async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<boolean> {
+async function finalizar(
+  env: { DB: D1Database },
+  estado: EstadoSync,
+  serie: PontoSerie[],
+): Promise<boolean> {
   if (!(await podePublicar(env, estado.registrosLidos))) {
     // Descarta o progresso: a próxima execução recomeça do zero em vez de continuar
     // sobre um acumulado que já nasceu incompleto.
@@ -434,6 +527,14 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
   const total: Contagem = { ...VAZIO };
 
   const insercoes: D1PreparedStatement[] = [];
+  // A última página entra no mesmo batch da publicação: se algo falhar, nem a
+  // contagem dela na série nem a troca das tabelas acontecem, e a página é refeita
+  // na próxima invocação em vez de somar duas vezes.
+  if (estado.pagina === 0) {
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_serie_nova`));
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+  }
+  insercoes.push(...insercoesSerie(env, serie));
   // Percorre os 92 municípios, não só os que apareceram na varredura. Município sem
   // registro precisa existir com zero: sem a linha, ele desaparecia do seletor (a
   // lista chegava a 77) e ficava sem denominador populacional, então incidência e
@@ -442,17 +543,7 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
     const municipio = CODIGO6_POR_IBGE.get(c.slice(0, 6));
     if (!municipio || municipio.c !== c) continue;
     const contagem = estado.acumulado[c.slice(0, 6)] ?? VAZIO;
-    total.c += contagem.c;
-    total.p += contagem.p;
-    total.d += contagem.d;
-    total.a += contagem.a;
-    total.n += contagem.n;
-    total.o += contagem.o;
-    total.h += contagem.h;
-    total.u += contagem.u;
-    total.enc += contagem.enc;
-    total.enc60 += contagem.enc60;
-    total.aber += contagem.aber;
+    somarContagem(total, contagem);
 
     const populacao = POPULACAO_POR_CODIGO.get(c)?.pop ?? 0;
     insercoes.push(
@@ -534,28 +625,19 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
     ),
   );
 
-  // Agregados por ano: cada ano recebe os 92 municípios, inclusive quem não teve caso,
-  // para o filtro por ano não esconder município nem deixar incidência sem denominador.
-  const anos = [...new Set(Object.values(estado.porAno).map((c) => c.ano))].sort();
+  // Agregados por ano. A consolidação e a guarda vivem em `planejarAnual`: quando ela
+  // recusa o recorte, as tabelas por ano continuam como estão e só o acumulado é
+  // publicado — o painel perde a atualidade do ano, nunca o retrato íntegro.
+  const plano = planejarAnual(estado.porAno, total);
+  // Sem a tabela de perfil, a migração ainda não foi aplicada: publica o resto e
+  // deixa o perfil para a próxima passagem completa. Verificação direta no catálogo,
+  // porque um batch que referencia tabela inexistente falharia inteiro.
+  const temPerfil = await env.DB.prepare(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sinan_perfil'`,
+  ).first<{ name: string }>();
 
-  for (const ano of anos) {
-    const totalAno: Contagem = { ...VAZIO };
-    for (const { c } of MUNICIPIOS) {
-      const municipio = CODIGO6_POR_IBGE.get(c.slice(0, 6));
-      if (!municipio || municipio.c !== c) continue;
-      const contagem = estado.porAno[`${c.slice(0, 6)}|${ano}`] ?? VAZIO;
-      totalAno.c += contagem.c;
-      totalAno.p += contagem.p;
-      totalAno.d += contagem.d;
-      totalAno.a += contagem.a;
-      totalAno.n += contagem.n;
-      totalAno.o += contagem.o;
-      totalAno.h += contagem.h;
-      totalAno.u += contagem.u;
-      totalAno.enc += contagem.enc;
-      totalAno.enc60 += contagem.enc60;
-      totalAno.aber += contagem.aber;
-
+  if (plano) {
+    for (const { codigo, ano, contagem } of plano.municipios) {
       insercoes.push(
         env.DB.prepare(
           `INSERT INTO sinan_municipios_ano_nova (
@@ -571,7 +653,7 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
              encerrados = excluded.encerrados, encerrados_60d = excluded.encerrados_60d,
              sem_encerramento = excluded.sem_encerramento`,
         ).bind(
-          c,
+          codigo,
           ano,
           contagem.c,
           contagem.p,
@@ -588,73 +670,82 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
       );
     }
 
-    insercoes.push(
-      env.DB.prepare(
-        `INSERT INTO sinan_estado_ano_nova (
-           ano, confirmados, provaveis, notificacoes, descartados, sem_classificacao,
-           obitos, hospitalizados, em_uti, encerrados, encerrados_60d, sem_encerramento)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT (ano) DO UPDATE SET
-           confirmados = excluded.confirmados, provaveis = excluded.provaveis,
-           notificacoes = excluded.notificacoes, descartados = excluded.descartados,
-           sem_classificacao = excluded.sem_classificacao, obitos = excluded.obitos,
-           hospitalizados = excluded.hospitalizados, em_uti = excluded.em_uti,
-           encerrados = excluded.encerrados, encerrados_60d = excluded.encerrados_60d,
-           sem_encerramento = excluded.sem_encerramento`,
-      ).bind(
-        ano,
-        totalAno.c,
-        totalAno.p,
-        totalAno.n,
-        totalAno.d,
-        totalAno.a,
-        totalAno.o,
-        totalAno.h,
-        totalAno.u,
-        totalAno.enc,
-        totalAno.enc60,
-        totalAno.aber,
-      ),
-    );
-  }
+    for (const { ano, contagem } of plano.estado) {
+      insercoes.push(
+        env.DB.prepare(
+          `INSERT INTO sinan_estado_ano_nova (
+             ano, confirmados, provaveis, notificacoes, descartados, sem_classificacao,
+             obitos, hospitalizados, em_uti, encerrados, encerrados_60d, sem_encerramento)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (ano) DO UPDATE SET
+             confirmados = excluded.confirmados, provaveis = excluded.provaveis,
+             notificacoes = excluded.notificacoes, descartados = excluded.descartados,
+             sem_classificacao = excluded.sem_classificacao, obitos = excluded.obitos,
+             hospitalizados = excluded.hospitalizados, em_uti = excluded.em_uti,
+             encerrados = excluded.encerrados, encerrados_60d = excluded.encerrados_60d,
+             sem_encerramento = excluded.sem_encerramento`,
+        ).bind(
+          ano,
+          contagem.c,
+          contagem.p,
+          contagem.n,
+          contagem.d,
+          contagem.a,
+          contagem.o,
+          contagem.h,
+          contagem.u,
+          contagem.enc,
+          contagem.enc60,
+          contagem.aber,
+        ),
+      );
+    }
 
-  // Perfil: cada combinação município|ano|sexo|faixa vira uma linha no preparo. Como
-  // as chaves já carregam tudo, é inserção direta, sem precisar percorrer os 92.
-  for (const [chave, confirmados] of Object.entries(estado.perfil)) {
-    const [codigo6, anoTexto, sexo, faixa] = chave.split('|');
-    const municipio = CODIGO6_POR_IBGE.get(codigo6);
-    if (!municipio) continue;
-    insercoes.push(
-      env.DB.prepare(
-        `INSERT INTO sinan_perfil_nova (municipio_codigo, ano, sexo, faixa, confirmados)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (municipio_codigo, ano, sexo, faixa) DO UPDATE SET
-           confirmados = excluded.confirmados`,
-      ).bind(municipio.c, Number(anoTexto), sexo, faixa, confirmados),
-    );
-  }
+    // Perfil: cada combinação município|ano|sexo|faixa vira uma linha no preparo. Como
+    // as chaves já carregam tudo, é inserção direta, sem precisar percorrer os 92.
+    for (const [chave, confirmados] of Object.entries(estado.perfil)) {
+      const [codigo6, anoTexto, sexo, faixa] = chave.split('|');
+      const municipio = CODIGO6_POR_IBGE.get(codigo6);
+      if (!municipio) continue;
+      insercoes.push(
+        env.DB.prepare(
+          `INSERT INTO sinan_perfil_nova (municipio_codigo, ano, sexo, faixa, confirmados)
+           VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (municipio_codigo, ano, sexo, faixa) DO UPDATE SET
+             confirmados = excluded.confirmados`,
+        ).bind(municipio.c, Number(anoTexto), sexo, faixa, confirmados),
+      );
+    }
 
-  // Troca as publicações por ano de uma vez, dentro do mesmo batch.
-  insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano`));
-  insercoes.push(
-    env.DB.prepare(`INSERT INTO sinan_municipios_ano SELECT * FROM sinan_municipios_ano_nova`),
-  );
-  insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano_nova`));
-  insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano`));
-  insercoes.push(env.DB.prepare(`INSERT INTO sinan_estado_ano SELECT * FROM sinan_estado_ano_nova`));
-  insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano_nova`));
-  // Sem a tabela de perfil, a migração ainda não foi aplicada: publica o resto e
-  // deixa o perfil para a próxima passagem completa. Verificação direta no catálogo,
-  // porque um batch que referencia tabela inexistente falharia inteiro.
-  const temPerfil = await env.DB.prepare(
-    `SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'sinan_perfil'`,
-  ).first<{ name: string }>();
-  if (temPerfil) {
-    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil`));
+    // Troca as publicações por ano de uma vez, dentro do mesmo batch.
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano`));
     insercoes.push(
-      env.DB.prepare(`INSERT INTO sinan_perfil SELECT * FROM sinan_perfil_nova`),
+      env.DB.prepare(`INSERT INTO sinan_municipios_ano SELECT * FROM sinan_municipios_ano_nova`),
     );
-    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano_nova`));
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano`));
+    insercoes.push(
+      env.DB.prepare(`INSERT INTO sinan_estado_ano SELECT * FROM sinan_estado_ano_nova`),
+    );
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano_nova`));
+    if (temPerfil) {
+      insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil`));
+      insercoes.push(
+        env.DB.prepare(`INSERT INTO sinan_perfil SELECT * FROM sinan_perfil_nova`),
+      );
+      insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+    }
+  } else {
+    const notificacoesAno = Object.values(estado.porAno).reduce((soma, c) => soma + c.n, 0);
+    console.error(
+      `[publicacao] recorte por ano descartado: ${notificacoesAno} notificações contra ` +
+        `${total.n} acumuladas, ${Object.keys(estado.porAno).length} chaves; mantida a publicação anterior`,
+    );
+    // O preparo é descartado para a próxima publicação não herdar um retrato que não
+    // passou na guarda.
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_municipios_ano_nova`));
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_estado_ano_nova`));
+    if (temPerfil) insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
   }
 
   // Publica a série de uma vez, dentro do mesmo batch: troca o que está no ar pelo
@@ -706,32 +797,53 @@ async function conferirIntegridade(env: { DB: D1Database }): Promise<void> {
  * base e a série dobra. Foi observado: 2.061 confirmados viraram 4.238.
  *
  * O UPDATE condicional é a parte importante: ele só vale se a trava anterior já
- * tiver vencido, e o número de linhas alteradas diz se este processo a obteve.
+ * tiver vencido, e o número de linhas alteradas diz se este processo a obteve. Ela
+ * cobre a invocação inteira, publicação inclusive: `finalizar` roda dentro do mesmo
+ * `sincronizarVarias` que tomou a trava.
  */
 const TRAVA_SEGUNDOS = 240;
 
-async function pegarTrava(env: { DB: D1Database }): Promise<boolean> {
+/**
+ * A trava carrega o identificador de quem a obteve. Sem ele, uma execução que
+ * perdeu a validade durante uma invocação lenta liberava a trava da execução
+ * seguinte com o `UPDATE ... WHERE id = 1` incondicional que existia antes, e as
+ * duas passavam a escrever as mesmas tabelas.
+ */
+async function pegarTrava(env: { DB: D1Database }, dono: string): Promise<boolean> {
   const agora = new Date();
   const ate = new Date(agora.getTime() + TRAVA_SEGUNDOS * 1000).toISOString();
-  const agoraIso = agora.toISOString();
   const resultado = await env.DB.prepare(
     `INSERT INTO sinan_trava (id, ate, dono) VALUES (1, ?, ?)
      ON CONFLICT(id) DO UPDATE SET ate = excluded.ate, dono = excluded.dono
      WHERE sinan_trava.ate < ?`,
   )
-    .bind(ate, 'varredura', agoraIso)
+    .bind(ate, dono, agora.toISOString())
     .run();
   return (resultado.meta.changes ?? 0) > 0;
 }
 
-async function soltarTrava(env: { DB: D1Database }): Promise<void> {
-  await env.DB.prepare(`UPDATE sinan_trava SET ate = ? WHERE id = 1`)
-    .bind(new Date(0).toISOString())
+/** Estende a própria trava; devolve false quando ela já passou para outra execução. */
+async function renovarTrava(env: { DB: D1Database }, dono: string): Promise<boolean> {
+  const ate = new Date(Date.now() + TRAVA_SEGUNDOS * 1000).toISOString();
+  const resultado = await env.DB.prepare(
+    `UPDATE sinan_trava SET ate = ? WHERE id = 1 AND dono = ?`,
+  )
+    .bind(ate, dono)
+    .run();
+  return (resultado.meta.changes ?? 0) > 0;
+}
+
+async function soltarTrava(env: { DB: D1Database }, dono: string): Promise<void> {
+  await env.DB.prepare(
+    `UPDATE sinan_trava SET ate = ?, dono = NULL WHERE id = 1 AND dono = ?`,
+  )
+    .bind(new Date(0).toISOString(), dono)
     .run();
 }
 
 export async function sincronizarVarias(env: { DB: D1Database }, paginas: number): Promise<ResultadoSync[]> {
-  if (!(await pegarTrava(env))) {
+  const dono = crypto.randomUUID();
+  if (!(await pegarTrava(env, dono))) {
     return [
       {
         acao: 'travada',
@@ -748,17 +860,35 @@ export async function sincronizarVarias(env: { DB: D1Database }, paginas: number
   const resultados: ResultadoSync[] = [];
   try {
     for (let i = 0; i < paginas; i++) {
+      // Renova antes de cada página: uma invocação que demora mais que a validade
+      // da trava não pode continuar escrevendo ao lado de quem a tomou depois.
+      if (!(await renovarTrava(env, dono))) {
+        resultados.push({
+          acao: 'travada',
+          pagina: 0,
+          rjNaPagina: 0,
+          notificacoesRj: 0,
+          registrosLidos: 0,
+          lacunas: 0,
+          erro: 'trava perdida para outra sincronização',
+        });
+        break;
+      }
       const resultado = await sincronizarPagina(env);
       resultados.push(resultado);
       if (resultado.acao === 'finalizada') break;
     }
   } finally {
-    await soltarTrava(env);
+    await soltarTrava(env, dono);
   }
   return resultados;
 }
 
-/** Processa uma página da API. Idempotente: cair no meio só refaz a página atual. */
+/**
+ * Processa uma página da API. Idempotente: a contagem da página e o avanço do
+ * progresso só são gravados juntos, no mesmo batch, então cair no meio refaz a página
+ * sem contar nada duas vezes.
+ */
 export async function sincronizarPagina(env: { DB: D1Database }): Promise<ResultadoSync> {
   const estado = await lerEstado(env);
 
@@ -792,7 +922,7 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     // sobrescrito. Manter a página preserva a última publicação completa e deixa a
     // varredura mais lenta, nunca menor.
     estado.tentativas += 1;
-    await gravarEstado(env, estado);
+    await statementEstado(env, estado).run();
     return {
       acao: 'falha',
       pagina: estado.pagina,
@@ -805,37 +935,10 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
   }
 
   const { rjNaPagina, serie } = absorverPagina(registros, estado);
-
-  // Primeira página de uma passagem: limpa o preparo, nunca a série publicada. A
-  // publicação acontece só em finalizar(), quando a passagem termina. Antes, apagar
-  // aqui deixava o gráfico zerado durante as ~19 horas da varredura — foi o que
-  // apareceu em produção: 36 pontos, todos com zero.
-  if (estado.pagina === 0) {
-    await env.DB.prepare(`DELETE FROM sinan_serie_nova`).run();
-    await env.DB.prepare(`DELETE FROM sinan_perfil_nova`).run();
-  }
-  if (serie.length > 0) {
-    const agora = new Date().toISOString();
-    await env.DB.batch(
-      serie.map((p) =>
-        env.DB.prepare(
-          // Escreve no preparo, e SOMA. Cada página traz apenas os registros dela;
-          // sobrescrever gravava só o que a última página que tocou aquela semana
-          // trazia e descartava o resto — a série chegou a somar 869 de 2.061.
-          `INSERT INTO sinan_serie_nova (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
-             confirmados = sinan_serie_nova.confirmados + excluded.confirmados,
-             notificacoes = sinan_serie_nova.notificacoes + excluded.notificacoes,
-             atualizado_em = excluded.atualizado_em`,
-        ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
-      ),
-    );
-  }
-
   const fimDaVarredura = registros.length < LIMITE_PAGINA;
+
   if (fimDaVarredura) {
-    const publicado = await finalizar(env, estado);
+    const publicado = await finalizar(env, estado, serie);
     return {
       // Quando a guarda recusa a publicação, a varredura é descartada e o painel
       // continua com o último dado íntegro. Reportar 'finalizada' aqui esconderia
@@ -852,9 +955,26 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     };
   }
 
+  // A contagem da página na série e o progresso entram no MESMO batch. Separados,
+  // uma falha na gravação do progresso deixava a página somada no preparo sem
+  // avançar `pagina`, e a invocação seguinte lia o mesmo offset e somava de novo —
+  // a série ficava maior que o acumulado, sem erro nenhum.
+  const escritas: D1PreparedStatement[] = [];
+  // Primeira página de uma passagem: limpa o preparo, nunca a série publicada. A
+  // publicação acontece só em finalizar(), quando a passagem termina. Antes, apagar
+  // aqui deixava o gráfico zerado durante as ~19 horas da varredura — foi o que
+  // apareceu em produção: 36 pontos, todos com zero.
+  if (estado.pagina === 0) {
+    escritas.push(env.DB.prepare(`DELETE FROM sinan_serie_nova`));
+    escritas.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+  }
+  escritas.push(...insercoesSerie(env, serie));
+
   estado.pagina += 1;
   estado.tentativas = 0;
-  await gravarEstado(env, estado);
+  escritas.push(statementEstado(env, estado));
+  await env.DB.batch(escritas);
+
   return {
     acao: 'processada',
     pagina: estado.pagina - 1,
