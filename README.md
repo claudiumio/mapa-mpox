@@ -8,16 +8,16 @@ manual de dados.
 
 ```
 Cron */3h ─ coleta de notícias
-  23 fontes: Google News (estado, municípios e sites oficiais), Agência Brasil,
+  24 fontes: Google News (estado, municípios e sites oficiais), Agência Brasil,
   G1 Rio e CONASS · filtra mpox + RJ · extrai município/casos/tipo
-  (Workers AI quando a heurística não acha) · grava no D1 sem duplicar
+  (modelo de IA quando a heurística não acha) · grava no D1 sem duplicar
 
-Cron horária � sincronização oficial (e-SUS Sinan / Ministério da Saúde)
+Cron horária → sincronização oficial (e-SUS Sinan / Ministério da Saúde)
   4 páginas da API apidadosabertos.saude.gov.br por invocação,
-  agregando os residentes do RJ; varredura completa (~75 páginas)
+  agregando os residentes do RJ; varredura completa (~76 páginas)
   fecha sozinha em cerca de um dia e recomeça
 
-D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 30s)
+D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 3 min)
 ```
 
 No mapa, cada município mostra os **casos confirmados oficiais** do e-SUS
@@ -82,9 +82,16 @@ cron segue tentando o agregador a cada 3 horas com backoff.
 | Método | Rota            | Descrição                                                      |
 | ------ | --------------- | -------------------------------------------------------------- |
 | GET    | `/api/painel`   | Agregados, ocorrências, status da última coleta e fontes        |
-| GET    | `/api/execucoes`| Histórico das 20 últimas rodadas do coletor                     |
+| GET    | `/api/decisions`| Trilha de auditoria dos números: veredito, confiança e motivo   |
+| GET    | `/api/execucoes`| Histórico das 20 últimas rodadas do coletor (token)             |
 | POST   | `/api/coletar`  | Dispara uma coleta de notícias agora (token)                    |
 | POST   | `/api/sincronizar-sinan` | Adianta a sincronização oficial (token, até 12 páginas) |
+
+## Documentação
+
+A wiki em [`wiki/`](wiki/README.md) é a documentação de engenharia: arquitetura, as 24 fontes e o
+pipeline de extração, a sincronização oficial, o modelo de dados, a API, o frontend, o runbook de
+operação e a lista de armadilhas conhecidas.
 
 ## Estrutura
 

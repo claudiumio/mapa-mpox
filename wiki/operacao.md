@@ -1,0 +1,119 @@
+# Operação
+
+## Comandos
+
+| Comando | O que faz |
+|---|---|
+| `pnpm dev` | Vite em modo desenvolvimento (só frontend, sem Worker nem API) |
+| `pnpm dev:worker` | `wrangler dev` local com D1, assets e API |
+| `pnpm build` | gera `./dist` |
+| `pnpm preview` | build + `wrangler dev` |
+| `pnpm typecheck` | `tsc --noEmit` sobre `src`, `worker` e `scripts` |
+| `pnpm test:semana` | confere a regra de semana epidemiológica contra o calendário oficial |
+| `pnpm test:fallback` | prova que o painel serve a cópia de 24 h quando o D1 falha |
+| `pnpm db:migrate:local` | aplica migrations no D1 local |
+| `pnpm deploy` | build + `wrangler deploy` |
+| `pnpm auditar [url]` | auditoria de invariantes contra produção |
+
+Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os dois `test:*` são os que
+valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
+
+## Scripts de manutenção
+
+| Script | Quando usar |
+|---|---|
+| `scripts/auditar-painel.ts` | depois de deploy; 14 grupos de invariantes (soma municípios = estado, série = estado, semana 1…53, `serieUltima` coerente, drill-down fechando, rotas administrativas recusando) |
+| `scripts/conferir-2026.ts` | reconta os confirmados direto da API do Ministério e compara semana a semana com o painel |
+| `scripts/gerar-override.mjs` | gera `public/sobrescrito-manual.json` só por leitura, quando a escrita no D1 está bloqueada por cota |
+| `scripts/backfill-natureza.ts` | preenche `natureza` de ocorrências antigas — **escreve em produção** |
+| `scripts/verificar-semana.ts` | gate da regra de semana (usado por `test:semana`) |
+| `scripts/verificar-fallback.ts` | gate do fallback de 24 h |
+| `scripts/resolvedor.mjs` | hook ESM que resolve imports sem extensão do Worker no Node |
+| `scripts/tabela-oficial.ts` | calendário oficial de semanas, fonte de verdade do teste |
+
+## Variáveis e segredos
+
+| Nome | Onde | Para quê |
+|---|---|---|
+| `COLLECT_TOKEN` | segredo do Worker | habilita `/api/coletar`, `/api/sincronizar-sinan` e `/api/execucoes` |
+| `JUIZ_API_KEY` | segredo do Worker | chave do catálogo externo; usada pelo juiz **e** pela extração por HTTP |
+| `EXTRACAO_URL` | var/segredo | sobrescreve o endpoint de chat da extração |
+| `JUIZ_URL`, `JUIZ_MODELO` | vars em `wrangler.jsonc` | endpoint e modelo do juiz por HTTP |
+| `MODELO_EXTRACAO`, `MODELO_DECISAO` | vars em `wrangler.jsonc` | troca de modelo sem deploy de código |
+
+Estado verificado em 26/11/2026: `COLLECT_TOKEN` **não** está configurado em produção (as rotas
+administrativas respondem 403); `JUIZ_API_KEY` está, porque houve extração por IA na última
+rodada. Para habilitar coleta sob demanda:
+
+```bash
+pnpm exec wrangler secret put COLLECT_TOKEN
+```
+
+## Deploy
+
+```bash
+git pull
+pnpm install --frozen-lockfile
+pnpm typecheck && pnpm test:semana
+pnpm exec wrangler d1 migrations apply mpox-rj --remote
+pnpm deploy
+pnpm auditar
+```
+
+Ordem importa: migration antes do deploy. O código tem queda para schema antigo, mas a camada nova
+fica vazia até a coluna existir.
+
+## Ambiente Capy (máquinas do projeto)
+
+O projeto tem Setup de máquina configurado (versão 4, tamanho **small**), com snapshot já gerado:
+
+- **initialize** — `pnpm install --frozen-lockfile`, carimbo dos inputs de instalação em
+  `node_modules/.capy-install-stamp`, `pnpm build` e migrations locais.
+- **refresh** — reinstala só quando `package.json`, `pnpm-lock.yaml` ou `pnpm-workspace.yaml`
+  mudam; depois rebuild e migrations.
+- **startup `painel`** — `wrangler dev --local --port 8787`, servindo painel e API na mesma porta.
+- **comandos** — `typecheck`, `build`, `test:semana`, `test:fallback`, `db:migrate:local`.
+
+Notas de ambiente: `pnpm-workspace.yaml` declara `allowBuilds` para `esbuild` e `workerd` (o
+placeholder antigo quebrava instalação limpa); sem `--local`, `wrangler dev` tenta proxy remoto por
+causa do binding `AI` e exige `CLOUDFLARE_API_TOKEN`; o binding `AI` não funciona em modo local.
+
+## Runbook
+
+**"O painel não muda de número."**
+Olhe `oficial.progresso` no payload: se `pagina` está subindo, a varredura está em curso e a série
+só é publicada no fim (~19 h). Se `pagina` está travada na mesma posição, há uma linha em
+`sinan_trava` segurando a varredura — ela expira em 240 s.
+
+**"A coleta não traz item novo."**
+`ultimaExecucao` mostra `fontes_ok`, `fontes_erro` e o texto do erro. Os dois erros recorrentes:
+Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ com layout alterado (o
+coletor recusa a leitura em vez de adivinhar o rótulo).
+
+**"Apareceu caso em município errado."**
+Confira o título em `/api/painel` → `ocorrencias`. Homônimos (o bairro Niterói de Divinópolis/MG)
+e nomes que são palavra comum (Carmo, Mendes, Valença) são a causa. O número só entra no mapa se a
+decisão for `confirmada` com confiança ≥ 0,7 e `casos > 0`.
+
+**"A cota de escrita do D1 estourou."**
+Rode `node scripts/gerar-override.mjs`, que regenera `public/sobrescrito-manual.json` só com
+leitura, e faça deploy. O arquivo expira sozinho na data gravada; nada precisa ser desfeito quando
+a escrita voltar.
+
+**"O painel abriu vazio no começo do ano."**
+O ano padrão é o civil corrente e `sinan_estado_ano` desse ano não existe até a primeira varredura
+completa publicar. Até lá, `oficial.estado` vem `null` e as páginas mostram zero.
+
+**"A série dobrou."**
+Já aconteceu com cron e sincronização simultâneos. A trava de 240 s existe para isso; se houver
+suspeita de número dobrado, compare `sinan_estado.confirmados` com a soma de `sinan_serie` via
+`pnpm auditar`.
+
+## Pendências conhecidas do repositório
+
+- `pnpm test:fallback` imprime o OK e sai com código 1: a promessa de `waitUntil` que falha com o
+  D1 simulado vira rejeição não tratada depois que o script termina. O teste valida o
+  comportamento, mas não serve como gate de exit code.
+- Não há CI (`.github/` ausente), então nada disso roda automaticamente em PR.
+- `README.md` e a página `/metodologia` ainda repetem dois números antigos (fontes por rodada e
+  intervalo de atualização); a wiki é a fonte atualizada.
