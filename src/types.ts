@@ -42,7 +42,6 @@ export interface Execucao {
   itens_lidos: number;
   itens_relevantes: number;
   itens_novos: number;
-  erro: string | null;
 }
 
 export interface OficialMunicipio {

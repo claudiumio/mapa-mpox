@@ -651,7 +651,10 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         confianca: comErro === resumos.length ? 0.9 : 0.6,
         motivo: `${comErro} de ${resumos.length} fontes falharam nesta rodada`,
         modelo: 'regras',
-        dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => `${r.id}: ${r.erro}`) },
+        // Só o id da fonte. O texto do erro carrega seletor, caminho de arquivo e URL
+        // interna, e esta decisão é publicada em /api/decisions; o texto completo já
+        // está em `execucoes.erro` e no log da coleta.
+        dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => r.id) },
       });
     }
 
@@ -1007,9 +1010,12 @@ async function painel(
         .bind(municipioFoco, municipioFoco)
         .all()),
 
+      // Sem a coluna `erro`: o painel é público e o texto de erro do coletor nomeia
+      // seletores, arquivos e URLs internas. O detalhe fica em `execucoes` para quem
+      // consulta o banco e no log da invocação; aqui basta o status e os contadores.
       consulta(() => env.DB.prepare(
         `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
-                itens_relevantes, itens_novos, erro
+                itens_relevantes, itens_novos
          FROM execucoes ORDER BY iniciada_em DESC LIMIT 1`,
       ).all()),
 

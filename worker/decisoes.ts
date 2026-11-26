@@ -658,9 +658,11 @@ export async function listarDecisoes(
   ]);
 
   // O JSON sai do banco como texto; a API devolve objeto para o painel ler os campos.
+  // Decisão de coleta vai sem `dados`: aquele bloco é diagnóstico interno do coletor,
+  // e esta rota é pública. O painel daquela decisão só mostra veredito, motivo e data.
   const itens = (ultimas.results ?? []).map((linha) => {
     let dados: Record<string, unknown> | null = null;
-    if (linha.dados) {
+    if (linha.dados && linha.escopo !== 'coleta') {
       try {
         dados = JSON.parse(linha.dados) as Record<string, unknown>;
       } catch {
