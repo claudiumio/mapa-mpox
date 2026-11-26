@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Diagrama, Evento, Fluxo, Gateway, Nota, Raia, Tarefa } from '../components/bpmn';
 import IndicePagina from '../components/IndicePagina';
+import { useIdioma } from '../idioma';
 
 /**
  * Metodologia do painel. A página descreve o que o código faz hoje: a coleta do
@@ -11,132 +12,221 @@ import IndicePagina from '../components/IndicePagina';
  * mesma alteração — ela é a versão legível do pipeline, não uma descrição de intenção.
  */
 
-const INDICE = [
-  { id: 'principios', titulo: 'Princípios' },
-  { id: 'fontes', titulo: 'De onde vêm os dados' },
-  { id: 'coleta-oficial', titulo: 'Coleta federal (e-SUS Sinan)' },
-  { id: 'coleta-estadual', titulo: 'Coleta estadual (SES-RJ)' },
-  { id: 'coleta-noticias', titulo: 'Coleta de notícias' },
-  { id: 'processamento', titulo: 'Processamento' },
-  { id: 'estatistica', titulo: 'Análise estatística' },
-  { id: 'qualidade', titulo: 'Controle de qualidade' },
-  { id: 'apresentacao', titulo: 'Apresentação' },
-  { id: 'modelos', titulo: 'Modelos de IA' },
-  { id: 'limitacoes', titulo: 'Limitações' },
+type Par = readonly [string, string];
+
+const INDICE: { id: string; titulo: Par }[] = [
+  { id: 'principios', titulo: ['Princípios', 'Principles'] },
+  { id: 'fontes', titulo: ['De onde vêm os dados', 'Data sources'] },
+  { id: 'coleta-oficial', titulo: ['Coleta federal (e-SUS Sinan)', 'Federal data collection (e-SUS Sinan)'] },
+  { id: 'coleta-estadual', titulo: ['Coleta estadual (SES-RJ)', 'State data collection (SES-RJ)'] },
+  { id: 'coleta-noticias', titulo: ['Coleta de notícias', 'News collection'] },
+  { id: 'processamento', titulo: ['Processamento', 'Processing'] },
+  { id: 'estatistica', titulo: ['Análise estatística', 'Statistical analysis'] },
+  { id: 'qualidade', titulo: ['Controle de qualidade', 'Quality control'] },
+  { id: 'apresentacao', titulo: ['Apresentação', 'Presentation'] },
+  { id: 'modelos', titulo: ['Modelos de IA', 'AI models'] },
+  { id: 'limitacoes', titulo: ['Limitações', 'Limitations'] },
 ];
 
-const FONTES = [
+const FONTES: { fonte: Par; fornece: Par; ritmo: Par }[] = [
   {
-    fonte: 'SES-RJ — Painel de Monitoramento de mpox',
-    fornece: 'Totais do estado no ano, casos por município de residência, série semanal e perfis publicados (faixa etária, raça/cor, orientação sexual, sintomas e clados).',
-    ritmo: 'Lida a cada 3 horas, como o visitante vê; publicada só depois de validada',
+    fonte: ['SES-RJ — Painel de Monitoramento de mpox', 'SES-RJ — Painel de Monitoramento de mpox'],
+    fornece: [
+      'Totais do estado no ano, casos por município de residência, série semanal e perfis publicados (faixa etária, raça/cor, orientação sexual, sintomas e clados).',
+      'Year-to-date state totals, cases by municipality of residence, weekly counts, and published case profiles (age group, race or skin color, sexual orientation, symptoms, and clades).',
+    ],
+    ritmo: [
+      'Lida a cada 3 horas, como o visitante vê; publicada só depois de validada',
+      'Read every 3 hours as visitors see it; published only after validation',
+    ],
   },
   {
-    fonte: 'e-SUS Sinan — API de dados abertos do Ministério da Saúde',
-    fornece: 'Microdados de notificação individual de mpox, com classificação final, evolução, internação e datas.',
-    ritmo: 'Varredura contínua de 76 páginas de 1.000 registros',
+    fonte: [
+      'e-SUS Sinan — API de dados abertos do Ministério da Saúde',
+      'e-SUS Sinan — Ministry of Health open data API',
+    ],
+    fornece: [
+      'Microdados de notificação individual de mpox, com classificação final, evolução, internação e datas.',
+      'Individual mpox notification records with final classification, outcome, hospitalization, and dates.',
+    ],
+    ritmo: [
+      'Varredura contínua de 76 páginas de 1.000 registros',
+      'Continuous scan of 76 pages of 1,000 records',
+    ],
   },
   {
-    fonte: '24 fontes de notícia e boletim',
-    fornece: 'Menções à doença, totais citados por município e comunicados oficiais.',
-    ritmo: '8 fontes por rodada, a cada 3 horas; ciclo completo em 15 horas',
+    fonte: ['24 fontes de notícia e boletim', '24 news and bulletin sources'],
+    fornece: [
+      'Menções à doença, totais citados por município e comunicados oficiais.',
+      'Mentions of the disease, reported totals by municipality, and official announcements.',
+    ],
+    ritmo: [
+      '8 fontes por rodada, a cada 3 horas; ciclo completo em 15 horas',
+      '8 sources per run, every 3 hours; a full cycle takes 15 hours',
+    ],
   },
   {
-    fonte: 'IBGE — agregado 6579, variável 9324',
-    fornece: 'População residente dos 92 municípios fluminenses, referência 2021.',
-    ritmo: 'Estática, usada como denominador fixo',
+    fonte: ['IBGE — agregado 6579, variável 9324', 'IBGE — aggregate 6579, variable 9324'],
+    fornece: [
+      'População residente dos 92 municípios fluminenses, referência 2021.',
+      'Resident population of Rio de Janeiro state’s 92 municipalities, 2021 reference year.',
+    ],
+    ritmo: ['Estática, usada como denominador fixo', 'Static, used as a fixed denominator'],
   },
   {
-    fonte: 'IBGE — malha territorial municipal',
-    fornece: 'Limites e centróides dos municípios para o mapa.',
-    ritmo: 'Estática',
+    fonte: ['IBGE — malha territorial municipal', 'IBGE — municipal boundaries'],
+    fornece: [
+      'Limites e centróides dos municípios para o mapa.',
+      'Municipal boundaries and centroids for the map.',
+    ],
+    ritmo: ['Estática', 'Static'],
   },
   {
-    fonte: 'OpenStreetMap',
-    fornece: 'Mapa base, do estado até o nível de rua.',
-    ritmo: 'Tiles servidos sob demanda',
-  },
-];
-
-const FORMULAS = [
-  {
-    indicador: 'Incidência',
-    formula: 'confirmados ÷ população × 100.000',
-    denominador: 'População IBGE',
-    serve: 'Intensidade da doença no território, comparável entre municípios de tamanhos diferentes.',
-  },
-  {
-    indicador: 'Letalidade',
-    formula: 'óbitos ÷ confirmados × 100',
-    denominador: 'Casos confirmados',
-    serve: 'Gravidade entre quem adoeceu. Responde se o cuidado está chegando a tempo.',
-  },
-  {
-    indicador: 'Mortalidade',
-    formula: 'óbitos ÷ população × 100.000',
-    denominador: 'População IBGE',
-    serve: 'Impacto na população inteira, não apenas entre os doentes.',
-  },
-  {
-    indicador: 'Sem classificação',
-    formula: 'sem classificação ÷ notificações × 100',
-    denominador: 'Notificações',
-    serve: 'Qualidade do dado. Quanto maior, menos confiável é o retrato do território.',
-  },
-  {
-    indicador: 'Encerrados em 60 dias',
-    formula: 'encerrados em até 60 dias ÷ encerrados × 100',
-    denominador: 'Casos encerrados',
-    serve: 'Oportunidade da vigilância. Mede se o caso é fechado, não se foi notificado.',
-  },
-  {
-    indicador: 'Internações',
-    formula: 'hospitalizados ÷ confirmados × 100',
-    denominador: 'Casos confirmados',
-    serve: 'Gravidade da doença na rede assistencial.',
+    fonte: ['OpenStreetMap', 'OpenStreetMap'],
+    fornece: ['Mapa base, do estado até o nível de rua.', 'Basemap, from state to street level.'],
+    ritmo: ['Tiles servidos sob demanda', 'Map tiles served on demand'],
   },
 ];
 
-const REGRAS = [
-  'Total acima da população do município: rejeitada.',
-  'Total acima de 5 milhões de casos: rejeitada, por incompatibilidade com a escala do agravo.',
-  'Matéria sobre dengue, zika, chikungunya, influenza, covid ou sarampo que não menciona mpox: rejeitada.',
-  'Número com formato de ano, entre 1990 e 2100: revisar.',
-  'Número que não aparece em dígitos no texto, só por extenso ou inferido: revisar.',
-  'Número que aparece associado a doses de vacina, e não a casos: revisar.',
-  'Título que cita um ano diferente do ano da matéria: revisar.',
-  'Total abaixo da metade do maior já noticiado para o município: revisar, porque pode ser um recorte parcial.',
-  'Total igual ao maior já registrado: confirmada, porque é assim que boletins acumulados repetem o número.',
+const FORMULAS: { indicador: Par; formula: Par; denominador: Par; serve: Par }[] = [
+  {
+    indicador: ['Incidência', 'Incidence'],
+    formula: ['confirmados ÷ população × 100.000', 'confirmed cases ÷ population × 100,000'],
+    denominador: ['População IBGE', 'IBGE population'],
+    serve: [
+      'Intensidade da doença no território, comparável entre municípios de tamanhos diferentes.',
+      'Measures the intensity of disease and lets you compare municipalities of different sizes.',
+    ],
+  },
+  {
+    indicador: ['Letalidade', 'Case fatality'],
+    formula: ['óbitos ÷ confirmados × 100', 'deaths ÷ confirmed cases × 100'],
+    denominador: ['Casos confirmados', 'Confirmed cases'],
+    serve: [
+      'Gravidade entre quem adoeceu. Responde se o cuidado está chegando a tempo.',
+      'Measures severity among those who became ill and helps assess whether they received care in time.',
+    ],
+  },
+  {
+    indicador: ['Mortalidade', 'Mortality'],
+    formula: ['óbitos ÷ população × 100.000', 'deaths ÷ population × 100,000'],
+    denominador: ['População IBGE', 'IBGE population'],
+    serve: [
+      'Impacto na população inteira, não apenas entre os doentes.',
+      'Measures the impact on the entire population, not only on people who became ill.',
+    ],
+  },
+  {
+    indicador: ['Sem classificação', 'Unclassified'],
+    formula: ['sem classificação ÷ notificações × 100', 'unclassified ÷ notifications × 100'],
+    denominador: ['Notificações', 'Notifications'],
+    serve: [
+      'Qualidade do dado. Quanto maior, menos confiável é o retrato do território.',
+      'Measures data quality. The higher the share, the less reliable the local picture.',
+    ],
+  },
+  {
+    indicador: ['Encerrados em 60 dias', 'Closed within 60 days'],
+    formula: [
+      'encerrados em até 60 dias ÷ encerrados × 100',
+      'cases closed within 60 days ÷ closed cases × 100',
+    ],
+    denominador: ['Casos encerrados', 'Closed cases'],
+    serve: [
+      'Oportunidade da vigilância. Mede se o caso é fechado, não se foi notificado.',
+      'Measures surveillance timeliness: when a case is closed, not whether it was reported.',
+    ],
+  },
+  {
+    indicador: ['Internações', 'Hospitalizations'],
+    formula: ['hospitalizados ÷ confirmados × 100', 'hospitalized cases ÷ confirmed cases × 100'],
+    denominador: ['Casos confirmados', 'Confirmed cases'],
+    serve: [
+      'Gravidade da doença na rede assistencial.',
+      'Measures disease severity in the healthcare system.',
+    ],
+  },
 ];
 
-const MODELOS = [
+const REGRAS: Par[] = [
+  [
+    'Total acima da população do município: rejeitada.',
+    'Total exceeds the municipality’s population: reject.',
+  ],
+  [
+    'Total acima de 5 milhões de casos: rejeitada, por incompatibilidade com a escala do agravo.',
+    'Total exceeds 5 million cases: reject, as it is inconsistent with the scale of the disease.',
+  ],
+  [
+    'Matéria sobre dengue, zika, chikungunya, influenza, covid ou sarampo que não menciona mpox: rejeitada.',
+    'Article about dengue, Zika, chikungunya, influenza, COVID, or measles that does not mention mpox: reject.',
+  ],
+  ['Número com formato de ano, entre 1990 e 2100: revisar.', 'Number looks like a year, between 1990 and 2100: review.'],
+  [
+    'Número que não aparece em dígitos no texto, só por extenso ou inferido: revisar.',
+    'Number is not written in digits, only spelled out or inferred: review.',
+  ],
+  [
+    'Número que aparece associado a doses de vacina, e não a casos: revisar.',
+    'Number refers to vaccine doses rather than cases: review.',
+  ],
+  [
+    'Título que cita um ano diferente do ano da matéria: revisar.',
+    'Headline cites a different year from the article’s publication year: review.',
+  ],
+  [
+    'Total abaixo da metade do maior já noticiado para o município: revisar, porque pode ser um recorte parcial.',
+    'Total is less than half the highest previously reported for the municipality: review, as it may cover only part of the cases.',
+  ],
+  [
+    'Total igual ao maior já registrado: confirmada, porque é assim que boletins acumulados repetem o número.',
+    'Total matches the highest on record: confirm, since cumulative bulletins repeat the count.',
+  ],
+];
+
+const MODELOS: { papel: Par; modelo: string; laboratorio: Par; faz: Par }[] = [
   {
-    papel: 'Ler a notícia',
+    papel: ['Ler a notícia', 'Read the news article'],
     modelo: 'llama-4-scout',
-    laboratorio: 'Meta (modelo gratuito)',
-    faz: 'Recebe título e resumo e devolve município, total, casos novos, suspeitos, natureza e escopo em JSON. Escolhido por acertar os três casos reais que falharam antes, em ~1,5 s por chamada.',
+    laboratorio: ['Meta (modelo gratuito)', 'Meta (free model)'],
+    faz: [
+      'Recebe título e resumo e devolve município, total, casos novos, suspeitos, natureza e escopo em JSON. Escolhido por acertar os três casos reais que falharam antes, em ~1,5 s por chamada.',
+      'Takes the headline and summary and returns the municipality, total, new cases, suspected cases, count type, and geographic scope as JSON. It was selected because it correctly handled three real examples that had previously failed, taking about 1.5 seconds per call.',
+    ],
   },
   {
-    papel: 'Reserva da leitura',
+    papel: ['Reserva da leitura', 'Fallback for reading'],
     modelo: 'ampersand-v0.1',
-    laboratorio: 'humansand (modelo gratuito)',
-    faz: 'Assume a mesma tarefa quando o modelo principal não responde.',
+    laboratorio: ['humansand (modelo gratuito)', 'humansand (free model)'],
+    faz: [
+      'Assume a mesma tarefa quando o modelo principal não responde.',
+      'Takes over when the primary model does not respond.',
+    ],
   },
   {
-    papel: 'Auditar o número',
+    papel: ['Auditar o número', 'Audit the number'],
     modelo: 'd1.2-ultra',
-    laboratorio: 'Liquid AI',
-    faz: 'Responde, com probabilidade calibrada, se a matéria é sobre mpox, se o número confere e se é o acumulado do município.',
+    laboratorio: ['Liquid AI', 'Liquid AI'],
+    faz: [
+      'Responde, com probabilidade calibrada, se a matéria é sobre mpox, se o número confere e se é o acumulado do município.',
+      'Reports, with a calibrated probability, whether the article is about mpox, whether the number matches, and whether it is the municipality’s cumulative total.',
+    ],
   },
   {
-    papel: 'Reserva da auditoria',
+    papel: ['Reserva da auditoria', 'Fallback for auditing'],
     modelo: 'clef-flash',
-    laboratorio: 'Cloudflare',
-    faz: 'Cumpre o mesmo papel da auditoria quando o modelo principal está indisponível.',
+    laboratorio: ['Cloudflare', 'Cloudflare'],
+    faz: [
+      'Cumpre o mesmo papel da auditoria quando o modelo principal está indisponível.',
+      'Performs the same audit when the primary model is unavailable.',
+    ],
   },
 ];
 
 export default function Metodologia() {
+  const { t } = useIdioma();
+  const texto = (p: Par) => t(p[0], p[1]);
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -144,58 +234,76 @@ export default function Metodologia() {
   return (
     <div className="pagina metodologia">
       <section className="abertura abertura-compacta">
-        <p className="abertura-etiqueta">Metodologia</p>
-        <h1>Como este painel é feito</h1>
+        <p className="abertura-etiqueta">{t('Metodologia', 'Methodology')}</p>
+        <h1>{t('Como este painel é feito', 'How this dashboard works')}</h1>
         <p className="abertura-lede">
-          Da notificação individual no e-SUS Sinan ao número que aparece no mapa, cada etapa segue
-          uma regra escrita. Esta página mostra as regras, as fórmulas e o que o painel
-          deliberadamente não faz.
+          {t(
+            'Da notificação individual no e-SUS Sinan ao número que aparece no mapa, cada etapa segue uma regra escrita. Esta página mostra as regras, as fórmulas e o que o painel deliberadamente não faz.',
+            'From the individual e-SUS Sinan notification to the number on the map, every step follows a documented rule. This page explains those rules, the formulas, and what the dashboard deliberately leaves out.',
+          )}
         </p>
         <div className="met-resumo">
           <div>
             <strong>3</strong>
-            <span>camadas de dado: SES-RJ, Sinan e noticiosa</span>
+            <span>{t('camadas de dado: SES-RJ, Sinan e noticiosa', 'data layers: SES-RJ, Sinan, and news')}</span>
           </div>
           <div>
             <strong>24</strong>
-            <span>fontes de notícia monitoradas</span>
+            <span>{t('fontes de notícia monitoradas', 'news sources monitored')}</span>
           </div>
           <div>
             <strong>92</strong>
-            <span>municípios com denominador populacional</span>
+            <span>{t('municípios com denominador populacional', 'municipalities with a population denominator')}</span>
           </div>
           <div>
             <strong>6</strong>
-            <span>indicadores com fórmula declarada</span>
+            <span>{t('indicadores com fórmula declarada', 'indicators with published formulas')}</span>
           </div>
         </div>
       </section>
 
-      <IndicePagina itens={INDICE} rotulo="Seções desta página" />
+      <IndicePagina
+        itens={INDICE.map((s) => ({ id: s.id, titulo: texto(s.titulo) }))}
+        rotulo={t('Seções desta página', 'Sections on this page')}
+      />
 
       <section className="doc-secao" id="principios" aria-labelledby="principios-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
             01
           </span>
-          <h2 id="principios-titulo">Princípios</h2>
+          <h2 id="principios-titulo">{texto(INDICE[0].titulo)}</h2>
         </header>
         <ul className="doc-lista">
           <li>
-            Nenhum número é digitado à mão. Tudo entra por coleta automática, e a origem fica
-            gravada junto.
+            {t(
+              'Nenhum número é digitado à mão. Tudo entra por coleta automática, e a origem fica gravada junto.',
+              'No numbers are entered manually. Data is collected automatically and stored with its source.',
+            )}
           </li>
           <li>
-            Todo número é rastreável até o registro que o originou ou até a matéria que o citou.
+            {t(
+              'Todo número é rastreável até o registro que o originou ou até a matéria que o citou.',
+              'Every number can be traced to the original record or the article that cited it.',
+            )}
           </li>
           <li>
-            A inteligência artificial não decide o que é verdade. Ela audita, e só pode reduzir a
-            confiança de um número.
+            {t(
+              'A inteligência artificial não decide o que é verdade. Ela audita, e só pode reduzir a confiança de um número.',
+              'AI does not decide what is true. It audits the data and can only lower confidence in a number.',
+            )}
           </li>
-          <li>O que não é medido não é estimado. Não há imputação, projeção ou correção por modelo.</li>
           <li>
-            O dado oficial é do município de residência, não do local de infecção. O painel diz isso
-            onde a diferença importa.
+            {t(
+              'O que não é medido não é estimado. Não há imputação, projeção ou correção por modelo.',
+              'The dashboard does not estimate what it cannot measure. It does not impute, project, or adjust values with a model.',
+            )}
+          </li>
+          <li>
+            {t(
+              'O dado oficial é do município de residência, não do local de infecção. O painel diz isso onde a diferença importa.',
+              'Official data is grouped by municipality of residence, not place of infection. The dashboard flags that distinction where it matters.',
+            )}
           </li>
         </ul>
       </section>
@@ -205,35 +313,39 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             02
           </span>
-          <h2 id="fontes-titulo">De onde vêm os dados</h2>
+          <h2 id="fontes-titulo">{texto(INDICE[1].titulo)}</h2>
         </header>
-        <p>O painel combina três camadas com pesos diferentes, e nunca as mistura num mesmo total.</p>
+        <p>
+          {t(
+            'O painel combina três camadas com pesos diferentes, e nunca as mistura num mesmo total.',
+            'The dashboard uses three data layers with different weights and never combines them into a single total.',
+          )}
+        </p>
         <div className="met-tabela-envolucro">
           <table className="met-tabela">
             <thead>
               <tr>
-                <th scope="col">Fonte</th>
-                <th scope="col">O que fornece</th>
-                <th scope="col">Ritmo</th>
+                <th scope="col">{t('Fonte', 'Source')}</th>
+                <th scope="col">{t('O que fornece', 'What it provides')}</th>
+                <th scope="col">{t('Ritmo', 'Update frequency')}</th>
               </tr>
             </thead>
             <tbody>
               {FONTES.map((f) => (
-                <tr key={f.fonte}>
-                  <th scope="row">{f.fonte}</th>
-                  <td>{f.fornece}</td>
-                  <td>{f.ritmo}</td>
+                <tr key={f.fonte[0]}>
+                  <th scope="row">{texto(f.fonte)}</th>
+                  <td>{texto(f.fornece)}</td>
+                  <td>{texto(f.ritmo)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="doc-nota">
-          O número preferencial de cada indicador vem da SES-RJ quando ela publica o mesmo recorte.
-          O Sinan assume onde a publicação estadual não chega, como o histórico municipal acumulado
-          e os indicadores de vigilância. As notícias não entram em nenhum total: formam uma camada
-          separada, com veredito próprio, para mostrar o que está sendo divulgado antes de o dado
-          oficial ser atualizado.
+          {t(
+            'O número preferencial de cada indicador vem da SES-RJ quando ela publica o mesmo recorte. O Sinan assume onde a publicação estadual não chega, como o histórico municipal acumulado e os indicadores de vigilância. As notícias não entram em nenhum total: formam uma camada separada, com veredito próprio, para mostrar o que está sendo divulgado antes de o dado oficial ser atualizado.',
+            'The dashboard prefers SES-RJ for each indicator when it publishes the same breakdown. Sinan fills gaps in state coverage, such as cumulative municipal history and surveillance indicators. News is never counted in any total. It has its own layer and verdicts to show what is being reported before the official data is updated.',
+          )}
         </p>
       </section>
 
@@ -242,81 +354,98 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             03
           </span>
-          <h2 id="coleta-oficial-titulo">Coleta federal (e-SUS Sinan)</h2>
+          <h2 id="coleta-oficial-titulo">{texto(INDICE[2].titulo)}</h2>
         </header>
         <p>
-          A API do Ministério da Saúde entrega cerca de 75 mil notificações nacionais em 76 páginas
-          de mil registros. Ela não aceita filtro por unidade federativa e não devolve nada agregado.
-          Baixar tudo de uma vez não cabe no limite de sub-requisições de uma execução, então a
-          varredura é contínua: cada hora o sistema lê quatro páginas, agrega em memória apenas os
-          residentes do Rio de Janeiro e grava o progresso. Uma passagem completa leva cerca de 19
-          horas.
+          {t(
+            'A API do Ministério da Saúde entrega cerca de 75 mil notificações nacionais em 76 páginas de mil registros. Ela não aceita filtro por unidade federativa e não devolve nada agregado. Baixar tudo de uma vez não cabe no limite de sub-requisições de uma execução, então a varredura é contínua: cada hora o sistema lê quatro páginas, agrega em memória apenas os residentes do Rio de Janeiro e grava o progresso. Uma passagem completa leva cerca de 19 horas.',
+            'The Ministry of Health API provides about 75,000 nationwide notifications in 76 pages of 1,000 records. It does not filter by state or return aggregates. Downloading everything at once would exceed the subrequest limit for a single run, so the scan runs continuously: each hour the system reads four pages, aggregates only Rio de Janeiro residents in memory, and saves its progress. A full scan takes about 19 hours.',
+          )}
         </p>
 
         <Diagrama
           altura={400}
-          titulo="Figura 1 — Ingestão dos microdados oficiais, uma página por vez"
-          descricao="Fluxo em três raias. O Ministério da Saúde fornece a API. A coleta agendada lê uma página de mil registros por hora, descarta quem não reside no Rio de Janeiro, agrega os residentes ao acumulado do município e grava a série com o progresso. Quando a página volta com menos de mil registros, a varredura termina e os totais são publicados."
+          titulo={t(
+            'Figura 1 — Ingestão dos microdados oficiais, uma página por vez',
+            'Figure 1 — Importing official records one page at a time',
+          )}
+          descricao={t(
+            'Fluxo em três raias. O Ministério da Saúde fornece a API. A coleta agendada lê uma página de mil registros por hora, descarta quem não reside no Rio de Janeiro, agrega os residentes ao acumulado do município e grava a série com o progresso. Quando a página volta com menos de mil registros, a varredura termina e os totais são publicados.',
+            'The flow has three lanes. The Ministry of Health provides the API. The scheduled collector reads one page of 1,000 records per hour, drops non-residents of Rio de Janeiro, adds residents to their municipality’s running total, and saves the series and progress. When a page contains fewer than 1,000 records, the scan ends and the totals are published.',
+          )}
         >
-          <Raia y={0} altura={92} titulo="Origem" />
-          <Raia y={92} altura={208} titulo="Coleta agendada" />
-          <Raia y={300} altura={100} titulo="Publicação" />
+          <Raia y={0} altura={92} titulo={t('Origem', 'Source')} />
+          <Raia y={92} altura={208} titulo={t('Coleta agendada', 'Scheduled collection')} />
+          <Raia y={300} altura={100} titulo={t('Publicação', 'Publication')} />
 
-          <Tarefa x={206} y={20} w={136} h={52} linhas={['API de dados abertos', 'e-SUS Sinan']} tipo="servico" />
+          <Tarefa
+            x={206}
+            y={20}
+            w={136}
+            h={52}
+            linhas={[t('API de dados abertos', 'Open data API'), 'e-SUS Sinan']}
+            tipo="servico"
+          />
           <Nota
             x={392}
             y={42}
             linhas={[
-              '~75 mil notificações nacionais',
-              '76 páginas de 1.000 registros',
-              'sem filtro por UF, sem agregação',
+              t('~75 mil notificações nacionais', '~75,000 nationwide notifications'),
+              t('76 páginas de 1.000 registros', '76 pages of 1,000 records'),
+              t('sem filtro por UF, sem agregação', 'no state filter or aggregation'),
             ]}
           />
 
-          <Evento cx={124} cy={170} tipo="timer" rotulo="a cada hora" />
-          <Tarefa x={206} y={143} linhas={['Ler 1 página', '(1.000 registros)']} tipo="servico" />
-          <Gateway cx={424} cy={170} rotulo="Residente no RJ?" rotuloAbaixo={false} />
-          <Tarefa x={506} y={143} linhas={['Agregar ao acumulado', 'do município']} tipo="regra" />
-          <Tarefa x={656} y={143} linhas={['Gravar série', 'e progresso']} tipo="dados" />
-          <Gateway cx={874} cy={170} rotulo="Varredura completa?" rotuloAbaixo={false} />
+          <Evento cx={124} cy={170} tipo="timer" rotulo={t('a cada hora', 'hourly')} />
+          <Tarefa x={206} y={143} linhas={[t('Ler 1 página', 'Read 1 page'), t('(1.000 registros)', '(1,000 records)')]} tipo="servico" />
+          <Gateway cx={424} cy={170} rotulo={t('Residente no RJ?', 'Resides in RJ?')} rotuloAbaixo={false} />
+          <Tarefa
+            x={506}
+            y={143}
+            linhas={[t('Agregar ao acumulado', 'Add to municipal'), t('do município', 'running total')]}
+            tipo="regra"
+          />
+          <Tarefa x={656} y={143} linhas={[t('Gravar série', 'Save series'), t('e progresso', 'and progress')]} tipo="dados" />
+          <Gateway cx={874} cy={170} rotulo={t('Varredura completa?', 'Scan complete?')} rotuloAbaixo={false} />
 
-          <Tarefa x={760} y={324} w={170} linhas={['Publicar totais', 'e zerar progresso']} tipo="dados" />
+          <Tarefa
+            x={760}
+            y={324}
+            w={170}
+            linhas={[t('Publicar totais', 'Publish totals'), t('e zerar progresso', 'and reset progress')]}
+            tipo="dados"
+          />
           <Evento cx={970} cy={351} tipo="fim" />
 
           <Fluxo pontos={[[274, 72], [274, 143]]} tracejado />
           <Fluxo pontos={[[141, 170], [206, 170]]} />
           <Fluxo pontos={[[342, 170], [403, 170]]} />
-          <Fluxo pontos={[[445, 170], [506, 170]]} rotulo="sim" rotuloEm={[475, 160]} />
-          <Fluxo pontos={[[424, 191], [424, 235]]} rotulo="não" rotuloEm={[447, 232]} />
-          <Evento cx={424} cy={252} tipo="fim" rotulo="descartar" />
+          <Fluxo pontos={[[445, 170], [506, 170]]} rotulo={t('sim', 'yes')} rotuloEm={[475, 160]} />
+          <Fluxo pontos={[[424, 191], [424, 235]]} rotulo={t('não', 'no')} rotuloEm={[447, 232]} />
+          <Evento cx={424} cy={252} tipo="fim" rotulo={t('descartar', 'discard')} />
           <Fluxo pontos={[[642, 170], [656, 170]]} />
           <Fluxo pontos={[[792, 170], [853, 170]]} />
           <Fluxo
             pontos={[[874, 149], [874, 120], [124, 120], [124, 153]]}
-            rotulo="não · próxima hora"
+            rotulo={t('não · próxima hora', 'no · next hour')}
             rotuloEm={[500, 112]}
           />
-          <Fluxo pontos={[[874, 191], [874, 324]]} rotulo="sim" rotuloEm={[900, 258]} />
+          <Fluxo pontos={[[874, 191], [874, 324]]} rotulo={t('sim', 'yes')} rotuloEm={[900, 258]} />
           <Fluxo pontos={[[930, 351], [953, 351]]} />
         </Diagrama>
 
         <p>
-          Página que falha não é pulada: a execução termina, a próxima tenta a mesma página e a
-          passagem só publica quando chega ao fim — uma varredura parcial nunca substitui a
-          anterior, então o painel pode ficar desatualizado, mas não menor do que a realidade. O
-          processo é retomável: uma interrupção no meio faz a próxima execução refazer a página
-          atual. Município e estado seguem certos, porque o acumulado e o ponteiro são gravados
-          juntos; se a execução morrer entre a gravação da série e a do ponteiro, a próxima refaz a
-          página e soma de novo, quantas vezes isso se repetir — a conferência de integridade acusa
-          no log, mas não bloqueia a publicação. Falha de rede não soma nada: a página não é gravada.
+          {t(
+            'Página que falha não é pulada: a execução termina, a próxima tenta a mesma página e a passagem só publica quando chega ao fim — uma varredura parcial nunca substitui a anterior, então o painel pode ficar desatualizado, mas não menor do que a realidade. O processo é retomável: uma interrupção no meio faz a próxima execução refazer a página atual. Município e estado seguem certos, porque o acumulado e o ponteiro são gravados juntos; se a execução morrer entre a gravação da série e a do ponteiro, a próxima refaz a página e soma de novo, quantas vezes isso se repetir — a conferência de integridade acusa no log, mas não bloqueia a publicação. Falha de rede não soma nada: a página não é gravada.',
+            'A failed page is not skipped. The run ends, the next run retries that page, and results are published only when the scan finishes. A partial scan never replaces the previous one, so the dashboard can become outdated but never understates the real figures. If interrupted, the next run reprocesses the current page. Municipal and state totals remain consistent because the running total and cursor are saved together. If the run stops between saving the series and saving the cursor, the next run processes the page and counts it again each time this happens. The integrity check logs the problem but does not block publication. A network failure adds nothing because the page is not saved.',
+          )}
         </p>
-        <p className="doc-subtitulo">Por que não somar tudo de uma vez</p>
+        <p className="doc-subtitulo">{t('Por que não somar tudo de uma vez', 'Why not aggregate everything at once?')}</p>
         <p>
-          Uma execução tem limite de sub-requisições e de tempo de processamento. Em vez de tentar
-          baixar 76 páginas de uma vez e falhar, o sistema lê uma por invocação, grava o estado no
-          banco e continua na hora seguinte. O efeito colateral é uma latência de até 19 horas entre
-          a publicação do dado pelo Ministério e a sua atualização no painel — o que é aceitável,
-          porque os microdados de origem são atualizados com periodicidade mensal.
+          {t(
+            'Uma execução tem limite de sub-requisições e de tempo de processamento. Em vez de tentar baixar 76 páginas de uma vez e falhar, o sistema lê uma por invocação, grava o estado no banco e continua na hora seguinte. O efeito colateral é uma latência de até 19 horas entre a publicação do dado pelo Ministério e a sua atualização no painel — o que é aceitável, porque os microdados de origem são atualizados com periodicidade mensal.',
+            'Each run has limits on subrequests and processing time. Instead of trying to download all 76 pages at once and failing, the system reads one per invocation, saves its state in the database, and resumes the following hour. As a result, the dashboard can take up to 19 hours to reflect a Ministry release, which is acceptable because the source records are updated monthly.',
+          )}
         </p>
       </section>
 
@@ -325,47 +454,52 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             04
           </span>
-          <h2 id="coleta-estadual-titulo">Coleta estadual (SES-RJ)</h2>
+          <h2 id="coleta-estadual-titulo">{texto(INDICE[3].titulo)}</h2>
         </header>
         <p>
-          O painel da Secretaria Estadual de Saúde publica o retrato oficial do estado: os totais
-          do ano, os casos por município de residência, a série semanal e os perfis dos casos. Ele
-          não tem API — os totais são textos que a página atualiza, as séries são gráficos e a
-          planilha municipal é um download. A coleta, então, abre a página num navegador a cada
-          três horas e lê o que o site entregaria a qualquer visitante, sem recalcular nada do que
-          a fonte publica.
+          {t(
+            'O painel da Secretaria Estadual de Saúde publica o retrato oficial do estado: os totais do ano, os casos por município de residência, a série semanal e os perfis dos casos. Ele não tem API — os totais são textos que a página atualiza, as séries são gráficos e a planilha municipal é um download. A coleta, então, abre a página num navegador a cada três horas e lê o que o site entregaria a qualquer visitante, sem recalcular nada do que a fonte publica.',
+            'The State Health Department dashboard publishes the official state figures: annual totals, cases by municipality of residence, weekly counts, and case profiles. It has no API: the totals appear as text, the series as charts, and the municipal spreadsheet as a download. Every three hours the collector opens the page in a browser and reads what any visitor would see, without recalculating the published figures.',
+          )}
         </p>
-        <p className="doc-subtitulo">Nada entra sem passar pelas verificações</p>
+        <p className="doc-subtitulo">{t('Nada entra sem passar pelas verificações', 'Every update must pass validation')}</p>
         <ul className="doc-lista">
           <li>
-            Os totais precisam fechar com as classificações publicadas: confirmados, descartados,
-            prováveis e em investigação somam as notificações, e os óbitos não ultrapassam os
-            confirmados.
+            {t(
+              'Os totais precisam fechar com as classificações publicadas: confirmados, descartados, prováveis e em investigação somam as notificações, e os óbitos não ultrapassam os confirmados.',
+              'The totals must reconcile with the published classifications: confirmed, ruled out, probable, and under investigation must add up to all notifications, and deaths cannot exceed confirmed cases.',
+            )}
           </li>
           <li>
-            Município existe na malha do IBGE, sem duplicata, com população e incidência coerentes
-            com os casos publicados.
+            {t(
+              'Município existe na malha do IBGE, sem duplicata, com população e incidência coerentes com os casos publicados.',
+              'Each municipality must exist in the IBGE map data and appear only once, with population and incidence consistent with the published cases.',
+            )}
           </li>
           <li>
-            A série semanal não repete semana, e cada perfil publica valores na unidade que a
-            própria fonte declara.
+            {t(
+              'A série semanal não repete semana, e cada perfil publica valores na unidade que a própria fonte declara.',
+              'The weekly series cannot repeat a week, and each profile must use the unit declared by the source.',
+            )}
           </li>
           <li>
-            A data de atualização é legível e compatível com o relógio, e o ano não publicado é
-            recusado com a lista dos anos disponíveis.
+            {t(
+              'A data de atualização é legível e compatível com o relógio, e o ano não publicado é recusado com a lista dos anos disponíveis.',
+              'The update date must be readable and consistent with the current time. A year that has not been published is rejected, and the available years are listed.',
+            )}
           </li>
         </ul>
         <p>
-          A publicação é atômica por ano: o retrato validado só substitui o anterior se for mais
-          recente, e uma captura que falha em qualquer verificação deixa a última publicação
-          válida no ar. Junto ao retrato ficam gravadas a comparação com o último Sinan íntegro —
-          as duas bases nunca são somadas — e a diferença entre o total estadual e a soma da
-          planilha municipal, que não é atribuída a nenhum município.
+          {t(
+            'A publicação é atômica por ano: o retrato validado só substitui o anterior se for mais recente, e uma captura que falha em qualquer verificação deixa a última publicação válida no ar. Junto ao retrato ficam gravadas a comparação com o último Sinan íntegro — as duas bases nunca são somadas — e a diferença entre o total estadual e a soma da planilha municipal, que não é atribuída a nenhum município.',
+            'Each year’s snapshot is published atomically: a validated snapshot replaces the previous one only if it is newer, and a capture that fails any check leaves the last valid publication in place. The snapshot also records the comparison with the last complete Sinan data — the two are never added together — and the gap between the state total and the sum of the municipal spreadsheet, which is not assigned to any municipality.',
+          )}
         </p>
         <p className="doc-nota">
-          A planilha municipal da SES-RJ cobre parte dos 92 municípios — 23 no recorte de
-          novembro de 2026. Município fora dela aparece no mapa sem cor de caso, não como zero:
-          ausência de dado não é ausência de caso.
+          {t(
+            'A planilha municipal da SES-RJ cobre parte dos 92 municípios — 23 no recorte de novembro de 2026. Município fora dela aparece no mapa sem cor de caso, não como zero: ausência de dado não é ausência de caso.',
+            'The SES-RJ municipal spreadsheet covers only part of the 92 municipalities — 23 in the November 2026 snapshot. Municipalities outside it appear on the map without case shading, not as zero: missing data does not mean there were no cases.',
+          )}
         </p>
       </section>
 
@@ -374,95 +508,127 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             05
           </span>
-          <h2 id="coleta-noticias-titulo">Coleta de notícias</h2>
+          <h2 id="coleta-noticias-titulo">{texto(INDICE[4].titulo)}</h2>
         </header>
         <p>
-          Vinte e quatro fontes são monitoradas, entre agregadores, veículos e canais oficiais. Cada
-          rodada lê oito: os três feeds diretos, a consulta estadual e quatro fontes que giram a cada
-          execução. Assim todas são varridas em cinco rodadas, ou quinze horas, sem estourar o limite
-          de uma execução.
+          {t(
+            'Vinte e quatro fontes são monitoradas, entre agregadores, veículos e canais oficiais. Cada rodada lê oito: os três feeds diretos, a consulta estadual e quatro fontes que giram a cada execução. Assim todas são varridas em cinco rodadas, ou quinze horas, sem estourar o limite de uma execução.',
+            'The dashboard monitors 24 sources, including aggregators, news outlets, and official channels. Each run reads eight: the three direct feeds, the statewide query, and four sources that rotate between runs. That covers every source in five runs, or 15 hours, without exceeding the limit for a single run.',
+          )}
         </p>
 
         <Diagrama
           altura={470}
-          titulo="Figura 2 — Da notícia ao veredito, com as regras antes do modelo"
-          descricao="Fluxo em três raias. As fontes de notícia alimentam uma coleta a cada três horas, que lê oito fontes, descarta o que não fala de mpox no Rio, extrai por heurística e, quando falta município ou total, chama um modelo de linguagem. Depois deduplica por título. Na curadoria, regras determinísticas avaliam o número, um modelo de decisão confirma ou contesta, e o resultado é registrado como confirmada, para revisão ou rejeitada."
+          titulo={t(
+            'Figura 2 — Da notícia ao veredito, com as regras antes do modelo',
+            'Figure 2 — From news to verdict, with rules applied before the model',
+          )}
+          descricao={t(
+            'Fluxo em três raias. As fontes de notícia alimentam uma coleta a cada três horas, que lê oito fontes, descarta o que não fala de mpox no Rio, extrai por heurística e, quando falta município ou total, chama um modelo de linguagem. Depois deduplica por título. Na curadoria, regras determinísticas avaliam o número, um modelo de decisão confirma ou contesta, e o resultado é registrado como confirmada, para revisão ou rejeitada.',
+            'The flow has three lanes. News sources feed a collector that runs every three hours, reading eight sources, dropping anything not about mpox in Rio, extracting data with heuristics, and calling a language model when the municipality or total is missing. It then removes duplicate headlines. During review, deterministic rules assess the number, a decision model confirms or challenges it, and the outcome is recorded as confirmed, for review, or rejected.',
+          )}
         >
-          <Raia y={0} altura={84} titulo="Fontes" />
-          <Raia y={84} altura={216} titulo="Coleta automática" />
-          <Raia y={300} altura={170} titulo="Curadoria" />
+          <Raia y={0} altura={84} titulo={t('Fontes', 'Sources')} />
+          <Raia y={84} altura={216} titulo={t('Coleta automática', 'Automated collection')} />
+          <Raia y={300} altura={170} titulo={t('Curadoria', 'Review')} />
 
-          <Tarefa x={206} y={16} w={136} h={52} linhas={['24 fontes', 'de notícia']} tipo="servico" />
+          <Tarefa x={206} y={16} w={136} h={52} linhas={[t('24 fontes', '24 news'), t('de notícia', 'sources')]} tipo="servico" />
           <Nota
             x={392}
             y={38}
             linhas={[
               'Google News (19) · Bing News (2)',
               'Agência Brasil · G1 Rio · CONASS',
-              '8 por rodada, a cada 3 horas',
+              t('8 por rodada, a cada 3 horas', '8 per run, every 3 hours'),
             ]}
           />
 
-          <Evento cx={124} cy={182} tipo="timer" rotulo="a cada 3 h" />
-          <Tarefa x={206} y={155} linhas={['Ler 8 fontes', 'da rodada']} tipo="servico" />
-          <Gateway cx={424} cy={182} rotulo="É sobre mpox e o Rio?" rotuloAbaixo={false} />
-          <Tarefa x={506} y={155} linhas={['Extração por', 'heurística']} tipo="regra" />
-          <Gateway cx={724} cy={182} rotulo="Faltou município ou total?" rotuloAbaixo={false} />
-          <Tarefa x={656} y={234} w={136} h={52} linhas={['Modelo de linguagem', 'devolve JSON']} tipo="servico" />
-          <Tarefa x={806} y={155} linhas={['Deduplicar por', 'título e URL']} tipo="dados" />
+          <Evento cx={124} cy={182} tipo="timer" rotulo={t('a cada 3 h', 'every 3 h')} />
+          <Tarefa x={206} y={155} linhas={[t('Ler 8 fontes', 'Read 8 sources'), t('da rodada', 'for this run')]} tipo="servico" />
+          <Gateway cx={424} cy={182} rotulo={t('É sobre mpox e o Rio?', 'Mpox in Rio?')} rotuloAbaixo={false} />
+          <Tarefa x={506} y={155} linhas={[t('Extração por', 'Extract using'), t('heurística', 'heuristics')]} tipo="regra" />
+          <Gateway
+            cx={724}
+            cy={182}
+            rotulo={t('Faltou município ou total?', 'Municipality or total missing?')}
+            rotuloAbaixo={false}
+          />
+          <Tarefa
+            x={656}
+            y={234}
+            w={136}
+            h={52}
+            linhas={[t('Modelo de linguagem', 'Language model'), t('devolve JSON', 'returns JSON')]}
+            tipo="servico"
+          />
+          <Tarefa
+            x={806}
+            y={155}
+            linhas={[t('Deduplicar por', 'Remove duplicates'), t('título e URL', 'by headline and URL')]}
+            tipo="dados"
+          />
 
-          <Tarefa x={56} y={358} w={176} linhas={['Regras determinísticas', '9 verificações']} tipo="regra" />
-          <Gateway cx={302} cy={385} rotulo="Reprovada?" rotuloAbaixo={false} />
-          <Tarefa x={372} y={358} w={176} linhas={['Modelo de decisão', 'avalia o número']} tipo="servico" />
-          <Gateway cx={618} cy={385} rotulo="Contradiz a regra?" rotuloAbaixo={false} />
-          <Tarefa x={688} y={335} w={150} h={50} linhas={['Confirmada']} tipo="dados" />
-          <Tarefa x={688} y={394} w={150} h={50} linhas={['Para revisão']} tipo="dados" />
-          <Evento cx={900} cy={385} tipo="fim" rotulo="trilha de auditoria" />
+          <Tarefa
+            x={56}
+            y={358}
+            w={176}
+            linhas={[t('Regras determinísticas', 'Deterministic rules'), t('9 verificações', '9 checks')]}
+            tipo="regra"
+          />
+          <Gateway cx={302} cy={385} rotulo={t('Reprovada?', 'Rejected?')} rotuloAbaixo={false} />
+          <Tarefa
+            x={372}
+            y={358}
+            w={176}
+            linhas={[t('Modelo de decisão', 'Decision model'), t('avalia o número', 'checks the number')]}
+            tipo="servico"
+          />
+          <Gateway cx={618} cy={385} rotulo={t('Contradiz a regra?', 'Conflicts with rules?')} rotuloAbaixo={false} />
+          <Tarefa x={688} y={335} w={150} h={50} linhas={[t('Confirmada', 'Confirmed')]} tipo="dados" />
+          <Tarefa x={688} y={394} w={150} h={50} linhas={[t('Para revisão', 'For review')]} tipo="dados" />
+          <Evento cx={900} cy={385} tipo="fim" rotulo={t('trilha de auditoria', 'audit trail')} />
 
           <Fluxo pontos={[[274, 68], [274, 155]]} tracejado />
           <Fluxo pontos={[[141, 182], [206, 182]]} />
           <Fluxo pontos={[[342, 182], [403, 182]]} />
-          <Fluxo pontos={[[445, 182], [506, 182]]} rotulo="sim" rotuloEm={[475, 172]} />
-          <Fluxo pontos={[[424, 203], [424, 235]]} rotulo="não" rotuloEm={[446, 232]} />
-          <Evento cx={424} cy={256} tipo="fim" rotulo="fora do escopo" />
+          <Fluxo pontos={[[445, 182], [506, 182]]} rotulo={t('sim', 'yes')} rotuloEm={[475, 172]} />
+          <Fluxo pontos={[[424, 203], [424, 235]]} rotulo={t('não', 'no')} rotuloEm={[446, 232]} />
+          <Evento cx={424} cy={256} tipo="fim" rotulo={t('fora do escopo', 'out of scope')} />
           <Fluxo pontos={[[642, 182], [703, 182]]} />
-          <Fluxo pontos={[[745, 182], [806, 182]]} rotulo="não" rotuloEm={[776, 172]} />
-          <Fluxo pontos={[[724, 203], [724, 234]]} rotulo="sim" rotuloEm={[742, 228]} />
+          <Fluxo pontos={[[745, 182], [806, 182]]} rotulo={t('não', 'no')} rotuloEm={[776, 172]} />
+          <Fluxo pontos={[[724, 203], [724, 234]]} rotulo={t('sim', 'yes')} rotuloEm={[742, 228]} />
           <Fluxo pontos={[[792, 260], [874, 260], [874, 209]]} />
           <Fluxo pontos={[[900, 209], [900, 320], [144, 320], [144, 358]]} />
           <Fluxo pontos={[[232, 385], [281, 385]]} />
-          <Fluxo pontos={[[323, 385], [372, 385]]} rotulo="não" rotuloEm={[348, 375]} />
-          <Fluxo pontos={[[302, 406], [302, 431]]} rotulo="sim" rotuloEm={[322, 424]} />
+          <Fluxo pontos={[[323, 385], [372, 385]]} rotulo={t('não', 'no')} rotuloEm={[348, 375]} />
+          <Fluxo pontos={[[302, 406], [302, 431]]} rotulo={t('sim', 'yes')} rotuloEm={[322, 424]} />
           <Evento cx={302} cy={448} tipo="fim" />
           <Fluxo pontos={[[548, 385], [597, 385]]} />
-          <Fluxo pontos={[[639, 385], [660, 385], [660, 360], [688, 360]]} rotulo="não" rotuloEm={[672, 375]} />
-          <Fluxo pontos={[[618, 406], [618, 419], [688, 419]]} rotulo="sim" rotuloEm={[650, 434]} />
+          <Fluxo pontos={[[639, 385], [660, 385], [660, 360], [688, 360]]} rotulo={t('não', 'no')} rotuloEm={[672, 375]} />
+          <Fluxo pontos={[[618, 406], [618, 419], [688, 419]]} rotulo={t('sim', 'yes')} rotuloEm={[650, 434]} />
           <Fluxo pontos={[[838, 360], [900, 360], [900, 368]]} />
           <Fluxo pontos={[[838, 419], [900, 419], [900, 402]]} />
         </Diagrama>
 
         <p>
-          Nenhum total noticiado é somado. O painel guarda, por município, o maior valor já citado,
-          porque boletins subsequentes repetem o acumulado: somar multiplicaria os mesmos casos. O
-          maior valor citado aparece na seção de notícias e no tooltip do mapa, como contexto com
-          fonte e data — cartão e cor não usam notícia: sem registro oficial, o município aparece
-          sem cor de caso, não com o total noticiado.
+          {t(
+            'Nenhum total noticiado é somado. O painel guarda, por município, o maior valor já citado, porque boletins subsequentes repetem o acumulado: somar multiplicaria os mesmos casos. O maior valor citado aparece na seção de notícias e no tooltip do mapa, como contexto com fonte e data — cartão e cor não usam notícia: sem registro oficial, o município aparece sem cor de caso, não com o total noticiado.',
+            'Reported totals are never added together. The dashboard keeps, for each municipality, the highest count cited, because later bulletins repeat the cumulative figure: adding them would count the same cases more than once. That highest reported count appears in the news section and in the map tooltip as context, with its source and date. Cards and colors never use news: without an official record, the municipality appears with no case shading rather than with the reported total.',
+          )}
         </p>
-        <p className="doc-subtitulo">O que a heurística resolve antes do modelo</p>
+        <p className="doc-subtitulo">{t('O que a heurística resolve antes do modelo', 'What the heuristics handle before the model')}</p>
         <p>
-          Reconhecer município, números e natureza no título e no resumo é barato e
-          determinístico. Cada matéria rende até três números: o total acumulado, os casos
-          novos anunciados (inclusive por extenso, como “dois novos casos”) e os suspeitos.
-          O modelo só é chamado quando a regra não encontra o município, o total ou os
-          suspeitos. Isso mantém a maior parte das leituras reprodutível e reduz o custo
-          por decisão.
+          {t(
+            'Reconhecer município, números e natureza no título e no resumo é barato e determinístico. Cada matéria rende até três números: o total acumulado, os casos novos anunciados (inclusive por extenso, como “dois novos casos”) e os suspeitos. O modelo só é chamado quando a regra não encontra o município, o total ou os suspeitos. Isso mantém a maior parte das leituras reprodutível e reduz o custo por decisão.',
+            'Recognizing municipalities, counts, and count types in headlines and summaries is inexpensive and deterministic. Each article yields up to three figures: the cumulative total, newly announced cases (spelled out ones included, such as “two new cases”), and suspected cases. The model is called only when the rules cannot find the municipality, the total, or the suspected cases. This keeps most extractions reproducible and lowers the cost per decision.',
+          )}
         </p>
-        <p className="doc-subtitulo">Linha estadual</p>
+        <p className="doc-subtitulo">{t('Linha estadual', 'Statewide totals')}</p>
         <p>
-          Matéria de âmbito estadual (“o estado soma 418 casos”) não tem município e, por
-          isso, nunca entra em nenhum município — ela forma uma linha própria, o total
-          estadual noticiado, exibido à parte com fonte e data. Somar um total estadual
-          dentro de um município seria atribuir casos a quem não os tem.
+          {t(
+            'Matéria de âmbito estadual (“o estado soma 418 casos”) não tem município e, por isso, nunca entra em nenhum município — ela forma uma linha própria, o total estadual noticiado, exibido à parte com fonte e data. Somar um total estadual dentro de um município seria atribuir casos a quem não os tem.',
+            'A statewide article (“the state totals 418 cases”) has no municipality and therefore never counts toward one. It forms its own line, the reported statewide total, shown separately with its source and date. Adding a statewide total to a municipality would attribute cases to places that do not have them.',
+          )}
         </p>
       </section>
 
@@ -471,68 +637,84 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             06
           </span>
-          <h2 id="processamento-titulo">Processamento</h2>
+          <h2 id="processamento-titulo">{texto(INDICE[5].titulo)}</h2>
         </header>
         <p>
-          Cada registro individual é traduzido em contagens por município. As regras de tradução são
-          as que mudam o resultado, então estão todas declaradas aqui.
+          {t(
+            'Cada registro individual é traduzido em contagens por município. As regras de tradução são as que mudam o resultado, então estão todas declaradas aqui.',
+            'Each individual record is translated into counts by municipality. The translation rules are what change the result, so all of them are declared here.',
+          )}
         </p>
         <div className="doc-duas-colunas">
           <div>
-            <h3>Vínculo municipal</h3>
+            <h3>{t('Vínculo municipal', 'Municipality matching')}</h3>
             <p>
-              O código de residência de seis dígitos é convertido para o código IBGE de sete. Registro
-              cujo código não pertence aos 92 municípios fluminenses continua contando nas
-              notificações do estado, mas não entra em nenhum município.
+              {t(
+                'O código de residência de seis dígitos é convertido para o código IBGE de sete. Registro cujo código não pertence aos 92 municípios fluminenses continua contando nas notificações do estado, mas não entra em nenhum município.',
+                'The six-digit municipality-of-residence code is converted to the seven-digit IBGE code. A record whose code does not belong to one of the 92 municipalities of Rio de Janeiro state still counts toward state notifications, but it is not assigned to any municipality.',
+              )}
             </p>
-            <h3>Classificação final</h3>
+            <h3>{t('Classificação final', 'Final classification')}</h3>
             <p>
-              Um é caso confirmado, dois é descartado, três é provável. Os códigos quatro, cinco, seis
-              e oito entram como sem classificação. Nada é reclassificado pelo painel.
+              {t(
+                'Um é caso confirmado, dois é descartado, três é provável. Os códigos quatro, cinco, seis e oito entram como sem classificação. Nada é reclassificado pelo painel.',
+                'One means confirmed, two discarded, three probable. Codes four, five, six, and eight count as unclassified. The dashboard reclassifies nothing.',
+              )}
             </p>
           </div>
           <div>
-            <h3>Óbito, internação e UTI</h3>
+            <h3>{t('Óbito, internação e UTI', 'Death, hospitalization, and ICU')}</h3>
             <p>
-              Óbito é apenas a evolução um, óbito pelo agravo. Óbito por outra causa não conta.
-              Internação e UTI são contadas <strong>somente entre casos confirmados</strong>: incluir
-              descartados inflava a taxa de 5,2% para 19%, um número que não compara com a
-              literatura.
+              {t('Óbito é apenas a evolução um, óbito pelo agravo. Óbito por outra causa não conta. Internação e UTI são contadas ', 'Death is only outcome one, death from the disease. Death from another cause does not count. Hospitalization and ICU admission are counted ')}
+              <strong>{t('somente entre casos confirmados', 'only among confirmed cases')}</strong>
+              {t(
+                ': incluir descartados inflava a taxa de 5,2% para 19%, um número que não compara com a literatura.',
+                ': including discarded cases inflated the rate from 5.2% to 19%, a number that does not compare with the literature.',
+              )}
             </p>
-            <h3>Oportunidade e semana epidemiológica</h3>
+            <h3>{t('Oportunidade e semana epidemiológica', 'Timeliness and epidemiological week')}</h3>
             <p>
-              A diferença entre notificação e conclusão define se o caso foi encerrado e se foi em até
-              60 dias. Sem data de conclusão, o caso é contado como em aberto.
-            </p>
-            <p>
-              A semana epidemiológica segue a convenção publicada no calendário de notificação do
-              Sinan, do Ministério da Saúde, que diz literalmente: “por convenção internacional as
-              semanas epidemiológicas são contadas de domingo a sábado. A primeira semana do ano é
-              aquela que contém o maior número de dias de janeiro e a última a que contém o maior
-              número de dias de dezembro”.
+              {t(
+                'A diferença entre notificação e conclusão define se o caso foi encerrado e se foi em até 60 dias. Sem data de conclusão, o caso é contado como em aberto.',
+                'The interval between notification and closure determines whether the case was closed and whether it was closed within 60 days. Without a closure date, the case counts as open.',
+              )}
             </p>
             <p>
-              Daí decorrem três consequências que costumam ser lidas errado:
+              {t(
+                'A semana epidemiológica segue a convenção publicada no calendário de notificação do Sinan, do Ministério da Saúde, que diz literalmente: “por convenção internacional as semanas epidemiológicas são contadas de domingo a sábado. A primeira semana do ano é aquela que contém o maior número de dias de janeiro e a última a que contém o maior número de dias de dezembro”.',
+                'Epidemiological weeks follow the convention in the Sinan notification calendar published by the Ministry of Health, which states: “by international convention, epidemiological weeks run from Sunday to Saturday. The first week of the year is the one containing the most days in January, and the last is the one containing the most days in December.”',
+              )}
             </p>
+            <p>{t('Daí decorrem três consequências que costumam ser lidas errado:', 'Three consequences follow, and they are often misread:')}</p>
             <ul className="doc-lista">
               <li>
-                O ano tem <strong>52 ou 53 semanas</strong>. Em 2025 são 53 (a última vai de 28/12/2025
-                a 03/01/2026); em 2026 são 52.
+                {t('O ano tem ', 'A year has ')}
+                <strong>{t('52 ou 53 semanas', '52 or 53 weeks')}</strong>
+                {t(
+                  '. Em 2025 são 53 (a última vai de 28/12/2025 a 03/01/2026); em 2026 são 52.',
+                  '. In 2025 there are 53 (the last runs from December 28, 2025, to January 3, 2026); in 2026 there are 52.',
+                )}
               </li>
               <li>
-                A numeração <strong>não é a da semana ISO 8601</strong>, que começa na segunda-feira.
-                Em 2026, a SE 1 vai de 04/01 a 10/01, enquanto a semana ISO 1 vai de 29/12/2025 a
-                04/01/2026.
+                {t('A numeração ', 'The numbering ')}
+                <strong>{t('não é a da semana ISO 8601', 'is not the ISO 8601 week')}</strong>
+                {t(
+                  ', que começa na segunda-feira. Em 2026, a SE 1 vai de 04/01 a 10/01, enquanto a semana ISO 1 vai de 29/12/2025 a 04/01/2026.',
+                  ', which starts on Monday. In 2026, epidemiological week 1 runs from January 4 to 10, while ISO week 1 runs from December 29, 2025, to January 4, 2026.',
+                )}
               </li>
               <li>
-                Como a semana atravessa o ano, os primeiros dias de janeiro podem pertencer à última
-                semana do ano anterior: 01 a 03/01/2026 são SE 53 de 2025, não SE 1 de 2026.
+                {t(
+                  'Como a semana atravessa o ano, os primeiros dias de janeiro podem pertencer à última semana do ano anterior: 01 a 03/01/2026 são SE 53 de 2025, não SE 1 de 2026.',
+                  'Because a week crosses the year boundary, the first days of January can belong to the previous year’s last week: January 1 to 3, 2026, are epidemiological week 53 of 2025, not week 1 of 2026.',
+                )}
               </li>
             </ul>
             <p>
-              A semana é calculada a partir da data dos primeiros sintomas, com a data de notificação
-              como reserva. A regra é conferida, dia a dia, contra as datas publicadas pelo Ministério
-              da Saúde para 2025 e 2026, e a verificação roda junto com o projeto.
+              {t(
+                'A semana é calculada a partir da data dos primeiros sintomas, com a data de notificação como reserva. A regra é conferida, dia a dia, contra as datas publicadas pelo Ministério da Saúde para 2025 e 2026, e a verificação roda junto com o projeto.',
+                'The week is calculated from the symptom onset date, falling back to the notification date. The rule is checked day by day against the dates published by the Ministry of Health for 2025 and 2026, and the check runs with the project.',
+              )}
             </p>
           </div>
         </div>
@@ -543,61 +725,68 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             07
           </span>
-          <h2 id="estatistica-titulo">Análise estatística</h2>
+          <h2 id="estatistica-titulo">{texto(INDICE[6].titulo)}</h2>
         </header>
         <p>
-          Seis indicadores, cada um com numerador e denominador explícitos. A escolha segue o painel
-          de vigilância descrito em Ferraz et al., <em>Ciência &amp; Saúde Coletiva</em> 2024.
+          {t(
+            'Seis indicadores, cada um com numerador e denominador explícitos. A escolha segue o painel de vigilância descrito em Ferraz et al., ',
+            'Six indicators, each with an explicit numerator and denominator. The choice follows the surveillance dashboard described in Ferraz et al., ',
+          )}
+          <em>Ciência &amp; Saúde Coletiva</em> 2024.
         </p>
         <div className="met-tabela-envolucro">
           <table className="met-tabela">
             <thead>
               <tr>
-                <th scope="col">Indicador</th>
-                <th scope="col">Fórmula</th>
-                <th scope="col">Para que serve</th>
+                <th scope="col">{t('Indicador', 'Indicator')}</th>
+                <th scope="col">{t('Fórmula', 'Formula')}</th>
+                <th scope="col">{t('Para que serve', 'What it is for')}</th>
               </tr>
             </thead>
             <tbody>
               {FORMULAS.map((f) => (
-                <tr key={f.indicador}>
-                  <th scope="row">{f.indicador}</th>
+                <tr key={f.indicador[0]}>
+                  <th scope="row">{texto(f.indicador)}</th>
                   <td>
-                    <code>{f.formula}</code>
-                    <span className="met-denominador">{f.denominador}</span>
+                    <code>{texto(f.formula)}</code>
+                    <span className="met-denominador">{texto(f.denominador)}</span>
                   </td>
-                  <td>{f.serve}</td>
+                  <td>{texto(f.serve)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
-        <p className="doc-subtitulo">Regras de leitura</p>
+        <p className="doc-subtitulo">{t('Regras de leitura', 'Reading rules')}</p>
         <div className="doc-ressalvas">
           <div>
-            <strong>Base pequena não vira percentual</strong>
-            Quando o numerador é menor que 5 ou o denominador menor que 30, a comparação com o estado
-            é substituída por um aviso de base insuficiente. Sem isso, um óbito em 67 casos apareceria
-            como “515% acima do estado”, que lê como alarme e não como incerteza.
+            <strong>{t('Base pequena não vira percentual', 'A small base does not become a percentage')}</strong>
+            {t(
+              'Quando o numerador é menor que 5 ou o denominador menor que 30, a comparação com o estado é substituída por um aviso de base insuficiente. Sem isso, um óbito em 67 casos apareceria como “515% acima do estado”, que lê como alarme e não como incerteza.',
+              'When the numerator is below 5 or the denominator below 30, the comparison with the state is replaced by an insufficient-base notice. Otherwise one death in 67 cases would appear as “515% above the state”, which reads as an alarm rather than as uncertainty.',
+            )}
           </div>
           <div>
-            <strong>Cada métrica tem um sentido</strong>
-            Incidência, letalidade, mortalidade e casos sem classificação são melhores quando menores.
-            Encerramento em 60 dias é melhor quando maior. Internação é apresentada sem juízo de valor.
-            A cor segue o sentido, não a direção da seta.
+            <strong>{t('Cada métrica tem um sentido', 'Each metric has a direction')}</strong>
+            {t(
+              'Incidência, letalidade, mortalidade e casos sem classificação são melhores quando menores. Encerramento em 60 dias é melhor quando maior. Internação é apresentada sem juízo de valor. A cor segue o sentido, não a direção da seta.',
+              'Incidence, case fatality, mortality, and unclassified cases are better when lower. Closure within 60 days is better when higher. Hospitalization is shown without a value judgment. Color follows the direction of better, not the direction of the arrow.',
+            )}
           </div>
           <div>
-            <strong>Nada é estimado</strong>
-            Não há imputação de caso faltante, suavização de série, correção por atraso de notificação
-            nem projeção. Um valor ausente aparece como ausente.
+            <strong>{t('Nada é estimado', 'Nothing is estimated')}</strong>
+            {t(
+              'Não há imputação de caso faltante, suavização de série, correção por atraso de notificação nem projeção. Um valor ausente aparece como ausente.',
+              'There is no imputation of missing cases, no series smoothing, no correction for reporting delay, and no projection. A missing value appears as missing.',
+            )}
           </div>
         </div>
         <p>
-          A população é a do Censo de referência de 2021, usada como denominador fixo. O painel não
-          corrige crescimento populacional nem ajusta por faixa de idade, o que significa que
-          incidência e mortalidade são brutas, comparáveis entre si dentro do estado, mas não com
-          coeficientes ajustados de publicações epidemiológicas.
+          {t(
+            'A população é a do Censo de referência de 2021, usada como denominador fixo. O painel não corrige crescimento populacional nem ajusta por faixa de idade, o que significa que incidência e mortalidade são brutas, comparáveis entre si dentro do estado, mas não com coeficientes ajustados de publicações epidemiológicas.',
+            'Population comes from the 2021 reference census and is used as a fixed denominator. The dashboard does not correct for population growth or adjust by age group, which means incidence and mortality are crude figures: comparable to each other within the state, but not to adjusted coefficients from epidemiological publications.',
+          )}
         </p>
       </section>
 
@@ -606,47 +795,47 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             08
           </span>
-          <h2 id="qualidade-titulo">Controle de qualidade</h2>
+          <h2 id="qualidade-titulo">{texto(INDICE[7].titulo)}</h2>
         </header>
         <p>
-          Todo número extraído de notícia passa por duas instâncias antes de ser publicado. Primeiro
-          as regras determinísticas, que barram o que é impossível. Depois o modelo de decisão, que
-          verifica se o trecho realmente afirma aquele total para aquele município.
+          {t(
+            'Todo número extraído de notícia passa por duas instâncias antes de ser publicado. Primeiro as regras determinísticas, que barram o que é impossível. Depois o modelo de decisão, que verifica se o trecho realmente afirma aquele total para aquele município.',
+            'Every number extracted from news passes two stages before publication. First the deterministic rules, which block what is impossible. Then the decision model, which checks whether the passage really states that total for that municipality.',
+          )}
         </p>
         <ol className="doc-passos">
           {REGRAS.map((r) => (
-            <li key={r}>{r}</li>
+            <li key={r[0]}>{texto(r)}</li>
           ))}
         </ol>
-        <p className="doc-subtitulo">O limite do modelo</p>
+        <p className="doc-subtitulo">{t('O limite do modelo', 'The limit on the model')}</p>
         <p>
-          A confiança final é a média entre a avaliação das regras e a probabilidade informada pelo
-          modelo, acrescida de um pequeno bônus de concordância e limitada a 95%. O modelo nunca
-          promove um número acima do que as regras permitiram. Se ele discordar, o veredito cai para
-          revisão com confiança de no máximo 50%, e o motivo fica registrado. A lógica é assimétrica
-          de propósito: uma alucinação não pode transformar dado ruim em dado confiável.
+          {t(
+            'A confiança final é a média entre a avaliação das regras e a probabilidade informada pelo modelo, acrescida de um pequeno bônus de concordância e limitada a 95%. O modelo nunca promove um número acima do que as regras permitiram. Se ele discordar, o veredito cai para revisão com confiança de no máximo 50%, e o motivo fica registrado. A lógica é assimétrica de propósito: uma alucinação não pode transformar dado ruim em dado confiável.',
+            'Final confidence is the mean of the rule score and the probability reported by the model, plus a small agreement bonus, capped at 95%. The model never raises a number above what the rules allowed. If it disagrees, the verdict falls to review with confidence of at most 50%, and the reason is recorded. The logic is asymmetric on purpose: a hallucination cannot turn bad data into reliable data.',
+          )}
         </p>
         <p>
-          Cada decisão guarda escopo, referência, veredito, confiança, motivo e qual modelo a
-          produziu. A trilha é exposta em <code>/api/decisions</code> e alimenta a seção de confiança
-          dos dados no painel.
+          {t(
+            'Cada decisão guarda escopo, referência, veredito, confiança, motivo e qual modelo a produziu. A trilha é exposta em ',
+            'Each decision stores the scope, reference, verdict, confidence, reason, and which model produced it. The audit trail is exposed at ',
+          )}
+          <code>/api/decisions</code>
+          {t(' e alimenta a seção de confiança dos dados no painel.', ' and feeds the dashboard’s data confidence section.')}
         </p>
-        <p className="doc-subtitulo">Auditoria constante</p>
+        <p className="doc-subtitulo">{t('Auditoria constante', 'Continuous auditing')}</p>
         <p>
-          A cada coleta, o painel relê as matérias recentes com a extração atual e corrige o que
-          mudou — a extração evolui, e uma leitura antiga não pode ficar errada para sempre. Também
-          roda checagens cruzadas que não dependem de matéria nova, como matérias recentes sem
-          nenhum número extraível. Cada achado vira uma decisão de auditoria registrada, de modo
-          que a seção de confiança mostra que a vigilância é contínua, não pontual.
+          {t(
+            'A cada coleta, o painel relê as matérias recentes com a extração atual e corrige o que mudou — a extração evolui, e uma leitura antiga não pode ficar errada para sempre. Também roda checagens cruzadas que não dependem de matéria nova, como matérias recentes sem nenhum número extraível. Cada achado vira uma decisão de auditoria registrada, de modo que a seção de confiança mostra que a vigilância é contínua, não pontual.',
+            'On every collection run, the dashboard re-reads recent articles with the current extraction and corrects what changed — extraction improves, and an old reading cannot stay wrong forever. It also runs cross-checks that do not depend on new articles, such as recent articles with no extractable number. Each finding becomes a recorded audit decision, so the confidence section shows that monitoring is continuous, not occasional.',
+          )}
         </p>
-        <p className="doc-subtitulo">Perfil dos casos</p>
+        <p className="doc-subtitulo">{t('Perfil dos casos', 'Case profile')}</p>
         <p>
-          Sexo e faixa etária vêm só do registro oficial, agregados por município e ano. Notícia
-          não traz esses campos, então a camada de notícias fica de fora desse recorte — forçar
-          a divisão criaria números que não fecham com os cartões. O bloco de perfil declara a
-          origem no título. Ao lado dele, o bloco de indicadores da SES-RJ reproduz os agregados
-          como a própria fonte os publica, sem recálculo; cada grupo que é um painel estático do
-          boletim aparece marcado como recorte da fonte, porque não acompanha o filtro de ano.
+          {t(
+            'Sexo e faixa etária vêm só do registro oficial, agregados por município e ano. Notícia não traz esses campos, então a camada de notícias fica de fora desse recorte — forçar a divisão criaria números que não fecham com os cartões. O bloco de perfil declara a origem no título. Ao lado dele, o bloco de indicadores da SES-RJ reproduz os agregados como a própria fonte os publica, sem recálculo; cada grupo que é um painel estático do boletim aparece marcado como recorte da fonte, porque não acompanha o filtro de ano.',
+            'Sex and age group come only from official records, aggregated by municipality and year. News does not carry those fields, so the news layer stays out of this breakdown — forcing the split would create numbers that do not add up to the cards. The profile block names its source in the heading. Next to it, the SES-RJ indicator block reproduces aggregates exactly as the source publishes them, without recalculation; every group that is a static bulletin panel is marked as a source snapshot because it does not follow the year filter.',
+          )}
         </p>
       </section>
 
@@ -655,43 +844,37 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             09
           </span>
-          <h2 id="apresentacao-titulo">Apresentação</h2>
+          <h2 id="apresentacao-titulo">{texto(INDICE[8].titulo)}</h2>
         </header>
         <p>
-          A interface não recalcula nada. Toda agregação acontece no servidor, e o navegador recebe o
-          painel já montado, com filtro opcional por município. Clicar em um município refaz a
-          consulta no servidor em vez de filtrar no cliente, o que mantém uma única fonte de verdade
-          para os números.
+          {t(
+            'A interface não recalcula nada. Toda agregação acontece no servidor, e o navegador recebe o painel já montado, com filtro opcional por município. Clicar em um município refaz a consulta no servidor em vez de filtrar no cliente, o que mantém uma única fonte de verdade para os números.',
+            'The interface recalculates nothing. All aggregation happens on the server, and the browser receives the dashboard already assembled, with an optional municipality filter. Clicking a municipality issues a new server query instead of filtering on the client, which keeps a single source of truth for the numbers.',
+          )}
         </p>
         <p>
-          Os cartões do panorama mostram um número por indicador, cada um com a fonte e a data ao
-          lado, preferindo a publicação da SES-RJ. Abaixo deles, a nota de cobertura diz quantos
-          municípios a planilha estadual resolve, quanto ela soma do total e quantos casos ficam
-          sem município atribuível; um registro de fontes mostra a idade da última captura e avisa
-          quando ela passa de 48 horas.
+          {t(
+            'Os cartões do panorama mostram um número por indicador, cada um com a fonte e a data ao lado, preferindo a publicação da SES-RJ. Abaixo deles, a nota de cobertura diz quantos municípios a planilha estadual resolve, quanto ela soma do total e quantos casos ficam sem município atribuível; um registro de fontes mostra a idade da última captura e avisa quando ela passa de 48 horas.',
+            'The overview cards show one number per indicator, each with its source and date alongside, preferring the SES-RJ publication. Below them, the coverage note says how many municipalities the state spreadsheet resolves, how much of the total it sums, and how many cases remain without an attributable municipality; a source log shows the age of the last capture and warns when it passes 48 hours.',
+          )}
         </p>
         <div className="doc-duas-colunas">
           <div>
-            <h3>Mapa</h3>
+            <h3>{t('Mapa', 'Map')}</h3>
             <p>
-              Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: a
-              publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados
-              na legenda. Notícia não colore município — ela aparece no tooltip, com o seu total, e
-              serve de contexto, não de dado oficial. Município ausente da planilha estadual fica
-              tracejado, sem cor de caso: ausência de dado não é ausência de caso. Os nomes
-              são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada
-              município é posicionado no centro do maior círculo inscrito na sua área — o que evita,
-              por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.
+              {t(
+                'Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: a publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados na legenda. Notícia não colore município — ela aparece no tooltip, com o seu total, e serve de contexto, não de dado oficial. Município ausente da planilha estadual fica tracejado, sem cor de caso: ausência de dado não é ausência de caso. Os nomes são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada município é posicionado no centro do maior círculo inscrito na sua área — o que evita, por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.',
+                'Municipalities are filled by official confirmed cases in five bands: the SES-RJ publication when it exists, e-SUS Sinan otherwise, always identified in the legend. News never colors a municipality — it appears in the tooltip with its total and serves as context, not as official data. A municipality missing from the state spreadsheet is drawn with a dashed border and no case shading: missing data is not an absence of cases. Names are drawn by the dashboard itself, with collision detection, and each municipality label sits at the center of the largest circle inscribed in its area — which prevents, for example, the capital’s label from falling inside Guanabara Bay.',
+              )}
             </p>
           </div>
           <div>
-            <h3>Custo e resiliência</h3>
+            <h3>{t('Custo e resiliência', 'Cost and resilience')}</h3>
             <p>
-              As respostas da API ficam em cache de borda por cinco minutos e o cliente consulta a
-              cada três minutos, pausando quando a aba está oculta e recuando progressivamente em caso
-              de falha. Página e arquivos estáticos não passam pelo servidor de aplicação, então o
-              painel continua abrindo mesmo se a cota de requisições se esgotar — nesse caso apenas os
-              números param de atualizar até o dia seguinte.
+              {t(
+                'As respostas da API ficam em cache de borda por cinco minutos e o cliente consulta a cada três minutos, pausando quando a aba está oculta e recuando progressivamente em caso de falha. Página e arquivos estáticos não passam pelo servidor de aplicação, então o painel continua abrindo mesmo se a cota de requisições se esgotar — nesse caso apenas os números param de atualizar até o dia seguinte.',
+                'API responses are cached at the edge for five minutes and the client polls every three minutes, pausing while the tab is hidden and backing off progressively on failure. The page and static files bypass the application server, so the dashboard keeps loading even if the request quota runs out — in that case only the numbers stop updating until the next day.',
+              )}
             </p>
           </div>
         </div>
@@ -702,40 +885,43 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             10
           </span>
-          <h2 id="modelos-titulo">Modelos de IA</h2>
+          <h2 id="modelos-titulo">{texto(INDICE[9].titulo)}</h2>
         </header>
         <p>
-          Dois papéis usam modelos de linguagem, e ambos são de leitura, não de redação. Nenhum texto
-          publicado no painel é escrito por modelo, e nenhum número é definido por ele.
+          {t(
+            'Dois papéis usam modelos de linguagem, e ambos são de leitura, não de redação. Nenhum texto publicado no painel é escrito por modelo, e nenhum número é definido por ele.',
+            'Two roles use language models, and both are for reading, not writing. No text published on the dashboard is written by a model, and no number is set by one.',
+          )}
         </p>
         <div className="met-tabela-envolucro">
           <table className="met-tabela">
             <thead>
               <tr>
-                <th scope="col">Papel</th>
-                <th scope="col">Modelo</th>
-                <th scope="col">Laboratório</th>
-                <th scope="col">O que faz</th>
+                <th scope="col">{t('Papel', 'Role')}</th>
+                <th scope="col">{t('Modelo', 'Model')}</th>
+                <th scope="col">{t('Laboratório', 'Lab')}</th>
+                <th scope="col">{t('O que faz', 'What it does')}</th>
               </tr>
             </thead>
             <tbody>
               {MODELOS.map((m) => (
-                <tr key={m.papel}>
-                  <th scope="row">{m.papel}</th>
+                <tr key={m.papel[0]}>
+                  <th scope="row">{texto(m.papel)}</th>
                   <td>
                     <code>{m.modelo}</code>
                   </td>
-                  <td>{m.laboratorio}</td>
-                  <td>{m.faz}</td>
+                  <td>{texto(m.laboratorio)}</td>
+                  <td>{texto(m.faz)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
         <p className="doc-nota">
-          Os modelos de reserva existem porque a indisponibilidade de um modelo não pode interromper
-          a coleta de um painel de saúde pública. Quando todos falham, a coleta continua com o
-          resultado das regras, e o campo que registra qual modelo decidiu mostra exatamente isso.
+          {t(
+            'Os modelos de reserva existem porque a indisponibilidade de um modelo não pode interromper a coleta de um painel de saúde pública. Quando todos falham, a coleta continua com o resultado das regras, e o campo que registra qual modelo decidiu mostra exatamente isso.',
+            'Fallback models exist because a model outage cannot interrupt collection for a public health dashboard. When all of them fail, collection continues with the rules’ result, and the field that records which model decided shows exactly that.',
+          )}
         </p>
       </section>
 
@@ -744,53 +930,90 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             11
           </span>
-          <h2 id="limitacoes-titulo">Limitações</h2>
+          <h2 id="limitacoes-titulo">{texto(INDICE[10].titulo)}</h2>
         </header>
-        <p>O que o painel não faz é parte da metodologia, não uma omissão.</p>
+        <p>
+          {t(
+            'O que o painel não faz é parte da metodologia, não uma omissão.',
+            'What the dashboard does not do is part of the methodology, not an omission.',
+          )}
+        </p>
         <ul className="doc-lista">
           <li>
-            <strong>Não há recorte por bairro.</strong> Os microdados oficiais trazem apenas o
-            município de residência. Ao ampliar até o nível de rua, o mapa mostra bairros do
-            OpenStreetMap como referência geográfica, sem cor por casos.
+            <strong>{t('Não há recorte por bairro.', 'There is no neighborhood breakdown.')}</strong>{' '}
+            {t(
+              'Os microdados oficiais trazem apenas o município de residência. Ao ampliar até o nível de rua, o mapa mostra bairros do OpenStreetMap como referência geográfica, sem cor por casos.',
+              'The official records carry only the municipality of residence. When zoomed to street level, the map shows OpenStreetMap neighborhoods as geographic reference, with no case shading.',
+            )}
           </li>
           <li>
-            <strong>Residência não é local de infecção.</strong> Um caso notificado no Rio pode ter
-            sido infectado em outro município ou em outro estado.
+            <strong>{t('Residência não é local de infecção.', 'Residence is not the place of infection.')}</strong>{' '}
+            {t(
+              'Um caso notificado no Rio pode ter sido infectado em outro município ou em outro estado.',
+              'A case notified in Rio may have been infected in another municipality or another state.',
+            )}
           </li>
           <li>
-            <strong>Notícia não é fonte oficial.</strong> A camada noticiosa tem veredito e confiança
-            próprios e nunca é somada a total algum.
+            <strong>{t('Notícia não é fonte oficial.', 'News is not an official source.')}</strong>{' '}
+            {t(
+              'A camada noticiosa tem veredito e confiança próprios e nunca é somada a total algum.',
+              'The news layer has its own verdicts and confidence and is never added to any total.',
+            )}
           </li>
           <li>
-            <strong>A planilha municipal da SES-RJ não cobre o estado inteiro.</strong> Município
-            fora dela aparece sem cor de caso, e a diferença entre o total estadual e a soma
-            municipal fica sem atribuição.
+            <strong>
+              {t(
+                'A planilha municipal da SES-RJ não cobre o estado inteiro.',
+                'The SES-RJ municipal spreadsheet does not cover the whole state.',
+              )}
+            </strong>{' '}
+            {t(
+              'Município fora dela aparece sem cor de caso, e a diferença entre o total estadual e a soma municipal fica sem atribuição.',
+              'A municipality outside it appears without case shading, and the difference between the state total and the municipal sum stays unassigned.',
+            )}
           </li>
           <li>
-            <strong>Parte dos painéis do boletim é estática.</strong> Os grupos marcados como
-            recorte da fonte não acompanham o filtro de ano.
+            <strong>{t('Parte dos painéis do boletim é estática.', 'Some bulletin panels are static.')}</strong>{' '}
+            {t(
+              'Os grupos marcados como recorte da fonte não acompanham o filtro de ano.',
+              'Groups marked as source snapshots do not follow the year filter.',
+            )}
           </li>
           <li>
-            <strong>Subnotificação e atraso de digitação existem.</strong> O painel reflete o que foi
-            digitado no sistema oficial, não a ocorrência real.
+            <strong>
+              {t('Subnotificação e atraso de digitação existem.', 'Underreporting and reporting delays exist.')}
+            </strong>{' '}
+            {t(
+              'O painel reflete o que foi digitado no sistema oficial, não a ocorrência real.',
+              'The dashboard reflects what was entered in the official system, not what actually occurred.',
+            )}
           </li>
           <li>
-            <strong>A varredura leva cerca de 19 horas.</strong> Entre a publicação do dado pelo
-            Ministério e a atualização no painel há essa defasagem.
+            <strong>{t('A varredura leva cerca de 19 horas.', 'A scan takes about 19 hours.')}</strong>{' '}
+            {t(
+              'Entre a publicação do dado pelo Ministério e a atualização no painel há essa defasagem.',
+              'That lag sits between the Ministry’s release and the dashboard update.',
+            )}
           </li>
           <li>
-            <strong>A série é substituída a cada varredura.</strong> O painel guarda o retrato mais
-            recente, não um histórico de versões do mesmo dado.
+            <strong>{t('A série é substituída a cada varredura.', 'The series is replaced on every scan.')}</strong>{' '}
+            {t(
+              'O painel guarda o retrato mais recente, não um histórico de versões do mesmo dado.',
+              'The dashboard keeps the most recent snapshot, not a version history of the same data.',
+            )}
           </li>
           <li>
-            <strong>Incidência e mortalidade são brutas.</strong> Não há ajuste por idade nem
-            padronização, o que limita a comparação com coeficientes de publicações epidemiológicas.
+            <strong>{t('Incidência e mortalidade são brutas.', 'Incidence and mortality are crude.')}</strong>{' '}
+            {t(
+              'Não há ajuste por idade nem padronização, o que limita a comparação com coeficientes de publicações epidemiológicas.',
+              'There is no age adjustment or standardization, which limits comparison with coefficients from epidemiological publications.',
+            )}
           </li>
         </ul>
       </section>
 
       <section className="doc-fontes" aria-labelledby="referencias-titulo">
-        <h2 id="referencias-titulo">Referências</h2>
+        <h2 id="referencias-titulo">{t('Referências', 'References')}</h2>
         <ul>
           <li>
             <a
@@ -800,7 +1023,7 @@ export default function Metodologia() {
             >
               Mpox
             </a>
-            <span>Ministério da Saúde</span>
+            <span>{t('Ministério da Saúde', 'Ministry of Health')}</span>
           </li>
           <li>
             <a
@@ -808,15 +1031,20 @@ export default function Metodologia() {
               target="_blank"
               rel="noopener"
             >
-              API de dados abertos — vigilância de mpox
+              {t('API de dados abertos — vigilância de mpox', 'Open data API — mpox surveillance')}
             </a>
-            <span>Ministério da Saúde</span>
+            <span>{t('Ministério da Saúde', 'Ministry of Health')}</span>
           </li>
           <li>
             <a href="https://cisshiny.saude.rj.gov.br/mpox/" target="_blank" rel="noopener">
-              Painel de Monitoramento de mpox
+              {t('Painel de Monitoramento de mpox', 'Painel de Monitoramento de mpox')}
             </a>
-            <span>Secretaria de Estado de Saúde do Rio de Janeiro</span>
+            <span>
+              {t(
+                'Secretaria de Estado de Saúde do Rio de Janeiro',
+                'Rio de Janeiro State Health Department',
+              )}
+            </span>
           </li>
           <li>
             <a
@@ -824,9 +1052,12 @@ export default function Metodologia() {
               target="_blank"
               rel="noopener"
             >
-              Nota Técnica nº 29/2024-DATHI/SVSA/MS
+              {t(
+                'Nota Técnica nº 29/2024-DATHI/SVSA/MS',
+                'Technical Note No. 29/2024-DATHI/SVSA/MS (in Portuguese)',
+              )}
             </a>
-            <span>Ministério da Saúde</span>
+            <span>{t('Ministério da Saúde', 'Ministry of Health')}</span>
           </li>
           <li>
             <span className="met-referencia">
@@ -836,14 +1067,16 @@ export default function Metodologia() {
           </li>
           <li>
             <a href="https://www.ibge.gov.br/" target="_blank" rel="noopener">
-              População residente e malha municipal
+              {t('População residente e malha municipal', 'Resident population and municipal boundaries')}
             </a>
             <span>IBGE</span>
           </li>
         </ul>
         <p className="doc-rodape">
-          Esta página descreve o comportamento do sistema em produção. Quando uma regra de coleta,
-          cálculo ou auditoria muda, ela muda aqui na mesma alteração.
+          {t(
+            'Esta página descreve o comportamento do sistema em produção. Quando uma regra de coleta, cálculo ou auditoria muda, ela muda aqui na mesma alteração.',
+            'This page describes how the system behaves in production. When a collection, calculation, or audit rule changes, it changes here in the same edit.',
+          )}
         </p>
       </section>
     </div>

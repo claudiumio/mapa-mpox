@@ -1,5 +1,6 @@
 import type { Painel } from '../types';
 import { desdeQuando } from '../format';
+import { useIdioma } from '../idioma';
 
 interface Props {
   painel: Painel | null;
@@ -7,6 +8,7 @@ interface Props {
 
 /** Estado compacto das duas alimentações: dados oficiais e rede de notícias. */
 export default function StatusColeta({ painel }: Props) {
+  const { idioma, t } = useIdioma();
   const oficial = painel?.oficial;
   const estadoOficial = oficial?.estado;
   const progresso = oficial?.progresso;
@@ -29,23 +31,23 @@ export default function StatusColeta({ painel }: Props) {
   return (
     <section className="card">
       <h2>
-        Como este painel é alimentado
+        {t('Como este painel é alimentado', 'How this dashboard is fed')}
       </h2>
-      <p className="dica">sem lançamento manual — tudo coletado de fontes públicas</p>
+      <p className="dica">{t('sem lançamento manual — tudo coletado de fontes públicas', 'no manual entry — everything is collected from public sources')}</p>
 
       <div className="bloco-fonte-dados">
         <span className={`marcador ${classeOficial}`} />
         <div className="bloco-conteudo">
-          <div className="bloco-titulo">Dados oficiais — e-SUS Sinan</div>
+          <div className="bloco-titulo">{t('Dados oficiais — e-SUS Sinan', 'Official data — e-SUS Sinan')}</div>
           <div className="bloco-sub">
             {estadoOficial
-              ? `Ministério da Saúde · ${estadoOficial.notificacoes.toLocaleString('pt-BR')} notificações no RJ · atualizado ${desdeQuando(estadoOficial.concluidaEm)}`
-              : 'primeira sincronização em andamento'}
+              ? `${t('Ministério da Saúde', 'Ministry of Health')} · ${estadoOficial.notificacoes.toLocaleString(idioma)} ${t('notificações no RJ', 'notifications in Rio de Janeiro')} · ${t('atualizado', 'updated')} ${desdeQuando(estadoOficial.concluidaEm, idioma)}`
+              : t('primeira sincronização em andamento', 'initial sync in progress')}
             {estadoOficial && estadoOficial.comLacunas > 0 && (
-              <span className="selo-parcial">com lacunas</span>
+              <span className="selo-parcial">{t('com lacunas', 'with gaps')}</span>
             )}
           </div>
-          <div className="bloco-sub">sincronização automática a cada 1 h</div>
+          <div className="bloco-sub">{t('sincronização automática a cada 1 h', 'automatic sync every 1 h')}</div>
           {progresso && (
             <div className="barra-progresso">
               <div
@@ -54,7 +56,10 @@ export default function StatusColeta({ painel }: Props) {
                   transform: `scaleX(${Math.min(1, (progresso.pagina + 1) / (progresso.paginasAprox || 76)).toFixed(3)})`,
                 }}
               />
-              <small>varredura da base nacional: página {progresso.pagina + 1} de ~{progresso.paginasAprox || 76}</small>
+              <small>
+                {t('varredura da base nacional: página', 'national database scan: page')} {progresso.pagina + 1}{' '}
+                {t('de', 'of')} ~{progresso.paginasAprox || 76}
+              </small>
             </div>
           )}
         </div>
@@ -63,25 +68,28 @@ export default function StatusColeta({ painel }: Props) {
       <div className="bloco-fonte-dados">
         <span className={`marcador ${classeNoticias}`} />
         <div className="bloco-conteudo">
-          <div className="bloco-titulo">Notícias e boletins</div>
+          <div className="bloco-titulo">{t('Notícias e boletins', 'News and bulletins')}</div>
           <div className="bloco-sub">
             {execucao
-              ? `${noticias} notícias · ${boletins} boletins · coleta ${desdeQuando(execucao.finalizada_em ?? execucao.iniciada_em)}`
-              : 'primeira coleta em andamento'}
+              ? `${noticias} ${t('notícias', 'news items')} · ${boletins} ${t('boletins', 'bulletins')} · ${t('coleta', 'collection')} ${desdeQuando(execucao.finalizada_em ?? execucao.iniciada_em, idioma)}`
+              : t('primeira coleta em andamento', 'initial collection in progress')}
           </div>
-          <div className="bloco-sub">coleta automática a cada 3 h</div>
+          <div className="bloco-sub">{t('coleta automática a cada 3 h', 'automatic collection every 3 h')}</div>
           {execucao && execucao.fontes_erro > 0 && (
             <div className="bloco-sub">
-              última rodada: {execucao.fontes_ok} de {execucao.fontes_ok + execucao.fontes_erro} fontes
-              responderam, {execucao.fontes_erro} falharam
-              <span className="selo-parcial">coleta parcial</span>
+              {t('última rodada', 'last run')}: {execucao.fontes_ok} {t('de', 'of')}{' '}
+              {execucao.fontes_ok + execucao.fontes_erro} {t('fontes responderam', 'sources responded')},{' '}
+              {execucao.fontes_erro} {t('falharam', 'failed')}
+              <span className="selo-parcial">{t('coleta parcial', 'partial collection')}</span>
             </div>
           )}
         </div>
       </div>
 
       <details className="fontes">
-        <summary>Fontes monitoradas ({fontes.length})</summary>
+        <summary>
+          {t('Fontes monitoradas', 'Monitored sources')} ({fontes.length})
+        </summary>
         <ul className="fontes-lista">
           {fontes.map((f) => (
             <li key={f.id}>

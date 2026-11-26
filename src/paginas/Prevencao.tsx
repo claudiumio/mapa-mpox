@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import IndicePagina from '../components/IndicePagina';
+import { useIdioma } from '../idioma';
 
 /**
  * Página de prevenção. Todo o conteúdo vem de documentos oficiais: a FAQ e a
@@ -35,14 +36,14 @@ function Fonte({ children }: { children: React.ReactNode }) {
 }
 
 const INDICE = [
-  { id: 'transmissao', titulo: 'Como o vírus passa' },
-  { id: 'dia-a-dia', titulo: 'Proteção no dia a dia' },
-  { id: 'casa', titulo: 'Cuidar de alguém em casa' },
-  { id: 'sintomas', titulo: 'Se você tem sintomas' },
-  { id: 'vacinacao', titulo: 'Vacinação' },
-  { id: 'risco', titulo: 'Quem tem maior risco' },
-  { id: 'tratamento', titulo: 'Tratamento' },
-  { id: 'onde', titulo: 'Onde procurar no Rio' },
+  { id: 'transmissao', pt: 'Como o vírus passa', en: 'How the virus spreads' },
+  { id: 'dia-a-dia', pt: 'Proteção no dia a dia', en: 'Everyday protection' },
+  { id: 'casa', pt: 'Cuidar de alguém em casa', en: 'Caring for someone at home' },
+  { id: 'sintomas', pt: 'Se você tem sintomas', en: 'If you have symptoms' },
+  { id: 'vacinacao', pt: 'Vacinação', en: 'Vaccination' },
+  { id: 'risco', pt: 'Quem tem maior risco', en: 'Who is at higher risk' },
+  { id: 'tratamento', pt: 'Tratamento', en: 'Treatment' },
+  { id: 'onde', pt: 'Onde procurar no Rio', en: 'Where to get help in Rio' },
 ];
 
 const FONTES = [
@@ -79,271 +80,455 @@ const FONTES = [
 ];
 
 export default function Prevencao() {
+  const { t } = useIdioma();
+
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
 
+  const indice = INDICE.map(({ id, pt, en }) => ({ id, titulo: t(pt, en) }));
+
   return (
     <div className="pagina prevencao">
       <section className="abertura abertura-compacta">
-        <p className="abertura-etiqueta">Proteção e prevenção</p>
-        <h1>Como se proteger da mpox</h1>
+        <p className="abertura-etiqueta">{t('Proteção e prevenção', 'Protection and prevention')}</p>
+        <h1>{t('Como se proteger da mpox', 'How to protect yourself from mpox')}</h1>
         <p className="abertura-lede">
-          Esta página reúne apenas orientações do Ministério da Saúde, de notas técnicas federais e
-          da Fiocruz. Cada bloco informa o documento de onde saiu, para que qualquer pessoa possa
-          conferir na fonte.
+          {t(
+            'Esta página reúne apenas orientações do Ministério da Saúde, de notas técnicas federais e da Fiocruz. Cada bloco informa o documento de onde saiu, para que qualquer pessoa possa conferir na fonte.',
+            'This page only gathers guidance from the Brazilian Ministry of Health, federal technical notes and Fiocruz. Each section names the document it came from, so anyone can check it at the source.',
+          )}
         </p>
         <p className="doc-aviso">
-          Material informativo. Não substitui avaliação médica. Com sintomas, procure uma unidade de
-          saúde.
+          {t(
+            'Material informativo. Não substitui avaliação médica. Com sintomas, procure uma unidade de saúde.',
+            'Informational material. It does not replace a medical assessment. If you have symptoms, seek a health facility.',
+          )}
         </p>
       </section>
 
-      <IndicePagina itens={INDICE} rotulo="Seções desta página" />
+      <IndicePagina itens={indice} rotulo={t('Seções desta página', 'Sections on this page')} />
 
-      <Secao id="transmissao" numero="01" titulo="Como o vírus passa">
+      <Secao id="transmissao" numero="01" titulo={t('Como o vírus passa', 'How the virus spreads')}>
         <p>
-          A via principal é o <strong>contato físico próximo e direto</strong>, pele a pele, com as
-          lesões, a pele, as secreções e os fluidos corporais de quem está infectado, como o pus e o
-          sangue das lesões. Isso inclui o contato íntimo durante as relações sexuais. Lesões na boca
-          também são infectantes, o que significa que o vírus pode passar pela saliva.
+          {t('A via principal é o ', 'The main route is ')}
+          <strong>{t('contato físico próximo e direto', 'close, direct physical contact')}</strong>
+          {t(
+            ', pele a pele, com as lesões, a pele, as secreções e os fluidos corporais de quem está infectado, como o pus e o sangue das lesões. Isso inclui o contato íntimo durante as relações sexuais. Lesões na boca também são infectantes, o que significa que o vírus pode passar pela saliva.',
+            ', skin to skin, with the lesions, skin, secretions and body fluids of an infected person, such as the pus and blood from the lesions. This includes intimate contact during sex. Lesions in the mouth are also infectious, which means the virus can pass through saliva.',
+          )}
         </p>
-        <p className="doc-subtitulo">Outras formas de transmissão</p>
+        <p className="doc-subtitulo">
+          {t('Outras formas de transmissão', 'Other routes of transmission')}
+        </p>
         <ul className="doc-lista">
-          <li>Objetos recentemente contaminados, como roupas, toalhas, roupa de cama, utensílios e pratos.</li>
-          <li>Gotículas respiratórias, em contato próximo e prolongado com a pessoa doente.</li>
-          <li>Contato com animais infectados.</li>
+          <li>
+            {t(
+              'Objetos recentemente contaminados, como roupas, toalhas, roupa de cama, utensílios e pratos.',
+              'Recently contaminated objects, such as clothing, towels, bedding, utensils and dishes.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Gotículas respiratórias, em contato próximo e prolongado com a pessoa doente.',
+              'Respiratory droplets, during close and prolonged contact with the sick person.',
+            )}
+          </li>
+          <li>{t('Contato com animais infectados.', 'Contact with infected animals.')}</li>
         </ul>
         <div className="doc-ressalvas">
           <div>
-            <strong>Não é transmitida pelo ar a longa distância</strong>, como a covid-19. A via
-            principal é o contato próximo, especialmente pele a pele.
+            <strong>
+              {t('Não é transmitida pelo ar a longa distância', 'It is not transmitted through the air over long distances')}
+            </strong>
+            {t(
+              ', como a covid-19. A via principal é o contato próximo, especialmente pele a pele.',
+              ', as covid-19 is. The main route is close contact, especially skin to skin.',
+            )}
           </div>
           <div>
-            <strong>Não é uma IST.</strong> Pode passar durante o sexo, mas também pelo contato pele a
-            pele em outras situações e por objetos contaminados.
+            <strong>{t('Não é uma IST.', 'It is not an STI.')}</strong>{' '}
+            {t(
+              'Pode passar durante o sexo, mas também pelo contato pele a pele em outras situações e por objetos contaminados.',
+              'It can pass during sex, but also through skin-to-skin contact in other situations and through contaminated objects.',
+            )}
           </div>
           <div>
-            <strong>A camisinha não protege completamente</strong>, porque o vírus pode estar em
-            áreas da pele que o preservativo não cobre.
+            <strong>{t('A camisinha não protege completamente', 'Condoms do not fully protect you')}</strong>
+            {t(
+              ', porque o vírus pode estar em áreas da pele que o preservativo não cobre.',
+              ', because the virus can be on areas of skin that a condom does not cover.',
+            )}
           </div>
         </div>
         <p>
-          O período de transmissão começa com o aparecimento dos sinais e sintomas e vai até a
-          erupção de pele ter cicatrizado completamente.
+          {t(
+            'O período de transmissão começa com o aparecimento dos sinais e sintomas e vai até a erupção de pele ter cicatrizado completamente.',
+            'The transmission period starts with the onset of signs and symptoms and lasts until the skin rash has healed completely.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em>; Nota Técnica nº 29/2024-DATHI/SVSA/MS.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>;{' '}
+          {t('Nota Técnica nº 29/2024-DATHI/SVSA/MS.', 'Technical Note No. 29/2024-DATHI/SVSA/MS.')}
         </Fonte>
       </Secao>
 
-      <Secao id="dia-a-dia" numero="02" titulo="Proteção no dia a dia">
-        <p>O Ministério da Saúde resume a proteção individual em seis hábitos.</p>
+      <Secao id="dia-a-dia" numero="02" titulo={t('Proteção no dia a dia', 'Everyday protection')}>
+        <p>
+          {t(
+            'O Ministério da Saúde resume a proteção individual em seis hábitos.',
+            'The Ministry of Health sums up individual protection in six habits.',
+          )}
+        </p>
         <ol className="doc-passos">
-          <li>Evite contato com pessoas com suspeita ou confirmação da doença.</li>
           <li>
-            Não toque em lesões, crostas, roupas, toalhas ou lençóis de quem está doente.
+            {t(
+              'Evite contato com pessoas com suspeita ou confirmação da doença.',
+              'Avoid contact with people with suspected or confirmed mpox.',
+            )}
           </li>
-          <li>Não compartilhe objetos de uso pessoal.</li>
-          <li>Lave as mãos com frequência, com água e sabão ou álcool em gel.</li>
-          <li>Procure atendimento ao apresentar sintomas e siga as orientações de isolamento.</li>
-          <li>Vacine-se, se estiver entre os públicos recomendados.</li>
+          <li>
+            {t(
+              'Não toque em lesões, crostas, roupas, toalhas ou lençóis de quem está doente.',
+              "Do not touch the lesions, scabs, clothing, towels or sheets of someone who is sick.",
+            )}
+          </li>
+          <li>{t('Não compartilhe objetos de uso pessoal.', 'Do not share personal items.')}</li>
+          <li>
+            {t(
+              'Lave as mãos com frequência, com água e sabão ou álcool em gel.',
+              'Wash your hands often, with soap and water or hand gel.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Procure atendimento ao apresentar sintomas e siga as orientações de isolamento.',
+              'Seek care when symptoms appear and follow the isolation guidance.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Vacine-se, se estiver entre os públicos recomendados.',
+              'Get vaccinated if you are in one of the recommended groups.',
+            )}
+          </li>
         </ol>
         <p>
-          Aglomerações favorecem a proximidade e o contato pele a pele. Por isso devem ser evitadas
-          por quem tem suspeita ou confirmação da doença e também por seus contatos.
+          {t(
+            'Aglomerações favorecem a proximidade e o contato pele a pele. Por isso devem ser evitadas por quem tem suspeita ou confirmação da doença e também por seus contatos.',
+            'Crowded places encourage closeness and skin-to-skin contact. That is why they should be avoided by people with suspected or confirmed mpox and by their contacts.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em>, resposta a “Como me proteger no dia a dia?”.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>,{' '}
+          {t(
+            'resposta a “Como me proteger no dia a dia?”.',
+            'answer to “How do I protect myself in daily life?”.',
+          )}
         </Fonte>
       </Secao>
 
-      <Secao id="casa" numero="03" titulo="Cuidar de alguém em casa">
+      <Secao id="casa" numero="03" titulo={t('Cuidar de alguém em casa', 'Caring for someone at home')}>
         <p>
-          Quando o cuidado acontece dentro de casa, o risco está no contato e nos objetos
-          compartilhados. A orientação oficial separa o que não pode ser dividido do que precisa de
-          proteção.
+          {t(
+            'Quando o cuidado acontece dentro de casa, o risco está no contato e nos objetos compartilhados. A orientação oficial separa o que não pode ser dividido do que precisa de proteção.',
+            'When care happens at home, the risk lies in contact and in shared objects. The official guidance separates what must not be shared from what needs protection.',
+          )}
         </p>
         <div className="doc-duas-colunas">
           <div>
-            <h3>Não compartilhe</h3>
+            <h3>{t('Não compartilhe', 'Do not share')}</h3>
             <ul className="doc-lista">
-              <li>Toalhas e roupas</li>
-              <li>Lençóis e roupa de cama</li>
-              <li>Escovas de dente</li>
-              <li>Talheres e pratos</li>
+              <li>{t('Toalhas e roupas', 'Towels and clothing')}</li>
+              <li>{t('Lençóis e roupa de cama', 'Sheets and bedding')}</li>
+              <li>{t('Escovas de dente', 'Toothbrushes')}</li>
+              <li>{t('Talheres e pratos', 'Cutlery and dishes')}</li>
             </ul>
             <p className="doc-nota">
-              Até o fim do período de transmissão da pessoa doente.
+              {t(
+                'Até o fim do período de transmissão da pessoa doente.',
+                "Until the sick person's transmission period ends.",
+              )}
             </p>
           </div>
           <div>
-            <h3>Quando o contato é necessário</h3>
+            <h3>{t('Quando o contato é necessário', 'When contact is necessary')}</h3>
             <ul className="doc-lista">
-              <li>Luvas</li>
-              <li>Máscara</li>
-              <li>Avental</li>
-              <li>Óculos de proteção</li>
+              <li>{t('Luvas', 'Gloves')}</li>
+              <li>{t('Máscara', 'Mask')}</li>
+              <li>{t('Avental', 'Apron')}</li>
+              <li>{t('Óculos de proteção', 'Eye protection')}</li>
             </ul>
             <p className="doc-nota">
-              Vale para cuidadores, profissionais de saúde, familiares e parceiros. A Fiocruz
-              orienta ainda que a própria pessoa doente use máscara cirúrgica durante a aproximação,
-              sobretudo se tiver lesões na boca ou estiver tossindo.
+              {t(
+                'Vale para cuidadores, profissionais de saúde, familiares e parceiros. A Fiocruz orienta ainda que a própria pessoa doente use máscara cirúrgica durante a aproximação, sobretudo se tiver lesões na boca ou estiver tossindo.',
+                'This applies to caregivers, health workers, family members and partners. Fiocruz also advises that the sick person wear a surgical mask during close contact, especially with mouth lesions or a cough.',
+              )}
             </p>
           </div>
         </div>
-        <p className="doc-subtitulo">Higiene</p>
+        <p className="doc-subtitulo">{t('Higiene', 'Hygiene')}</p>
         <ul className="doc-lista">
           <li>
-            Lave as mãos depois de tocar na pessoa, nas roupas, nos lençóis, nas toalhas, nos
-            utensílios ou em superfícies que possam ter tido contato com lesões ou secreções.
+            {t(
+              'Lave as mãos depois de tocar na pessoa, nas roupas, nos lençóis, nas toalhas, nos utensílios ou em superfícies que possam ter tido contato com lesões ou secreções.',
+              'Wash your hands after touching the person, or their clothing, sheets, towels, utensils or any surface that may have had contact with lesions or secretions.',
+            )}
           </li>
-          <li>Lave roupas, toalhas, roupa de cama e talheres com água morna e detergente.</li>
-          <li>Limpe e desinfete as superfícies contaminadas.</li>
-          <li>Descarte corretamente os resíduos, como curativos.</li>
           <li>
-            Evite contato direto com animais domésticos, de estimação ou selvagens.
+            {t(
+              'Lave roupas, toalhas, roupa de cama e talheres com água morna e detergente.',
+              'Wash clothing, towels, bedding and cutlery with warm water and detergent.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Limpe e desinfete as superfícies contaminadas.',
+              'Clean and disinfect contaminated surfaces.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Descarte corretamente os resíduos, como curativos.',
+              'Dispose of waste such as dressings correctly.',
+            )}
+          </li>
+          <li>
+            {t(
+              'Evite contato direto com animais domésticos, de estimação ou selvagens.',
+              'Avoid direct contact with domestic, pet or wild animals.',
+            )}
           </li>
         </ul>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em>, resposta a “Que cuidados ter em casa?”;
-          Fiocruz, <em>Perguntas e respostas: prevenção</em>.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>,{' '}
+          {t('resposta a “Que cuidados ter em casa?”;', 'answer to “What care should I take at home?”;')}{' '}
+          {t('Fiocruz', 'Fiocruz')}, <em>{t('Perguntas e respostas: prevenção', 'Questions and answers: prevention')}</em>.
         </Fonte>
       </Secao>
 
-      <Secao id="sintomas" numero="04" titulo="Se você tem sintomas">
-        <p>Procure uma unidade de saúde, especialmente se você:</p>
+      <Secao id="sintomas" numero="04" titulo={t('Se você tem sintomas', 'If you have symptoms')}>
+        <p>{t('Procure uma unidade de saúde, especialmente se você:', 'Seek a health facility, especially if you:')}</p>
         <ul className="doc-lista">
-          <li>Apresentar lesões na pele associadas a febre ou ínguas;</li>
-          <li>Teve contato próximo com caso suspeito ou confirmado;</li>
           <li>
-            Pertence a um grupo com maior risco de complicações, como pessoas vivendo com HIV/aids,
-            gestantes, transplantados, pacientes oncológicos, crianças e idosos.
+            {t(
+              'Apresentar lesões na pele associadas a febre ou ínguas;',
+              'have skin lesions together with fever or swollen lymph nodes;',
+            )}
+          </li>
+          <li>
+            {t(
+              'Teve contato próximo com caso suspeito ou confirmado;',
+              'have had close contact with a suspected or confirmed case;',
+            )}
+          </li>
+          <li>
+            {t(
+              'Pertence a um grupo com maior risco de complicações, como pessoas vivendo com HIV/aids, gestantes, transplantados, pacientes oncológicos, crianças e idosos.',
+              'belong to a group at higher risk of complications, such as people living with HIV/aids, pregnant women, transplant recipients, cancer patients, children and older adults.',
+            )}
           </li>
         </ul>
-        <p>Informe o contato ao profissional de saúde.</p>
-        <p className="doc-subtitulo">Enquanto espera a avaliação</p>
+        <p>
+          {t(
+            'Informe o contato ao profissional de saúde.',
+            'Tell the health worker about the contact.',
+          )}
+        </p>
+        <p className="doc-subtitulo">
+          {t('Enquanto espera a avaliação', 'While you wait for assessment')}
+        </p>
         <ul className="doc-lista">
-          <li>Evite contato próximo com outras pessoas, se possível.</li>
-          <li>Não compartilhe objetos.</li>
-          <li>Higienize as mãos com frequência.</li>
-          <li>Não esprema nem manipule as lesões.</li>
-          <li>Siga as orientações sobre coleta de exame e isolamento.</li>
+          <li>
+            {t(
+              'Evite contato próximo com outras pessoas, se possível.',
+              'Avoid close contact with other people if possible.',
+            )}
+          </li>
+          <li>{t('Não compartilhe objetos.', 'Do not share objects.')}</li>
+          <li>{t('Higienize as mãos com frequência.', 'Clean your hands often.')}</li>
+          <li>{t('Não esprema nem manipule as lesões.', 'Do not squeeze or touch the lesions.')}</li>
+          <li>
+            {t(
+              'Siga as orientações sobre coleta de exame e isolamento.',
+              'Follow the guidance on testing and isolation.',
+            )}
+          </li>
         </ul>
         <p>
-          O isolamento é indicado para quem tem suspeita ou confirmação, conforme a orientação do
-          serviço de saúde, e vai até o fim do período de transmissão. A notificação é obrigatória: os
-          serviços de saúde devem comunicar casos suspeitos em até 24 horas.
+          {t(
+            'O isolamento é indicado para quem tem suspeita ou confirmação, conforme a orientação do serviço de saúde, e vai até o fim do período de transmissão. A notificação é obrigatória: os serviços de saúde devem comunicar casos suspeitos em até 24 horas.',
+            'Isolation is recommended for suspected and confirmed cases, as advised by the health service, and lasts until the end of the transmission period. Notification is mandatory: health services must report suspected cases within 24 hours.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em> e página <em>Mpox</em>.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>{' '}
+          {t('e página', 'and the')} <em>{t('Mpox', 'Mpox')}</em>{t('.', ' page.')}
         </Fonte>
       </Secao>
 
-      <Secao id="vacinacao" numero="05" titulo="Vacinação">
+      <Secao id="vacinacao" numero="05" titulo={t('Vacinação', 'Vaccination')}>
         <p>
-          A vacina existe e seu objetivo principal é reduzir o risco de formas graves da doença.
-          Seguindo a recomendação da Organização Mundial da Saúde, o Brasil <strong>não realiza
-          vacinação em massa</strong>. A aplicação é direcionada a grupos com maior risco de
-          agravamento.
+          {t(
+            'A vacina existe e seu objetivo principal é reduzir o risco de formas graves da doença. Seguindo a recomendação da Organização Mundial da Saúde, o Brasil ',
+            "A vaccine exists and its main purpose is to reduce the risk of severe disease. Following the World Health Organization's recommendation, Brazil ",
+          )}
+          <strong>{t('não realiza vacinação em massa', 'does not run mass vaccination')}</strong>
+          {t(
+            '. A aplicação é direcionada a grupos com maior risco de agravamento.',
+            '. Doses go to groups at higher risk of severe illness.',
+          )}
         </p>
-        <p className="doc-subtitulo">Público recomendado pelo Ministério da Saúde</p>
+        <p className="doc-subtitulo">
+          {t('Público recomendado pelo Ministério da Saúde', 'Groups recommended by the Ministry of Health')}
+        </p>
         <ul className="doc-lista">
           <li>
-            Pessoas vivendo com HIV/aids, a partir dos 18 anos, com contagem de linfócitos T-CD4
-            inferior a 100 células/mm³;
+            {t(
+              'Pessoas vivendo com HIV/aids, a partir dos 18 anos, com contagem de linfócitos T-CD4 inferior a 100 células/mm³;',
+              'People living with HIV/aids, aged 18 or older, with a CD4 T-lymphocyte count below 100 cells/mm³;',
+            )}
           </li>
-          <li>Pessoas com contagem de CD4 inferior a 200 células/mm³;</li>
-          <li>Usuários de profilaxia pré-exposição ao HIV (PrEP);</li>
-          <li>Profissionais de laboratório que manipulam amostras de mpox;</li>
-          <li>Pessoas vivendo com HIV/aids, independentemente da contagem de CD4.</li>
+          <li>
+            {t(
+              'Pessoas com contagem de CD4 inferior a 200 células/mm³;',
+              'People with a CD4 count below 200 cells/mm³;',
+            )}
+          </li>
+          <li>
+            {t(
+              'Usuários de profilaxia pré-exposição ao HIV (PrEP);',
+              'People using HIV pre-exposure prophylaxis (PrEP);',
+            )}
+          </li>
+          <li>
+            {t(
+              'Profissionais de laboratório que manipulam amostras de mpox;',
+              'Laboratory workers who handle mpox samples;',
+            )}
+          </li>
+          <li>
+            {t(
+              'Pessoas vivendo com HIV/aids, independentemente da contagem de CD4.',
+              'People living with HIV/aids, regardless of CD4 count.',
+            )}
+          </li>
         </ul>
         <div className="doc-fichas">
           <div className="doc-ficha">
-            <span className="doc-ficha-rotulo">Esquema</span>
-            <p>Duas doses, com intervalo de 28 dias, para maiores de 18 anos.</p>
-          </div>
-          <div className="doc-ficha">
-            <span className="doc-ficha-rotulo">Após exposição</span>
+            <span className="doc-ficha-rotulo">{t('Esquema', 'Schedule')}</span>
             <p>
-              Preferencialmente em até 4 dias do contato, podendo ser considerada até 14 dias, na
-              ausência de sinais ou sintomas.
+              {t(
+                'Duas doses, com intervalo de 28 dias, para maiores de 18 anos.',
+                'Two doses, 28 days apart, for people over 18.',
+              )}
             </p>
           </div>
           <div className="doc-ficha">
-            <span className="doc-ficha-rotulo">Onde</span>
+            <span className="doc-ficha-rotulo">{t('Após exposição', 'After exposure')}</span>
             <p>
-              Não é nas Unidades Básicas de Saúde. O público recomendado procura o serviço de
-              referência onde já faz acompanhamento, para cadastro e agendamento.
+              {t(
+                'Preferencialmente em até 4 dias do contato, podendo ser considerada até 14 dias, na ausência de sinais ou sintomas.',
+                'Preferably within 4 days of contact, and possibly up to 14 days after it, in the absence of signs or symptoms.',
+              )}
+            </p>
+          </div>
+          <div className="doc-ficha">
+            <span className="doc-ficha-rotulo">{t('Onde', 'Where')}</span>
+            <p>
+              {t(
+                'Não é nas Unidades Básicas de Saúde. O público recomendado procura o serviço de referência onde já faz acompanhamento, para cadastro e agendamento.',
+                'Not at primary care units (UBS). People in the recommended groups go to the reference service where they already receive care, to register and book an appointment.',
+              )}
             </p>
           </div>
         </div>
         <p>
-          Quem teve contato de médio ou alto risco com um caso deve procurar um serviço de saúde o
-          mais breve possível, para que a vigilância avalie a indicação da vacinação pós-exposição.
-          Há escassez mundial do imunizante, produzido por um único laboratório, e o Ministério da
-          Saúde orienta estados e municípios a adotar a aplicação intradérmica, que amplia o número
-          de pessoas vacinadas com uma mesma dose.
+          {t(
+            'Quem teve contato de médio ou alto risco com um caso deve procurar um serviço de saúde o mais breve possível, para que a vigilância avalie a indicação da vacinação pós-exposição. Há escassez mundial do imunizante, produzido por um único laboratório, e o Ministério da Saúde orienta estados e municípios a adotar a aplicação intradérmica, que amplia o número de pessoas vacinadas com uma mesma dose.',
+            'Anyone who had medium- or high-risk contact with a case should go to a health service as soon as possible, so that surveillance can assess whether post-exposure vaccination is indicated. There is a global shortage of the vaccine, made by a single manufacturer, and the Ministry of Health advises states and municipalities to use intradermal administration, which allows more people to be vaccinated from the same dose.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em>; Nota Técnica Conjunta nº 3/2025-DATHI/DPNI/CGLAB/SVSA/MS.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>;{' '}
+          {t(
+            'Nota Técnica Conjunta nº 3/2025-DATHI/DPNI/CGLAB/SVSA/MS.',
+            'Joint Technical Note No. 3/2025-DATHI/DPNI/CGLAB/SVSA/MS.',
+          )}
         </Fonte>
       </Secao>
 
-      <Secao id="risco" numero="06" titulo="Quem tem maior risco">
+      <Secao id="risco" numero="06" titulo={t('Quem tem maior risco', 'Who is at higher risk')}>
         <p>
-          A maioria dos casos evolui de forma leve a moderada, e os sintomas costumam desaparecer em
-          duas a quatro semanas. O período pode ser mais longo em pessoas imunocomprometidas. O risco
-          de forma grave é maior sobretudo entre pessoas com HIV avançado ou não controlado e pessoas
-          com o sistema imunológico comprometido.
+          {t(
+            'A maioria dos casos evolui de forma leve a moderada, e os sintomas costumam desaparecer em duas a quatro semanas. O período pode ser mais longo em pessoas imunocomprometidas. O risco de forma grave é maior sobretudo entre pessoas com HIV avançado ou não controlado e pessoas com o sistema imunológico comprometido.',
+            'Most cases are mild to moderate, and symptoms usually clear up within two to four weeks. It can take longer in immunocompromised people. The risk of severe disease is highest among people with advanced or uncontrolled HIV and people with a compromised immune system.',
+          )}
         </p>
         <p>
-          Viver com HIV não significa, por si só, que a doença será grave. O que pesa é o estado
-          imunológico, e é justamente por isso que a vacinação é direcionada por faixa de CD4.
+          {t(
+            'Viver com HIV não significa, por si só, que a doença será grave. O que pesa é o estado imunológico, e é justamente por isso que a vacinação é direcionada por faixa de CD4.',
+            'Living with HIV does not by itself mean the disease will be severe. What matters is immune status, which is exactly why vaccination targets CD4 ranges.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em> e página <em>Mpox</em>.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>{' '}
+          {t('e página', 'and the')} <em>{t('Mpox', 'Mpox')}</em>{t('.', ' page.')}
         </Fonte>
       </Secao>
 
-      <Secao id="tratamento" numero="07" titulo="Tratamento">
+      <Secao id="tratamento" numero="07" titulo={t('Tratamento', 'Treatment')}>
         <p>
-          Não há medicamento específico contra a mpox. O tratamento é de suporte: alívio da dor,
-          hidratação, cuidados com a pele e higiene das lesões, além da prevenção e do tratamento de
-          complicações e sequelas. É por isso que o diagnóstico precoce importa: ele encurta o tempo
-          até o cuidado e reduz o risco de transmissão para outras pessoas.
+          {t(
+            'Não há medicamento específico contra a mpox. O tratamento é de suporte: alívio da dor, hidratação, cuidados com a pele e higiene das lesões, além da prevenção e do tratamento de complicações e sequelas. É por isso que o diagnóstico precoce importa: ele encurta o tempo até o cuidado e reduz o risco de transmissão para outras pessoas.',
+            'There is no specific medicine for mpox. Treatment is supportive: pain relief, hydration, skin care and keeping the lesions clean, plus prevention and treatment of complications and after-effects. That is why early diagnosis matters: it shortens the time to care and lowers the risk of passing the virus to others.',
+          )}
         </p>
         <Fonte>
-          Ministério da Saúde, <em>FAQ da mpox</em>, resposta a “Existe tratamento?”.
+          {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>,{' '}
+          {t('resposta a “Existe tratamento?”.', 'answer to “Is there a treatment?”.')}
         </Fonte>
       </Secao>
 
-      <Secao id="onde" numero="08" titulo="Onde procurar no Rio de Janeiro">
+      <Secao
+        id="onde"
+        numero="08"
+        titulo={t('Onde procurar no Rio de Janeiro', 'Where to get help in Rio de Janeiro')}
+      >
         <div className="doc-duas-colunas">
           <div>
-            <h3>Unidade Básica de Saúde</h3>
+            <h3>{t('Unidade Básica de Saúde', 'Primary care unit (UBS)')}</h3>
             <p>
-              É a primeira porta para avaliação de sintomas. A vacina, no entanto, não é aplicada nas
-              UBS.
+              {t(
+                'É a primeira porta para avaliação de sintomas. A vacina, no entanto, não é aplicada nas UBS.',
+                'This is the first stop for symptom assessment. The vaccine, however, is not given at primary care units.',
+              )}
             </p>
           </div>
           <div>
             <h3>INI/Fiocruz</h3>
             <p>
-              O Instituto Nacional de Infectologia Evandro Chagas é unidade de referência para casos
-              suspeitos ou confirmados de mpox, com pronto atendimento 24 horas, todos os dias, na
-              Avenida Brasil, 4.365.
+              {t(
+                'O Instituto Nacional de Infectologia Evandro Chagas é unidade de referência para casos suspeitos ou confirmados de mpox, com pronto atendimento 24 horas, todos os dias, na Avenida Brasil, 4.365.',
+                'The Instituto Nacional de Infectologia Evandro Chagas is a reference centre for suspected and confirmed mpox cases, with 24-hour emergency care every day, at Avenida Brasil, 4.365.',
+              )}
             </p>
           </div>
         </div>
         <Fonte>
-          Fiocruz, <em>INI/Fiocruz é unidade de referência para casos de mpox</em>; Ministério da
-          Saúde, <em>FAQ da mpox</em>.
+          {t('Fiocruz', 'Fiocruz')},{' '}
+          <em>
+            {t(
+              'INI/Fiocruz é unidade de referência para casos de mpox',
+              'INI/Fiocruz is a reference centre for mpox cases',
+            )}
+          </em>
+          ; {t('Ministério da Saúde', 'Ministry of Health')}, <em>{t('FAQ da mpox', 'mpox FAQ')}</em>.
         </Fonte>
       </Secao>
 
       <section className="doc-fontes" aria-labelledby="fontes-titulo">
-        <h2 id="fontes-titulo">Documentos consultados</h2>
+        <h2 id="fontes-titulo">{t('Documentos consultados', 'Documents consulted')}</h2>
         <ul>
           {FONTES.map((f) => (
             <li key={f.url}>
@@ -355,8 +540,10 @@ export default function Prevencao() {
           ))}
         </ul>
         <p className="doc-rodape">
-          Esta página não contém recomendação própria. Se uma orientação mudar, ela muda primeiro no
-          documento oficial e depois aqui.
+          {t(
+            'Esta página não contém recomendação própria. Se uma orientação mudar, ela muda primeiro no documento oficial e depois aqui.',
+            'This page makes no recommendations of its own. If guidance changes, it changes in the official document first and here afterwards.',
+          )}
         </p>
       </section>
     </div>

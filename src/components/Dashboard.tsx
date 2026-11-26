@@ -10,6 +10,7 @@ import {
 import { usePainelStore } from '../store';
 import type { Painel } from '../types';
 import { formatarData } from '../format';
+import { useIdioma } from '../idioma';
 import { URL_SES_RJ } from '../ses-rj';
 import {
   TOTAL_MUNICIPIOS_RJ,
@@ -36,10 +37,6 @@ interface Cartao {
   compacto?: boolean;
 }
 
-const inteiro = (valor: number) => valor.toLocaleString('pt-BR');
-const taxa = (valor: number) =>
-  valor.toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
 /**
  * Panorama: um número por cartão, cada um com a fonte e a data ao lado. O painel
  * prefere a publicação da SES-RJ porque é a única que fecha estado e município no
@@ -47,6 +44,10 @@ const taxa = (valor: number) =>
  * Sinan publica — o cartão diz que veio do Sinan, em vez de completar com zero.
  */
 export function Estatisticas({ painel }: { painel: Painel }) {
+  const { idioma, t } = useIdioma();
+  const inteiro = (valor: number) => valor.toLocaleString(idioma);
+  const taxa = (valor: number) =>
+    valor.toLocaleString(idioma, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const { sesRj, municipioFoco, oficial, ano } = painel;
   const situacao = situacaoSesRj(sesRj, ano);
   const ses = situacao?.publicacao ?? null;
@@ -54,23 +55,24 @@ export function Estatisticas({ painel }: { painel: Painel }) {
   const municipioSinan = oficial.porMunicipio.find((m) => m.codigo === municipioFoco);
   const municipioSes = ses?.municipios.find((m) => m.codigo === municipioFoco);
 
-  const fonteSes = ses ? `SES-RJ · ${formatarData(ses.atualizadoEm)}` : '';
+  const fonteSes = ses ? `SES-RJ · ${formatarData(ses.atualizadoEm, idioma)}` : '';
   const dataSinan = municipioFoco ? municipioSinan?.atualizadoEm : estado?.concluidaEm;
-  const fonteSinan = `e-SUS Sinan${dataSinan ? ` · ${formatarData(dataSinan)}` : ''}`;
+  const fonteSinan = `e-SUS Sinan${dataSinan ? ` · ${formatarData(dataSinan, idioma)}` : ''}`;
+  const nomeMunicipio = municipioSinan?.nome ?? municipioSes?.nome;
 
   const cartoes: Cartao[] = municipioFoco
     ? [
         {
-          rotulo: `Casos confirmados em ${municipioSinan?.nome ?? municipioSes?.nome ?? 'município'}`,
+          rotulo: t(`Casos confirmados em ${nomeMunicipio ?? 'município'}`, `Confirmed cases in ${nomeMunicipio ?? 'the municipality'}`),
           valor: municipioSes?.confirmados ?? municipioSinan?.confirmados ?? null,
           fonte: municipioSes ? fonteSes : fonteSinan,
           nota:
             ses && !municipioSes
-              ? 'fora da planilha municipal da SES-RJ — valor do e-SUS Sinan'
+              ? t('fora da planilha municipal da SES-RJ — valor do e-SUS Sinan', 'not in the SES-RJ municipal spreadsheet — figure from e-SUS Sinan')
               : undefined,
         },
         {
-          rotulo: 'Incidência por 100 mil hab.',
+          rotulo: t('Incidência por 100 mil hab.', 'Incidence per 100,000 residents'),
           valor:
             municipioSes?.incidencia ??
             (municipioSinan?.populacao && municipioSinan.populacao > 0
@@ -80,55 +82,55 @@ export function Estatisticas({ painel }: { painel: Painel }) {
           taxa: true,
         },
         {
-          rotulo: 'Notificações',
+          rotulo: t('Notificações', 'Notifications'),
           valor: municipioSinan?.notificacoes ?? null,
           fonte: fonteSinan,
-          nota: 'notificação, não caso confirmado',
+          nota: t('notificação, não caso confirmado', 'notifications, not confirmed cases'),
         },
         {
-          rotulo: 'Óbitos',
+          rotulo: t('Óbitos', 'Deaths'),
           valor: municipioSinan?.obitos ?? null,
           fonte: fonteSinan,
         },
       ]
     : [
         {
-          rotulo: 'Casos confirmados no RJ',
+          rotulo: t('Casos confirmados no RJ', 'Confirmed cases in RJ'),
           valor: ses?.totais.confirmados ?? estado?.confirmados ?? null,
           fonte: ses ? fonteSes : fonteSinan,
-          nota: ano === null ? 'acumulado desde 2022' : undefined,
+          nota: ano === null ? t('acumulado desde 2022', 'cumulative since 2022') : undefined,
         },
         {
-          rotulo: 'Notificações',
+          rotulo: t('Notificações', 'Notifications'),
           valor: ses?.totais.notificacoes ?? estado?.notificacoes ?? null,
           fonte: ses ? fonteSes : fonteSinan,
         },
         {
-          rotulo: 'Óbitos',
+          rotulo: t('Óbitos', 'Deaths'),
           valor: ses?.totais.obitos ?? estado?.obitos ?? null,
           fonte: ses ? fonteSes : fonteSinan,
         },
         {
-          rotulo: 'Municípios com casos',
+          rotulo: t('Municípios com casos', 'Municipalities with cases'),
           valor: (ses?.municipios ?? oficial.porMunicipio).filter((m) => m.confirmados > 0)
             .length,
           fonte: ses ? fonteSes : fonteSinan,
-          nota: `de ${TOTAL_MUNICIPIOS_RJ} municípios do estado`,
+          nota: t(`de ${TOTAL_MUNICIPIOS_RJ} municípios do estado`, `of ${TOTAL_MUNICIPIOS_RJ} municipalities in the state`),
         },
         {
-          rotulo: 'Prováveis',
+          rotulo: t('Prováveis', 'Probable cases'),
           valor: ses?.totais.provaveis ?? estado?.provaveis ?? null,
           fonte: ses ? fonteSes : fonteSinan,
           compacto: true,
         },
         {
-          rotulo: ses ? 'Em investigação' : 'Sem classificação',
+          rotulo: ses ? t('Em investigação', 'Under investigation') : t('Sem classificação', 'Unclassified'),
           valor: ses?.totais.investigacao ?? estado?.semClassificacao ?? null,
           fonte: ses ? fonteSes : fonteSinan,
           compacto: true,
         },
         {
-          rotulo: 'Descartados',
+          rotulo: t('Descartados', 'Ruled out'),
           valor: ses?.totais.descartados ?? estado?.descartados ?? null,
           fonte: ses ? fonteSes : fonteSinan,
           compacto: true,
@@ -171,41 +173,37 @@ export function Estatisticas({ painel }: { painel: Painel }) {
       {detalhes.length > 0 && renderizar(detalhes, true)}
       {ses && !municipioFoco && (
         <p className="nota estatisticas-nota">
-          Planilha municipal da SES-RJ: <strong>{ses.municipios.length} dos {TOTAL_MUNICIPIOS_RJ}</strong>{' '}
-          municípios, somando {inteiro(ses.totais.confirmados - semMunicipio)} dos{' '}
-          {inteiro(ses.totais.confirmados)} confirmados do estado.{' '}
-          {semMunicipio > 0 ? (
-            <>
-              {inteiro(semMunicipio)} sem município atribuível permanece no total estadual e não é
-              distribuído a nenhuma cidade.
-            </>
-          ) : (
-            <>A soma municipal fecha com o total estadual.</>
+          {t('Planilha municipal da SES-RJ:', 'SES-RJ municipal spreadsheet:')}{' '}
+          <strong>{ses.municipios.length} {t('dos', 'of')} {TOTAL_MUNICIPIOS_RJ}</strong>{' '}
+          {t(
+            `municípios, somando ${inteiro(ses.totais.confirmados - semMunicipio)} dos ${inteiro(ses.totais.confirmados)} confirmados do estado.`,
+            `municipalities, accounting for ${inteiro(ses.totais.confirmados - semMunicipio)} of the state's ${inteiro(ses.totais.confirmados)} confirmed cases.`,
           )}{' '}
-          Município ausente da planilha não é município com zero casos.
+          {semMunicipio > 0 ? (
+            t(
+              `${inteiro(semMunicipio)} sem município atribuível permanece no total estadual e não é distribuído a nenhuma cidade.`,
+              `The state total includes ${inteiro(semMunicipio)} cases that cannot be assigned to a municipality.`,
+            )
+          ) : (
+            t('A soma municipal fecha com o total estadual.', 'The municipality counts add up to the state total.')
+          )}{' '}
+          {t('Município ausente da planilha não é município com zero casos.', 'A municipality missing from the spreadsheet does not necessarily have zero cases.')}
         </p>
       )}
       {situacao?.defasada && !municipioFoco && (
         <p className="nota estatisticas-nota defasagem">
-          A publicação da SES-RJ é de {formatarData(situacao.publicacao.atualizadoEm)} (
-          {idadeLegivel(situacao.horas)}): é a <strong>última conferida</strong>, mantida porque a
-          fonte não trouxe retrato mais novo. O Sinan segue com{' '}
+          {t('A publicação da SES-RJ é de', 'The SES-RJ publication is dated')}{' '}
+          {formatarData(situacao.publicacao.atualizadoEm, idioma)} ({idadeLegivel(situacao.horas, idioma)}):{' '}
+          {t('é a', 'it is the')} <strong>{t('última conferida', 'latest verified publication')}</strong>
+          {t(', mantida porque a fonte não trouxe retrato mais novo. O Sinan segue com', ', retained because the source has not published a more recent snapshot. Sinan still reports')}{' '}
           {situacao.publicacao.decisao.sinan
-            ? `${inteiro(situacao.publicacao.decisao.sinan.confirmados)} confirmados no mesmo ano`
-            : 'totais diferentes'}
-          , exibido só nos indicadores que não têm equivalente na SES-RJ.
+            ? t(`${inteiro(situacao.publicacao.decisao.sinan.confirmados)} confirmados no mesmo ano`, `${inteiro(situacao.publicacao.decisao.sinan.confirmados)} confirmed cases for the same year`)
+            : t('totais diferentes', 'different totals')}
+          {t(', exibido só nos indicadores que não têm equivalente na SES-RJ.', ', shown only for indicators with no SES-RJ equivalent.')}
         </p>
       )}
     </>
   );
-}
-
-/** "2026-08-30" vira "30/08". */
-const diaMes = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '');
-
-function formatarDia(iso: string): string {
-  const [ano, mes, dia] = iso.split('-');
-  return `${dia}/${mes}/${ano}`;
 }
 
 /** Dias entre o fim da última semana com dado e hoje. */
@@ -239,7 +237,13 @@ function EticoSemana({ x, y, payload }: { x?: number; y?: number; payload?: { va
  * Sinan — cada um com o nome no cabeçalho do gráfico.
  */
 export function SerieTemporal({ painel, territorio }: { painel: Painel; territorio: string }) {
+  const { idioma, t } = useIdioma();
   const { escolherAno } = usePainelStore();
+  const dataCurta = new Intl.DateTimeFormat(idioma === 'en' ? 'en-GB' : idioma, {
+    day: '2-digit', month: idioma === 'en' ? 'short' : '2-digit', timeZone: 'UTC',
+  });
+  const diaMes = (iso: string) => dataCurta.format(new Date(`${iso}T00:00:00Z`));
+  const prefixoSemana = t('SE', 'EW');
   const situacao = situacaoSesRj(painel.sesRj, painel.ano);
   const ses = situacao && !painel.municipioFoco && situacao.publicacao.serie.length > 0
     ? situacao.publicacao
@@ -249,43 +253,48 @@ export function SerieTemporal({ painel, territorio }: { painel: Painel; territor
     : painel.serie;
   const serie = pontos
     .filter((p) => p.semana >= 1 && p.semana <= 53)
-    .map((p) => ({
-      rotulo: `SE ${p.semana}\n${p.ano}`,
-      casos: p.confirmados,
-      notificacoes: p.notificacoes,
-      periodo:
-        p.inicio && p.fim
-          ? `SE ${p.semana} de ${p.ano} · ${diaMes(p.inicio)} a ${diaMes(p.fim)}`
-          : `SE ${p.semana} de ${p.ano}`,
-    }));
+    .map((p) => {
+      const semana = t(`SE ${p.semana} de ${p.ano}`, `EW ${p.semana} of ${p.ano}`);
+      return {
+        rotulo: `${prefixoSemana} ${p.semana}\n${p.ano}`,
+        casos: p.confirmados,
+        notificacoes: p.notificacoes,
+        periodo: p.inicio && p.fim
+          ? `${semana} · ${diaMes(p.inicio)} ${t('a', 'to')} ${diaMes(p.fim)}`
+          : semana,
+      };
+    });
   const totalNaTela = serie.reduce((s, p) => s + p.casos, 0);
   const ultima = serie.at(-1);
   const tudoAtivo = painel.ano === null;
   const podeAlternar = !ses && painel.ano !== null;
+  const ano = ses?.ano ?? painel.ano;
+  const serieCompleta = t('Série completa', 'Full series');
+  const defasagem = painel.serieUltima ? diasDeDefasagem(painel.serieUltima.fim) : 0;
 
   return (
     <section className="card">
       <div className="card-cabecalho">
-        <h2>Casos confirmados por semana epidemiológica</h2>
+        <h2>{t('Casos confirmados por semana epidemiológica', 'Confirmed cases by epidemiological week')}</h2>
         <span className="dica">
-          {territorio} · {ses ? `ano ${ses.ano}` : tudoAtivo ? 'série completa' : `ano ${painel.ano}`} ·{' '}
-          {ses ? <>fonte <a href={URL_SES_RJ}>SES-RJ</a> · {formatarData(ses.atualizadoEm)}</> : 'e-SUS Sinan'}
+          {territorio} · {ano === null ? t('série completa', 'full series') : t(`ano ${ano}`, `year ${ano}`)} ·{' '}
+          {ses ? <>{t('fonte', 'source')} <a href={URL_SES_RJ}>SES-RJ</a> · {formatarData(ses.atualizadoEm, idioma)}</> : 'e-SUS Sinan'}
         </span>
       </div>
 
       {podeAlternar && (
-        <div className="serie-janela" role="group" aria-label="Janela do gráfico">
+        <div className="serie-janela" role="group" aria-label={t('Janela do gráfico', 'Chart time range')}>
           <button type="button" onClick={() => escolherAno(painel.ano)} aria-pressed={!tudoAtivo}>
             {painel.ano}
           </button>
           <button type="button" onClick={() => escolherAno(null)} aria-pressed={tudoAtivo}>
-            Série completa
+            {serieCompleta}
           </button>
         </div>
       )}
 
       {!ultima ? (
-        <p className="aviso">A fonte não publicou série semanal para este recorte.</p>
+        <p className="aviso">{t('A fonte não publicou série semanal para este recorte.', 'The source did not publish weekly data for this selection.')}</p>
       ) : (
         <>
           <div className="area-grafico">
@@ -310,10 +319,12 @@ export function SerieTemporal({ painel, territorio }: { painel: Painel; territor
                   tickLine={false}
                   axisLine={false}
                   allowDecimals={false}
+                  tickFormatter={(valor: number) => valor.toLocaleString(idioma)}
                 />
                 <Tooltip
                   contentStyle={ESTILO_TOOLTIP}
                   cursor={{ stroke: '#c9ced4' }}
+                  formatter={(valor) => typeof valor === 'number' ? valor.toLocaleString(idioma) : valor ?? ''}
                   labelFormatter={(_, carga) => {
                     const ponto = carga?.[0]?.payload as { periodo?: string } | undefined;
                     return ponto?.periodo ?? '';
@@ -322,7 +333,7 @@ export function SerieTemporal({ painel, territorio }: { painel: Painel; territor
                 <Area
                   type="monotone"
                   dataKey="casos"
-                  name="Confirmados"
+                  name={t('Confirmados', 'Confirmed cases')}
                   stroke="#b3541e"
                   strokeWidth={2}
                   fill="url(#corSerie)"
@@ -333,25 +344,28 @@ export function SerieTemporal({ painel, territorio }: { painel: Painel; territor
           <p className="nota">
             {ses ? (
               <>
-                Semana epidemiológica de primeiros sintomas; quando a data não está registrada, a
-                SES-RJ usa a semana da notificação. Esta é a série do boletim estadual, referente a{' '}
-                <strong>{ses.ano}</strong>, com {inteiro(totalNaTela)} casos confirmados no período
-                exibido.
+                {t(
+                  'Semana epidemiológica de primeiros sintomas; quando a data não está registrada, a SES-RJ usa a semana da notificação. Esta é a série do boletim estadual, referente a',
+                  'Cases are grouped by epidemiological week of symptom onset. When that date is missing, SES-RJ uses the reporting week. This series comes from the state bulletin for',
+                )}{' '}
+                <strong>{ses.ano}</strong>
+                {t(`, com ${totalNaTela.toLocaleString(idioma)} casos confirmados no período exibido.`, `, with ${totalNaTela.toLocaleString(idioma)} confirmed cases in the period shown.`)}
               </>
             ) : (
-              <>
-                Série do e-SUS Sinan por semana de início dos sintomas. Semanas sem registro
-                aparecem com zero porque a notificação é a fonte, não a ocorrência do caso.
-              </>
+              t(
+                'Série do e-SUS Sinan por semana de início dos sintomas. Semanas sem registro aparecem com zero porque a notificação é a fonte, não a ocorrência do caso.',
+                'The e-SUS Sinan series groups cases by week of symptom onset. Weeks with no records show zero because the source tracks notifications rather than every case that occurred.',
+              )
             )}{' '}
-            Última semana exibida: <strong>{ultima.periodo}</strong>.
-            {!ses && painel.serieUltima && diasDeDefasagem(painel.serieUltima.fim) > 30 && (
+            {t('Última semana exibida:', 'Last week shown:')} <strong>{ultima.periodo}</strong>.
+            {!ses && painel.serieUltima && defasagem > 30 && (
               <>
                 {' '}
-                O último lote do Ministério da Saúde é de{' '}
-                {formatarDia(painel.serieUltima.fim)}, há{' '}
-                <strong>{diasDeDefasagem(painel.serieUltima.fim)} dias</strong>; o que ocorreu
-                depois disso não está na base oficial.
+                {t('O último lote do Ministério da Saúde é de', 'The latest Ministry of Health data release is dated')}{' '}
+                {formatarData(painel.serieUltima.fim, idioma)}
+                {t(', há ', ', ')}
+                <strong>{t(`${defasagem} dias`, `${defasagem} days ago`)}</strong>
+                {t('; o que ocorreu depois disso não está na base oficial.', '; events after that date are not in the official database.')}
               </>
             )}
           </p>

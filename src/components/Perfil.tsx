@@ -1,4 +1,5 @@
 import type { Painel } from '../types';
+import { useIdioma } from '../idioma';
 
 /**
  * Quem são os casos: distribuição por sexo e faixa etária.
@@ -12,6 +13,7 @@ import type { Painel } from '../types';
  * hospitalização: barras com contagem e percentual sobre os confirmados do recorte.
  */
 function Barra({ rotulo, casos, total }: { rotulo: string; casos: number; total: number }) {
+  const { idioma } = useIdioma();
   const pct = total > 0 ? (casos / total) * 100 : 0;
   const largura = total > 0 ? `${Math.max(2, Math.round(pct))}%` : '0%';
   return (
@@ -21,19 +23,18 @@ function Barra({ rotulo, casos, total }: { rotulo: string; casos: number; total:
         <span className="perfil-preenchida" style={{ width: largura }} />
       </span>
       <span className="perfil-valor">
-        {casos.toLocaleString('pt-BR')}
+        {casos.toLocaleString(idioma)}
         <small>
           {' '}
-          {pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%
+          {pct.toLocaleString(idioma, { maximumFractionDigits: 1 })}%
         </small>
       </span>
     </div>
   );
 }
 
-const ROTULO_SEXO: Record<string, string> = { M: 'Masculino', F: 'Feminino', NI: 'Sem informação' };
-
 export default function Perfil({ painel }: { painel: Painel | null }) {
+  const { t } = useIdioma();
   const perfil = painel?.oficial?.perfil;
   if (!perfil) return null;
 
@@ -43,24 +44,26 @@ export default function Perfil({ painel }: { painel: Painel | null }) {
 
   const onde = painel?.municipioFoco
     ? (painel.oficial?.porMunicipio.find((m) => m.codigo === painel.municipioFoco)?.nome ?? '')
-    : 'no RJ';
+    : t('no RJ', 'in RJ');
   const ano = painel?.ano;
-  const recorte = `${onde}${ano ? ` em ${ano}` : ' desde 2022'}`;
+  const recorte = `${onde ? ` ${onde}` : ''}${ano ? t(` em ${ano}`, ` in ${ano}`) : t(' desde 2022', ' since 2022')}`;
+  const semInformacao = t('Sem informação', 'Not reported');
+  const rotuloSexo: Record<string, string> = { M: t('Masculino', 'Male'), F: t('Feminino', 'Female'), NI: semInformacao };
 
   return (
     <section className="card perfil">
       <div className="card-cabecalho">
-        <h2>Quem são os casos</h2>
-        <span className="dica">e-SUS Sinan · casos confirmados{recorte}</span>
+        <h2>{t('Quem são os casos', 'Case demographics')}</h2>
+        <span className="dica">e-SUS Sinan · {t('casos confirmados', 'confirmed cases')}{recorte}</span>
       </div>
       <div className="perfil-grupos">
         {perfil.porSexo.length > 0 && (
           <div>
-            <h3>Por sexo</h3>
+            <h3>{t('Por sexo', 'By sex')}</h3>
             {perfil.porSexo.map((l) => (
               <Barra
                 key={l.grupo}
-                rotulo={ROTULO_SEXO[l.grupo] ?? l.grupo}
+                rotulo={rotuloSexo[l.grupo] ?? l.grupo}
                 casos={l.casos}
                 total={totalSexo}
               />
@@ -69,11 +72,11 @@ export default function Perfil({ painel }: { painel: Painel | null }) {
         )}
         {perfil.porFaixa.length > 0 && (
           <div>
-            <h3>Por idade</h3>
+            <h3>{t('Por idade', 'By age')}</h3>
             {perfil.porFaixa.map((l) => (
               <Barra
                 key={l.grupo}
-                rotulo={l.grupo === 'NI' ? 'Sem informação' : `${l.grupo} anos`}
+                rotulo={l.grupo === 'NI' ? semInformacao : t(`${l.grupo} anos`, `${l.grupo} years`)}
                 casos={l.casos}
                 total={totalFaixa}
               />
@@ -82,9 +85,10 @@ export default function Perfil({ painel }: { painel: Painel | null }) {
         )}
       </div>
       <p className="nota">
-        Sexo e idade existem só no registro oficial, então este bloco não inclui a
-        camada de notícias — por isso o total aqui é o do Sinan, não o do cartão de
-        confirmados.
+        {t(
+          'Sexo e idade existem só no registro oficial, então este bloco não inclui a camada de notícias — por isso o total aqui é o do Sinan, não o do cartão de confirmados.',
+          'Sex and age are only available in the official records, so this section excludes news reports. The total here comes from Sinan, not the confirmed cases card.',
+        )}
       </p>
     </section>
   );

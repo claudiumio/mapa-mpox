@@ -13,6 +13,7 @@
     "db:migrate:local": "wrangler d1 migrations apply mpox-rj --local",
     "db:migrate": "wrangler d1 migrations apply mpox-rj --remote",
     "test:semana": "node --experimental-strip-types scripts/verificar-semana.ts",
+    "test:idioma": "node --experimental-strip-types scripts/verificar-idioma.ts",
     "test:fallback": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-fallback.ts",
     "test:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-ses-rj.mjs",
     "conferir:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/conferir-ses-rj.ts",

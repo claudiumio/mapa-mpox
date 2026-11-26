@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatarData } from '../format';
+import { useIdioma } from '../idioma';
 import { limparTituloAgregador, trechoUtil } from '../texto';
 import type { Ocorrencia, Painel } from '../types';
 
@@ -15,6 +16,7 @@ type FiltroTipo = 'todos' | 'noticia' | 'boletim';
 const ITENS_POR_PAGINA = 20;
 
 export default function Noticias({ painel, carregando, erro }: Props) {
+  const { idioma, t } = useIdioma();
   const [parametros, setParametros] = useSearchParams();
   const [busca, setBusca] = useState('');
   const [tipo, setTipo] = useState<FiltroTipo>('todos');
@@ -73,12 +75,13 @@ export default function Noticias({ painel, carregando, erro }: Props) {
   return (
     <div className="pagina">
       <section className="abertura abertura-compacta">
-        <p className="abertura-etiqueta">Coleta automática</p>
-        <h1>Notícias e boletins</h1>
+        <p className="abertura-etiqueta">{t('Coleta automática', 'Automated collection')}</p>
+        <h1>{t('Notícias e boletins', 'News and bulletins')}</h1>
         <p className="abertura-lede">
-          Matérias e boletins sobre mpox no Rio de Janeiro, coletados automaticamente a cada três
-          horas. Clique em qualquer item para ler o resumo registrado pelo painel e abrir a matéria
-          na fonte.
+          {t(
+            'Matérias e boletins sobre mpox no Rio de Janeiro, coletados automaticamente a cada três horas. Clique em qualquer item para ler o resumo registrado pelo painel e abrir a matéria na fonte.',
+            'News and bulletins about mpox in Rio de Janeiro, collected automatically every three hours. Select an item to read the summary collected by the dashboard and open the original article.',
+          )}
         </p>
       </section>
 
@@ -86,7 +89,7 @@ export default function Noticias({ painel, carregando, erro }: Props) {
 
       <div className="filtros" role="search">
         <label className="campo-busca">
-          <span className="campo-rotulo">Buscar</span>
+          <span className="campo-rotulo">{t('Buscar', 'Search')}</span>
           <input
             type="search"
             value={busca}
@@ -94,12 +97,12 @@ export default function Noticias({ painel, carregando, erro }: Props) {
               setBusca(e.target.value);
               setVisiveis(ITENS_POR_PAGINA);
             }}
-            placeholder="Título, fonte ou município"
+            placeholder={t('Título, fonte ou município', 'Title, source, or municipality')}
           />
         </label>
 
         <label className="campo">
-          <span className="campo-rotulo">Tipo</span>
+          <span className="campo-rotulo">{t('Tipo', 'Type')}</span>
           <select
             value={tipo}
             onChange={(e) => {
@@ -107,14 +110,14 @@ export default function Noticias({ painel, carregando, erro }: Props) {
               setVisiveis(ITENS_POR_PAGINA);
             }}
           >
-            <option value="todos">Todos</option>
-            <option value="noticia">Notícias</option>
-            <option value="boletim">Boletins</option>
+            <option value="todos">{t('Todos', 'All')}</option>
+            <option value="noticia">{t('Notícias', 'News')}</option>
+            <option value="boletim">{t('Boletins', 'Bulletins')}</option>
           </select>
         </label>
 
         <label className="campo">
-          <span className="campo-rotulo">Município</span>
+          <span className="campo-rotulo">{t('Município', 'Municipality')}</span>
           <select
             value={municipio}
             onChange={(e) => {
@@ -122,7 +125,7 @@ export default function Noticias({ painel, carregando, erro }: Props) {
               setVisiveis(ITENS_POR_PAGINA);
             }}
           >
-            <option value="">Todos</option>
+            <option value="">{t('Todos', 'All')}</option>
             {municipios.map(([codigo, nome]) => (
               <option key={codigo} value={codigo}>
                 {nome}
@@ -133,23 +136,23 @@ export default function Noticias({ painel, carregando, erro }: Props) {
 
         <div className="filtros-resultado">
           <strong>{filtradas.length}</strong>
-          <span>{filtradas.length === 1 ? 'registro' : 'registros'}</span>
+          <span>{filtradas.length === 1 ? t('registro', 'record') : t('registros', 'records')}</span>
           {temFiltro && (
             <button type="button" onClick={limparFiltros}>
-              Limpar
+              {t('Limpar', 'Clear')}
             </button>
           )}
         </div>
       </div>
 
-      {carregando && ocorrencias.length === 0 && <p className="aviso">Carregando registros…</p>}
+      {carregando && ocorrencias.length === 0 && <p className="aviso">{t('Carregando registros…', 'Loading records…')}</p>}
 
       {!carregando && filtradas.length === 0 && (
         <div className="vazio">
-          <p>Nenhum registro com esses filtros.</p>
+          <p>{t('Nenhum registro com esses filtros.', 'No records match these filters.')}</p>
           {temFiltro && (
             <button type="button" onClick={limparFiltros}>
-              Limpar filtros
+              {t('Limpar filtros', 'Clear filters')}
             </button>
           )}
         </div>
@@ -170,15 +173,15 @@ export default function Noticias({ painel, carregando, erro }: Props) {
                   >
                     <span className="noticia-meta">
                       <span className={`badge ${o.tipo}`}>
-                        {o.tipo === 'noticia' ? 'Notícia' : 'Boletim'}
+                        {o.tipo === 'noticia' ? t('Notícia', 'News') : t('Boletim', 'Bulletin')}
                       </span>
-                      <span>{formatarData(o.publicado_em ?? o.coletado_em)}</span>
+                      <span>{formatarData(o.publicado_em ?? o.coletado_em, idioma)}</span>
                       <span className="noticia-fonte">{o.fonte}</span>
                     </span>
                     <span className="noticia-titulo">{limparTituloAgregador(o.titulo)}</span>
                     <span className="noticia-rodape">
-                      {o.municipio_nome ?? <em>Estado do RJ</em>}
-                      {o.casos > 0 && <span className="noticia-casos">{o.casos} casos</span>}
+                      {o.municipio_nome ?? <em>{t('Estado do RJ', 'Rio de Janeiro state')}</em>}
+                      {o.casos > 0 && <span className="noticia-casos">{t(`${o.casos} casos`, `${o.casos.toLocaleString(idioma)} ${o.casos === 1 ? 'case' : 'cases'}`)}</span>}
                     </span>
                   </button>
                 </li>
@@ -190,15 +193,15 @@ export default function Noticias({ painel, carregando, erro }: Props) {
             <aside className="noticia-detalhe" aria-live="polite" ref={detalheRef}>
               <div className="noticia-detalhe-topo">
                 <span className={`badge ${selecionada.tipo}`}>
-                  {selecionada.tipo === 'noticia' ? 'Notícia' : 'Boletim'}
+                  {selecionada.tipo === 'noticia' ? t('Notícia', 'News') : t('Boletim', 'Bulletin')}
                 </span>
                 <button
                   type="button"
                   className="fechar-detalhe"
                   onClick={() => abrir(selecionada)}
-                  aria-label="Fechar leitura"
+                  aria-label={t('Fechar leitura', 'Close article')}
                 >
-                  Fechar
+                  {t('Fechar', 'Close')}
                 </button>
               </div>
 
@@ -206,27 +209,27 @@ export default function Noticias({ painel, carregando, erro }: Props) {
 
               <dl className="noticia-ficha">
                 <div>
-                  <dt>Fonte</dt>
+                  <dt>{t('Fonte', 'Source')}</dt>
                   <dd>{selecionada.fonte}</dd>
                 </div>
                 <div>
-                  <dt>Publicação</dt>
-                  <dd>{formatarData(selecionada.publicado_em ?? selecionada.coletado_em)}</dd>
+                  <dt>{t('Publicação', 'Publication date')}</dt>
+                  <dd>{formatarData(selecionada.publicado_em ?? selecionada.coletado_em, idioma)}</dd>
                 </div>
                 <div>
-                  <dt>Território</dt>
-                  <dd>{selecionada.municipio_nome ?? 'Estado do Rio de Janeiro'}</dd>
+                  <dt>{t('Território', 'Area')}</dt>
+                  <dd>{selecionada.municipio_nome ?? t('Estado do Rio de Janeiro', 'Rio de Janeiro state')}</dd>
                 </div>
                 <div>
-                  <dt>Casos citados</dt>
-                  <dd>{selecionada.casos > 0 ? selecionada.casos.toLocaleString('pt-BR') : 'não informado'}</dd>
+                  <dt>{t('Casos citados', 'Cases mentioned')}</dt>
+                  <dd>{selecionada.casos > 0 ? selecionada.casos.toLocaleString(idioma) : t('não informado', 'not reported')}</dd>
                 </div>
                 <div>
-                  <dt>Verificado pelo painel em</dt>
+                  <dt>{t('Verificado pelo painel em', 'Verified by the dashboard on')}</dt>
                   <dd>
                     {selecionada.verificado_em
-                      ? `${formatarData(selecionada.verificado_em)} — número checado pelo juiz automático`
-                      : 'aguardando verificação'}
+                      ? `${formatarData(selecionada.verificado_em, idioma)} — ${t('número checado pelo juiz automático', 'count checked automatically')}`
+                      : t('aguardando verificação', 'awaiting verification')}
                   </dd>
                 </div>
               </dl>
@@ -237,20 +240,22 @@ export default function Noticias({ painel, carregando, erro }: Props) {
                 </p>
               ) : (
                 <p className="noticia-trecho vazio-trecho">
-                  O feed não trouxe resumo desta matéria. O texto completo está na fonte.
+                  {t('O feed não trouxe resumo desta matéria. O texto completo está na fonte.', 'The feed did not provide a summary for this item. Read the full text at the source.')}
                 </p>
               )}
 
               <a className="botao-fonte" href={selecionada.url} target="_blank" rel="noreferrer">
-                Abrir na fonte
+                {t('Abrir na fonte', 'Open original source')}
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
                   <path d="M7 17 17 7M9 7h8v8" />
                 </svg>
               </a>
 
               <p className="noticia-aviso">
-                Este painel exibe apenas o resumo coletado automaticamente. A íntegra é publicada
-                pelo veículo original.
+                {t(
+                  'Este painel exibe apenas o resumo coletado automaticamente. A íntegra é publicada pelo veículo original.',
+                  'This dashboard only shows the automatically collected summary. The original publisher provides the full text.',
+                )}
               </p>
             </aside>
           )}
@@ -263,7 +268,7 @@ export default function Noticias({ painel, carregando, erro }: Props) {
           className="botao-vermais"
           onClick={() => setVisiveis((v) => v + ITENS_POR_PAGINA)}
         >
-          Ver mais ({filtradas.length - visiveis} restantes)
+          {t(`Ver mais (${filtradas.length - visiveis} restantes)`, `Show more (${filtradas.length - visiveis} remaining)`)}
         </button>
       )}
     </div>

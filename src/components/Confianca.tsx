@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getJSON } from '../api';
 import { desdeQuando } from '../format';
+import { useIdioma } from '../idioma';
 
 /**
  * Mostra por que cada número do painel entrou. O endpoint /api/decisions registra
@@ -34,14 +35,15 @@ interface Resposta {
   resumo: Resumo;
 }
 
-const ROTULO_VEREDITO: Record<Decisao['veredito'], string> = {
-  confirmada: 'confirmada',
-  revisar: 'revisar',
-  rejeitada: 'rejeitada',
+const ROTULO_VEREDITO: Record<Decisao['veredito'], [string, string]> = {
+  confirmada: ['confirmada', 'confirmed'],
+  revisar: ['revisar', 'review'],
+  rejeitada: ['rejeitada', 'rejected'],
 };
 
 export default function Confianca({ municipioFoco }: { municipioFoco: string | null }) {
   const [dados, setDados] = useState<Resposta | null>(null);
+  const { idioma, t } = useIdioma();
 
   useEffect(() => {
     let ativo = true;
@@ -81,37 +83,37 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
     <section className="card confianca">
       <div className="card-cabecalho">
         <h2>
-          Confiança dos dados
+          {t('Confiança dos dados', 'Data confidence')}
         </h2>
-        <span className="dica">auditoria automática de cada número</span>
+        <span className="dica">{t('auditoria automática de cada número', 'automatic audit of every figure')}</span>
       </div>
 
       <div className="confianca-resumo">
         <div>
           <span className="confianca-numero">{resumo.total}</span>
-          <span className="confianca-rotulo">decisões registradas</span>
+          <span className="confianca-rotulo">{t('decisões registradas', 'recorded decisions')}</span>
         </div>
         <div>
           <span className="confianca-numero ok">{resumo.confirmadas}</span>
-          <span className="confianca-rotulo">confirmadas</span>
+          <span className="confianca-rotulo">{t('confirmadas', 'confirmed')}</span>
         </div>
         <div>
           <span className="confianca-numero atencao">{resumo.revisar}</span>
-          <span className="confianca-rotulo">para revisar</span>
+          <span className="confianca-rotulo">{t('para revisar', 'to review')}</span>
         </div>
         <div>
           <span className="confianca-numero erro">{resumo.rejeitadas}</span>
-          <span className="confianca-rotulo">rejeitadas</span>
+          <span className="confianca-rotulo">{t('rejeitadas', 'rejected')}</span>
         </div>
         <div>
           <span className="confianca-numero">{confiancaMedia}</span>
-          <span className="confianca-rotulo">confiança média</span>
+          <span className="confianca-rotulo">{t('confiança média', 'average confidence')}</span>
         </div>
       </div>
 
       {coleta && (
         <p className={`confianca-coleta ${classeColeta}`}>
-          Coleta: {coleta.motivo} ({desdeQuando(coleta.criadaEm)})
+          {t('Coleta', 'Collection')}: {coleta.motivo} ({desdeQuando(coleta.criadaEm, idioma)})
         </p>
       )}
 
@@ -119,27 +121,26 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
         {visiveis.map((d) => (
           <li key={d.id} className={`confianca-item veredito-${d.veredito}`}>
             <div className="confianca-item-topo">
-              <span className="confianca-selo">{ROTULO_VEREDITO[d.veredito]}</span>
+              <span className="confianca-selo">{t(...ROTULO_VEREDITO[d.veredito])}</span>
               <span className="confianca-valor">
                 {typeof d.dados?.casos === 'number'
-                  ? `${d.dados.casos.toLocaleString('pt-BR')} casos`
-                  : 'casos não identificados'}
+                  ? `${d.dados.casos.toLocaleString(idioma)} ${d.dados.casos === 1 ? t('caso', 'case') : t('casos', 'cases')}`
+                  : t('casos não identificados', 'cases not identified')}
                 {d.dados?.municipio ? ` · ${String(d.dados.municipio)}` : ''}
               </span>
               <span className="confianca-pct">{Math.round(d.confianca * 100)}%</span>
             </div>
             <p className="confianca-motivo">{d.motivo}</p>
-            <span className="confianca-fonte">{desdeQuando(d.criadaEm)}</span>
+            <span className="confianca-fonte">{desdeQuando(d.criadaEm, idioma)}</span>
           </li>
         ))}
       </ul>
 
       <p className="nota">
-        Cada número passa por regras que barram o impossível (total acima da população,
-        número fora de escala) e por uma checagem que confirma se o trecho da matéria
-        sustenta aquele total. A checagem só pode rebaixar a confiança, nunca promover um
-        dado que as regras reprovaram. Números marcados como revisar não entram nas cores
-        do mapa.
+        {t(
+          'Cada número passa por regras que barram o impossível (total acima da população, número fora de escala) e por uma checagem que confirma se o trecho da matéria sustenta aquele total. A checagem só pode rebaixar a confiança, nunca promover um dado que as regras reprovaram. Números marcados como revisar não entram nas cores do mapa.',
+          'Every figure passes rules that block the impossible (a total above the population, a count out of scale) and a check that confirms whether the source excerpt supports that total. The check can only lower confidence, never promote data the rules rejected. Numbers marked for review do not appear in the map colors.',
+        )}
       </p>
     </section>
   );

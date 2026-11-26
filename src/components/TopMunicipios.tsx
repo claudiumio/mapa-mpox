@@ -1,4 +1,5 @@
 import type { Painel } from '../types';
+import { useIdioma } from '../idioma';
 import { TOTAL_MUNICIPIOS_RJ, semMunicipioAtribuivel, situacaoSesRj } from '../ses';
 
 interface Props {
@@ -12,6 +13,7 @@ interface Props {
  * como zero: fica fora, e a rodapé diz quantos são.
  */
 export default function TopMunicipios({ painel }: Props) {
+  const { idioma, t } = useIdioma();
   const ses = situacaoSesRj(painel?.sesRj, painel?.ano ?? null)?.publicacao ?? null;
 
   const linhas = ses
@@ -37,17 +39,17 @@ export default function TopMunicipios({ painel }: Props) {
   return (
     <section className="card">
       <div className="card-cabecalho">
-        <h2>Municípios com mais casos</h2>
+        <h2>{t('Municípios com mais casos', 'Municipalities with the most cases')}</h2>
         <span className="dica">
-          {ses ? 'SES-RJ · município de residência' : 'e-SUS Sinan · município de residência'}
+          {ses ? 'SES-RJ' : 'e-SUS Sinan'} · {t('município de residência', 'municipality of residence')}
         </span>
       </div>
 
       {top.length === 0 ? (
         <p className="aviso">
           {ses
-            ? 'A publicação municipal da SES-RJ não trouxe municípios com confirmação neste ano.'
-            : 'Sem dados oficiais ainda — a sincronização está em andamento.'}
+            ? t('A publicação municipal da SES-RJ não trouxe municípios com confirmação neste ano.', 'The SES-RJ municipal release did not list any municipalities with confirmed cases this year.')
+            : t('Sem dados oficiais ainda — a sincronização está em andamento.', 'No official data yet — synchronization is in progress.')}
         </p>
       ) : (
         <ol className="ranking">
@@ -56,15 +58,15 @@ export default function TopMunicipios({ painel }: Props) {
               <div className="ranking-topo">
                 <span className="ranking-nome">{m.nome}</span>
                 <span className="ranking-valor">
-                  {m.confirmados.toLocaleString('pt-BR')}
+                  {m.confirmados.toLocaleString(idioma)}
                   {m.incidencia != null && (
                     <small>
                       {' '}
-                      {m.incidencia.toLocaleString('pt-BR', {
+                      {m.incidencia.toLocaleString(idioma, {
                         minimumFractionDigits: 1,
                         maximumFractionDigits: 1,
                       })}{' '}
-                      /100 mil
+                      {t('/100 mil', '/100,000')}
                     </small>
                   )}
                 </span>
@@ -79,13 +81,13 @@ export default function TopMunicipios({ painel }: Props) {
 
       <p className="dica-rodape">
         {ses
-          ? `${ses.municipios.length} dos ${TOTAL_MUNICIPIOS_RJ} municípios na planilha municipal${
+          ? `${t(`${ses.municipios.length} dos ${TOTAL_MUNICIPIOS_RJ} municípios na planilha municipal`, `${ses.municipios.length} of ${TOTAL_MUNICIPIOS_RJ} municipalities in the municipal spreadsheet`)}${
               semMunicipio > 0
-                ? ` · ${semMunicipio} ${semMunicipio === 1 ? 'caso' : 'casos'} sem município atribuível`
+                ? ` · ${t(`${semMunicipio.toLocaleString(idioma)} ${semMunicipio === 1 ? 'caso' : 'casos'} sem município atribuível`, `${semMunicipio.toLocaleString(idioma)} ${semMunicipio === 1 ? 'case' : 'cases'} not attributable to a municipality`)}`
                 : ''
-            } · ordem por casos confirmados`
+            } · ${t('ordem por casos confirmados', 'ranked by confirmed cases')}`
           : linhas.length > 0
-            ? `${linhas.length} municípios com casos confirmados · e-SUS Sinan`
+            ? t(`${linhas.length} ${linhas.length === 1 ? 'município' : 'municípios'} com casos confirmados · e-SUS Sinan`, `${linhas.length} ${linhas.length === 1 ? 'municipality' : 'municipalities'} with confirmed cases · e-SUS Sinan`)
             : 'e-SUS Sinan'}
       </p>
     </section>
