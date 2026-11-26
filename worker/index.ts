@@ -1317,9 +1317,12 @@ export default {
         // Limite em faixas fixas: sem isso, ?limite=N cria cache infinito.
         const pedido = Number(url.searchParams.get('limite')) || 40;
         const limite = Math.min(60, Math.max(20, Math.ceil(pedido / 20) * 20));
-        const chaveCache = new Request(`${url.origin}/api/decisions?limite=${limite}`, {
-          method: 'GET',
-        });
+        // Mesma versão do painel: a resposta carrega o `dados` das decisões, e uma
+        // entrada gravada antes de um deploy de redação sairia com o corpo antigo.
+        const chaveCache = new Request(
+          `${url.origin}/api/decisions?limite=${limite}&v=${VERSAO_CACHE_PAINEL}`,
+          { method: 'GET' },
+        );
 
         const emCache = await caches.default.match(chaveCache);
         if (emCache) return comSeguranca(emCache);
