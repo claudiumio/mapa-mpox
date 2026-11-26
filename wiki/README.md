@@ -1,0 +1,45 @@
+# Wiki do Painel Mpox RJ
+
+Documentação de engenharia do projeto `claudiumio/mapa-mpox`: o que o site é, de onde vêm os
+números, como o pipeline funciona e o que quebra quando algo quebra.
+
+O público é quem vai mexer no código. Para a leitura pública do método, existe a página
+`/metodologia` do próprio site; esta wiki é a versão de manutenção, com nomes de arquivo, linhas
+e invariantes.
+
+## Por onde começar
+
+| Documento | Responde |
+|---|---|
+| [visao-geral.md](visao-geral.md) | O que o site faz, escopo, stack, arquitetura, deploy e limites de plano |
+| [coleta.md](coleta.md) | As 24 fontes de notícias, a rotação, o parser, a extração, a IA e o juiz |
+| [dados-oficiais.md](dados-oficiais.md) | Sincronização do e-SUS Sinan, série semanal, semana epidemiológica, população |
+| [dados.md](dados.md) | O banco D1: cada tabela, cada migration, as invariantes |
+| [api.md](api.md) | As cinco rotas de `/api`, cache, rate limit, fallback de 24 h |
+| [frontend.md](frontend.md) | As quatro páginas, os componentes, o polling e os estados de erro |
+| [operacao.md](operacao.md) | Comandos, scripts, variáveis, runbook de incidentes, checklist de deploy |
+| [armadilhas.md](armadilhas.md) | Comportamentos surpreendentes que já custaram tempo a alguém |
+
+## Regra de ouro do projeto
+
+O painel publica **dois tipos de número** e nunca os mistura:
+
+- **Oficial** — e-SUS Sinan, via API de Dados Abertos do Ministério da Saúde. É a fonte de
+  confirmados, notificações, desfechos, perfil e série semanal.
+- **Noticiado** — extraído da imprensa. Serve para preencher município que a base oficial ainda
+  não tem e para registrar suspeitos que a imprensa relata.
+
+Quando os dois discordam, o oficial prevalece no mapa; quando o noticiado é implausível, ele é
+descartado (ver [coleta.md](coleta.md#portões-de-publicação)).
+
+## Estado do site em 26/11/2026
+
+Verificado contra produção (`https://mpox.aeglelabs.dev`):
+
+- `GET /` 200, SPA respondendo em todas as rotas; `GET /api/painel` 200 em ~0,5 s.
+- 431 casos noticiados no ano, 112 confirmados oficiais, 508 notificações, 106 matérias,
+  9 municípios com registro.
+- Última coleta concluída em 25/11 21:17 UTC, 8 fontes lidas, 1 com erro (SES-RJ), 2 itens novos.
+- Varredura Sinan em curso na página 75 de ~76.
+- `COLLECT_TOKEN` **não configurado** em produção: as rotas administrativas respondem
+  403 "Recurso desabilitado". O cron não depende delas e segue funcionando.
