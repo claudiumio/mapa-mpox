@@ -24,10 +24,64 @@
   --sans: "Inter Variable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --raio: 3px;
-  --altura-topo: 66px;
+  /* Medida do cabeçalho para o que se posiciona abaixo dele: inclui o inset do topo,
+     porque o cabeçalho é sticky e cresce sobre o notch. */
+  --altura-topo: calc(66px + env(safe-area-inset-top, 0px));
 }
 
 * { box-sizing: border-box; }
+
+/* ---------- Plataforma móvel ----------
+   O que separa "site aberto no navegador do celular" de "app instalado": o realce
+   cinza do tap, o hover que gruda, a espera de 300 ms, o zoom ao focar um campo e
+   o conteúdo debaixo do notch. Tudo por capacidade do aparelho — (hover), (pointer)
+   e env() —, nunca por leitura de user-agent. */
+
+html {
+  /* O cinza translúcido que Safari e Chrome pintam em todo elemento com handler é o
+     sinal mais alto de "isto é um site". A resposta ao toque passa a ser o :active
+     definido abaixo, não um flash do navegador. */
+  -webkit-tap-highlight-color: transparent;
+  /* O iOS inflava o texto sozinho ao girar para paisagem. */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Sem tema escuro no painel: sem isto o iOS escurece controles nativos sozinho. */
+  color-scheme: light;
+}
+
+/* O tap responde na hora: sem double-tap-zoom o navegador não espera para ver se
+   vem um segundo toque, que é a origem dos 300 ms de atraso no clique. */
+button, a, [role="button"], input, select, label {
+  touch-action: manipulation;
+}
+
+/* Texto que é controle não se seleciona ao pressionar e segurar. Conteúdo —
+   parágrafo, número, trecho de matéria — continua copiável. */
+button,
+[role="button"],
+.site-nav a,
+.site-marca,
+.faixa-foco button,
+.fechar-detalhe,
+.botao-fonte,
+.botao-vermais {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Feedback no dedo descendo, não no clique: o clique só chega quando o dedo sai,
+   o que lê como atraso mesmo com 0 ms. 120 ms com ease-out é o tempo em que o
+   toque parece instantâneo sem virar piscada. */
+button,
+[role="button"] {
+  transition: transform 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+
+button:active,
+[role="button"]:active {
+  transform: scale(0.97);
+}
 
 body {
   margin: 0;
@@ -50,7 +104,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .app {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 0 32px 60px;
+  /* As laterais em paisagem e o pé, onde fica a barra de gestos: com
+     viewport-fit=cover a página pinta até a borda, e o conteúdo recua pela medida
+     que o aparelho informa. Sem suporte, env() vale 0 e o padding é o de sempre. */
+  padding: 0 calc(32px + env(safe-area-inset-left, 0px)) calc(60px + env(safe-area-inset-bottom, 0px))
+    calc(32px + env(safe-area-inset-right, 0px));
   display: flex;
   flex-direction: column;
   gap: 26px;
@@ -64,8 +122,13 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   align-items: center;
   gap: 26px;
   min-height: var(--altura-topo);
-  margin: 0 -32px;
-  padding: 0 32px;
+  /* A margem negativa cancela o padding do .app inteiro — inclusive os insets —,
+     então o cabeçalho pinta de borda a borda e a fita inferior não para antes do
+     notch. O padding devolve só o recuo do desenho, para o logo cair na mesma
+     coluna do conteúdo; somar o inset aqui o empurraria para dentro. */
+  margin: 0 calc(-32px - env(safe-area-inset-right, 0px)) 0
+    calc(-32px - env(safe-area-inset-left, 0px));
+  padding: env(safe-area-inset-top, 0px) 32px 0;
   background: var(--papel);
   border-bottom: 3px double var(--fio-forte);
 }
@@ -106,7 +169,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: color 150ms ease-out;
 }
 
-.site-nav a:hover { color: var(--tinta); }
 
 .site-nav a.ativo { color: var(--tinta); }
 
@@ -297,7 +359,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
     transform 160ms var(--ease-out);
 }
 
-.faixa-foco button:hover { background: var(--acento); color: #fff; }
 .faixa-foco button:active { transform: scale(0.98); }
 
 /* ---------- Seções ---------- */
@@ -447,7 +508,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-radius: 0;
 }
 
-.mapa-container .leaflet-bar a:hover { background: #fff; }
 
 .mapa-container .leaflet-control-attribution {
   background: rgba(247, 245, 240, 0.86);
@@ -531,10 +591,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-radius: 2px;
   padding: 2px 7px;
   box-shadow: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .rotulo-municipio:hover { background: #fff; color: var(--acento); }
 }
 
 /* ---------- Indicadores ---------- */
@@ -906,6 +962,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
 }
 
+/* O iOS dá zoom no campo cujo texto tem menos de 16 px e não desfaz no blur. A
+   correção é o tamanho, não user-scalable=no, que fecharia o zoom para todos. */
+@media (pointer: coarse) {
+  .campo input,
+  .campo select,
+  .campo-busca input {
+    font-size: 16px;
+  }
+}
+
 .campo input:focus, .campo select:focus {
   outline: none;
   border-color: var(--acento);
@@ -940,7 +1006,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 
-.filtros-resultado button:hover { background: var(--acento); color: #fff; }
 
 /* ---------- Lista e leitura da notícia ---------- */
 
@@ -972,10 +1037,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-radius: 0;
   cursor: pointer;
   transition: background-color 150ms ease-out, padding-left 150ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .noticia-item:hover { background: var(--papel-3); padding-left: 8px; }
 }
 
 .noticia-item:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; }
@@ -1045,7 +1106,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: border-color 150ms ease-out, transform 150ms var(--ease-out);
 }
 
-.fechar-detalhe:hover { border-color: var(--tinta-2); }
 .fechar-detalhe:active { transform: scale(0.97); }
 
 .noticia-detalhe h2 {
@@ -1108,7 +1168,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: background-color 150ms ease-out, transform 150ms var(--ease-out);
 }
 
-.botao-fonte:hover { background: #6f241b; }
 .botao-fonte:active { transform: scale(0.98); }
 .botao-fonte svg { width: 13px; height: 13px; }
 
@@ -1180,7 +1239,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms var(--ease-out);
 }
 
-.vazio button:hover, .botao-vermais:hover { background: var(--acento); color: #fff; }
 .vazio button:active, .botao-vermais:active { transform: scale(0.98); }
 
 .botao-vermais { align-self: flex-start; margin-top: 16px; }
@@ -1227,7 +1285,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   text-decoration: none;
 }
 
-.desenvolvido a:hover { color: var(--acento); }
 .desenvolvido svg { width: 13px; height: 13px; }
 
 /* ---------- Responsivo ---------- */
@@ -1250,18 +1307,26 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 @media (max-width: 720px) {
-  .app { padding: 0 18px 48px; }
+  .app {
+    padding: 0 calc(18px + env(safe-area-inset-left, 0px)) calc(48px + env(safe-area-inset-bottom, 0px))
+      calc(18px + env(safe-area-inset-right, 0px));
+  }
   .site-topo {
-    margin: 0 -18px;
-    padding: 10px 18px;
+    margin: 0 calc(-18px - env(safe-area-inset-right, 0px)) 0
+      calc(-18px - env(safe-area-inset-left, 0px));
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 18px 10px;
     min-height: auto;
     flex-wrap: wrap;
     gap: 8px 14px;
   }
   .site-nav { order: 3; flex-basis: 100%; gap: 16px; }
+  /* Alvo de toque: 4 px de folga em volta de um texto de 12,5 px dá uns 26 px, metade
+     do que um dedo acerta sem errar. Aqui cada link vira uma faixa de ~36 px. */
+  .site-nav a { padding: 8px 0; }
+  .site-marca { padding: 4px 0; }
   .site-nav .nav-extra { display: none; }
   /* O cabecalho cresce em duas linhas no mobile; as ancoras precisam do valor real. */
-  :root { --altura-topo: 104px; }
+  :root { --altura-topo: calc(104px + env(safe-area-inset-top, 0px)); }
   .pill-status { margin-left: auto; }
   .faixa-foco { top: 8px; padding: 9px 12px; }
   .faixa-foco-dica { display: none; }
@@ -1289,7 +1354,9 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .vazio button,
   .botao-vermais,
   .barra-preenchida,
-  .rotulo-municipio {
+  .rotulo-municipio,
+  button,
+  [role="button"] {
     transition: none;
   }
 }
@@ -1343,7 +1410,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--acento);
 }
 
-.indice-pagina a:hover { background: var(--papel-2); color: var(--tinta); }
 
 .doc-secao {
   display: flex;
@@ -1557,7 +1623,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 .doc-fontes li a { color: var(--tinta); text-decoration-color: var(--fio); text-underline-offset: 3px; }
-.doc-fontes li a:hover { color: var(--acento); text-decoration-color: var(--acento); }
 .doc-fontes li span { font-size: 11.5px; color: var(--tinta-3); }
 
 .doc-rodape {
@@ -1823,11 +1888,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--papel);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .serie-janela button:hover { color: var(--tinta); }
-  .serie-janela button[aria-pressed='true']:hover { color: var(--papel); }
-}
-
 /* Filtro de ano ao lado do título do panorama: mesma linguagem do seletor do gráfico. */
 .panorama-topo {
   display: flex;
@@ -1936,7 +1996,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .fonte-nome { font-size: 12.5px; font-weight: 600; color: var(--tinta); }
 .fonte-nome a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--fio); }
-.fonte-nome a:hover { color: var(--acento); border-bottom-color: var(--acento); }
 
 .fonte-detalhe { font-size: 11.5px; color: var(--tinta-3); }
 
@@ -2083,4 +2142,27 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .ses-piramide li { grid-template-columns: minmax(0, 1fr) minmax(68px, auto) minmax(0, 1fr); gap: 6px; }
   .ses-lado { gap: 4px; }
   .ses-lado .ses-valor { min-width: 2.9em; }
+}
+
+/* Hover só existe onde o ponteiro pode pairar.
+   No toque o navegador inventa um :hover no primeiro tap e o mantém até o usuário
+   tocar em outro lugar: o link fica "aceso" e o item de notícia mantém o recuo. As
+   regras abaixo valem só em ponteiro preciso, sem mudança de seletor. */
+
+@media (hover: hover) and (pointer: fine) {
+  .site-nav a:hover { color: var(--tinta); }
+  .faixa-foco button:hover { background: var(--acento); color: #fff; }
+  .mapa-container .leaflet-bar a:hover { background: #fff; }
+  .filtros-resultado button:hover { background: var(--acento); color: #fff; }
+  .fechar-detalhe:hover { border-color: var(--tinta-2); }
+  .botao-fonte:hover { background: #6f241b; }
+  .vazio button:hover, .botao-vermais:hover { background: var(--acento); color: #fff; }
+  .desenvolvido a:hover { color: var(--acento); }
+  .indice-pagina a:hover { background: var(--papel-2); color: var(--tinta); }
+  .doc-fontes li a:hover { color: var(--acento); text-decoration-color: var(--acento); }
+  .fonte-nome a:hover { color: var(--acento); border-bottom-color: var(--acento); }
+  .rotulo-municipio:hover { background: #fff; color: var(--acento); }
+  .noticia-item:hover { background: var(--papel-3); padding-left: 8px; }
+  .serie-janela button:hover { color: var(--tinta); }
+  .serie-janela button[aria-pressed='true']:hover { color: var(--papel); }
 }
