@@ -1,3 +1,5 @@
+import type { PublicacaoSesRj } from './ses-rj';
+
 export interface Ocorrencia {
   id: string;
   municipio_codigo: string | null;
@@ -141,6 +143,7 @@ export interface BlocoNoticias {
 
 export interface Painel {
   geradoEm: string;
+  sesRj?: PublicacaoSesRj | null;
   /** Ano epidemiológico do recorte; null = acumulado desde 2022. */
   ano: number | null;
   /** Anos com agregado publicado, do mais recente para o mais antigo. */

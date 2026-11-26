@@ -15,10 +15,14 @@ import {
 } from './coletor';
 import type { Extracao, Fonte, ItemFeed } from './coletor';
 import type { Veredito } from './decisoes';
+import { coletarSesRj } from './ses-rj';
+import { julgarRetratoSesRj, lerPublicacaoSesRj, salvarPublicacaoSesRj } from './publicacao-ses-rj';
+import { URL_SES_RJ } from '../src/ses-rj';
 
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  SES_BROWSER?: Fetcher;
   AI?: Ai;
   MODELO_EXTRACAO?: string;
   MODELO_DECISAO?: string;
@@ -26,6 +30,29 @@ export interface Env {
   /** Chave do catálogo externo, usada pelo juiz e pela extração por HTTP. */
   JUIZ_API_KEY?: string;
   EXTRACAO_URL?: string;
+}
+
+async function atualizarSesRj(env: Env, agora: Date) {
+  if (!env.SES_BROWSER) throw new Error('Binding SES_BROWSER indisponível');
+  const ano = Number(new Intl.DateTimeFormat('pt-BR', {
+    year: 'numeric',
+    timeZone: 'America/Sao_Paulo',
+  }).format(agora));
+  const retrato = await coletarSesRj(env.SES_BROWSER, ano);
+  const { estado } = await consultarOficial(env, ano, null);
+  const sinan = estado?.concluidaEm && estado.comLacunas === 0
+    ? {
+        confirmados: estado.confirmados,
+        notificacoes: estado.notificacoes,
+        atualizadoEm: estado.concluidaEm,
+      }
+    : null;
+  const publicacao = julgarRetratoSesRj(retrato, ano, sinan, agora);
+  const publicado = await salvarPublicacaoSesRj(env.DB, publicacao);
+  console.info('[ses-rj] conferência concluída', {
+    ano, publicado, atualizadoEm: publicacao.atualizadoEm,
+    diferencaMunicipios: publicacao.decisao.diferencaMunicipios,
+  });
 }
 
 const LIMITE_OCORRENCIAS = 400;
@@ -929,89 +956,105 @@ async function painel(
   origem: string = 'https://mpox.aeglelabs.dev',
 ) {
   // O filtro opcional vai como parâmetro repetido, nunca concatenado na consulta.
-  const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista] = await Promise.all([
-    listarOcorrencias(env, municipioFoco),
+  // `env.DB.prepare` lança de forma síncrona quando o banco está fora. Numa lista de
+  // consultas em paralelo, esse lançamento aborta a montagem do array e deixa as
+  // consultas já criadas sem tratamento — o processo cai por rejeição não tratada em
+  // vez de o pedido receber o erro. Por isso cada consulta é uma função, chamada só
+  // dentro do `Promise.all`, e o lançamento vira rejeição como as demais.
+  const consulta = <T,>(executar: () => Promise<T>): Promise<T> => {
+    try {
+      return executar();
+    } catch (erro) {
+      return Promise.reject(erro);
+    }
+  };
 
-    // Casos por município usam o MAIOR valor noticiado, não a soma: boletins subsequentes
-    // repetem o acumulado, então somar multiplicaria os mesmos casos.
-    env.DB.prepare(
-      `SELECT municipio_codigo AS codigo, MAX(municipio_nome) AS nome, MAX(casos) AS casos,
-              COUNT(*) AS registros, MAX(COALESCE(publicado_em, coletado_em)) AS ultima
-       FROM ocorrencias
-       WHERE municipio_codigo IS NOT NULL AND (? IS NULL OR municipio_codigo = ?)
-       GROUP BY municipio_codigo`,
-    )
-      .bind(municipioFoco, municipioFoco)
-      .all(),
+  const [ocorrencias, porMunicipio, porDia, porTipo, execucoes, totais, serie, lista, sesRj] =
+    await Promise.all([
+      consulta(() => listarOcorrencias(env, municipioFoco)),
 
-    env.DB.prepare(
-      `SELECT dia, SUM(max_casos) AS casos FROM (
-         SELECT substr(COALESCE(publicado_em, coletado_em), 1, 10) AS dia,
-                municipio_codigo,
-                MAX(casos) AS max_casos
+      // Casos por município usam o MAIOR valor noticiado, não a soma: boletins subsequentes
+      // repetem o acumulado, então somar multiplicaria os mesmos casos.
+      consulta(() => env.DB.prepare(
+        `SELECT municipio_codigo AS codigo, MAX(municipio_nome) AS nome, MAX(casos) AS casos,
+                COUNT(*) AS registros, MAX(COALESCE(publicado_em, coletado_em)) AS ultima
          FROM ocorrencias
          WHERE municipio_codigo IS NOT NULL AND (? IS NULL OR municipio_codigo = ?)
-         GROUP BY dia, municipio_codigo
-       )
-       GROUP BY dia
-       ORDER BY dia`,
-    )
-      .bind(municipioFoco, municipioFoco)
-      .all(),
+         GROUP BY municipio_codigo`,
+      )
+        .bind(municipioFoco, municipioFoco)
+        .all()),
 
-    env.DB.prepare(
-      `SELECT tipo, COUNT(*) AS total FROM ocorrencias
-       WHERE (? IS NULL OR municipio_codigo = ?) GROUP BY tipo`,
-    )
-      .bind(municipioFoco, municipioFoco)
-      .all(),
+      consulta(() => env.DB.prepare(
+        `SELECT dia, SUM(max_casos) AS casos FROM (
+           SELECT substr(COALESCE(publicado_em, coletado_em), 1, 10) AS dia,
+                  municipio_codigo,
+                  MAX(casos) AS max_casos
+           FROM ocorrencias
+           WHERE municipio_codigo IS NOT NULL AND (? IS NULL OR municipio_codigo = ?)
+           GROUP BY dia, municipio_codigo
+         )
+         GROUP BY dia
+         ORDER BY dia`,
+      )
+        .bind(municipioFoco, municipioFoco)
+        .all()),
 
-    env.DB.prepare(
-      `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
-              itens_relevantes, itens_novos, erro
-       FROM execucoes ORDER BY iniciada_em DESC LIMIT 1`,
-    ).all(),
+      consulta(() => env.DB.prepare(
+        `SELECT tipo, COUNT(*) AS total FROM ocorrencias
+         WHERE (? IS NULL OR municipio_codigo = ?) GROUP BY tipo`,
+      )
+        .bind(municipioFoco, municipioFoco)
+        .all()),
 
-    env.DB.prepare(
-      `SELECT
-         (SELECT COUNT(*) FROM ocorrencias) AS registros,
-         (SELECT COUNT(DISTINCT municipio_codigo) FROM ocorrencias WHERE municipio_codigo IS NOT NULL) AS municipios,
-         (SELECT COUNT(*) FROM ocorrencias WHERE escopo = 'estadual') AS estaduais,
-         (SELECT MAX(COALESCE(publicado_em, coletado_em)) FROM ocorrencias) AS ultima`,
-    ).first(),
+      consulta(() => env.DB.prepare(
+        `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
+                itens_relevantes, itens_novos, erro
+         FROM execucoes ORDER BY iniciada_em DESC LIMIT 1`,
+      ).all()),
 
-    // Série por semana epidemiológica vinda do Sinan: a base do diagrama de controle.
-    env.DB.prepare(
-      `SELECT ano, semana, SUM(confirmados) AS confirmados, SUM(notificacoes) AS notificacoes
-       FROM sinan_serie
-       WHERE (? IS NULL OR municipio_codigo = ?)
-         AND (? IS NULL OR ano = ?)
-       GROUP BY ano, semana
-       ORDER BY ano, semana`,
-    )
-      .bind(municipioFoco, municipioFoco, ano, ano)
-      .all(),
+      consulta(() => env.DB.prepare(
+        `SELECT
+           (SELECT COUNT(*) FROM ocorrencias) AS registros,
+           (SELECT COUNT(DISTINCT municipio_codigo) FROM ocorrencias WHERE municipio_codigo IS NOT NULL) AS municipios,
+           (SELECT COUNT(*) FROM ocorrencias WHERE escopo = 'estadual') AS estaduais,
+           (SELECT MAX(COALESCE(publicado_em, coletado_em)) FROM ocorrencias) AS ultima`,
+      ).first()),
 
-    // Lista completa dos 92 municípios. Respeita o filtro de ano: com ?ano=2026, os
-    // confirmados vêm da tabela do ano — senão o seletor mostraria o acumulado
-    // enquanto o resto do painel mostra o ano, e os dois discordariam.
-    (ano === null
-      ? env.DB.prepare(
-          `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, populacao
-           FROM sinan_municipios
-           ORDER BY confirmados DESC, municipio_nome ASC`,
-        ).all()
-      : env.DB.prepare(
-          `SELECT m.municipio_codigo AS codigo, m.municipio_nome AS nome,
-                  COALESCE(a.confirmados, 0) AS confirmados, m.populacao
-           FROM sinan_municipios m
-           LEFT JOIN sinan_municipios_ano a
-             ON a.municipio_codigo = m.municipio_codigo AND a.ano = ?
-           ORDER BY confirmados DESC, municipio_nome ASC`,
-        )
-          .bind(ano)
-          .all()),
-  ]);
+      // Série por semana epidemiológica vinda do Sinan: a base do diagrama de controle.
+      consulta(() => env.DB.prepare(
+        `SELECT ano, semana, SUM(confirmados) AS confirmados, SUM(notificacoes) AS notificacoes
+         FROM sinan_serie
+         WHERE (? IS NULL OR municipio_codigo = ?)
+           AND (? IS NULL OR ano = ?)
+         GROUP BY ano, semana
+         ORDER BY ano, semana`,
+      )
+        .bind(municipioFoco, municipioFoco, ano, ano)
+        .all()),
+
+      // Lista completa dos 92 municípios. Respeita o filtro de ano: com ?ano=2026, os
+      // confirmados vêm da tabela do ano — senão o seletor mostraria o acumulado
+      // enquanto o resto do painel mostra o ano, e os dois discordariam.
+      consulta(() => (ano === null
+        ? env.DB.prepare(
+            `SELECT municipio_codigo AS codigo, municipio_nome AS nome, confirmados, populacao
+             FROM sinan_municipios
+             ORDER BY confirmados DESC, municipio_nome ASC`,
+          ).all()
+        : env.DB.prepare(
+            `SELECT m.municipio_codigo AS codigo, m.municipio_nome AS nome,
+                    COALESCE(a.confirmados, 0) AS confirmados, m.populacao
+             FROM sinan_municipios m
+             LEFT JOIN sinan_municipios_ano a
+               ON a.municipio_codigo = m.municipio_codigo AND a.ano = ?
+             ORDER BY confirmados DESC, municipio_nome ASC`,
+          )
+            .bind(ano)
+            .all())),
+
+      consulta(() => lerPublicacaoSesRj(env.DB, ano)),
+    ]);
 
   const municipios = porMunicipio.results as { codigo: string; nome: string; casos: number; registros: number; ultima: string }[];
   const totalCasos = municipios.reduce((s, m) => s + (m.casos ?? 0), 0);
@@ -1082,6 +1125,7 @@ async function painel(
 
   return {
     geradoEm: new Date().toISOString(),
+    sesRj,
     municipioFoco,
     ano,
     anos: (linhasAno ?? []).map((l) => l.ano),
@@ -1109,6 +1153,7 @@ async function painel(
     porTipo: porTipo.results,
     ultimaExecucao: execucoes.results[0] ?? null,
     fontes: [
+      { id: 'ses-rj', nome: 'SES-RJ — Painel de Monitoramento', tipo: 'ses-rj', url: URL_SES_RJ },
       { id: 'sinan-dados-abertos', nome: 'Ministério da Saúde — e-SUS Sinan (API oficial)', tipo: 'sinan' },
       ...listarFontes().map((f) => ({ id: f.id, nome: f.nome, tipo: f.tipo })),
     ],
@@ -1341,6 +1386,8 @@ export default {
     // A cada 3h: coleta de notícias e boletins.
     if (controller.cron === '5 * * * *') {
       ctx.waitUntil(sincronizarVarias(env, 4));
+    } else if (controller.cron === '37 */3 * * *') {
+      ctx.waitUntil(atualizarSesRj(env, new Date(controller.scheduledTime)));
     } else {
       ctx.waitUntil(executarColeta(env));
     }
