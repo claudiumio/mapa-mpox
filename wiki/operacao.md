@@ -60,8 +60,13 @@ pnpm deploy
 pnpm auditar
 ```
 
-Ordem importa: migration antes do deploy. O código tem queda para schema antigo, mas a camada nova
-fica vazia até a coluna existir.
+Ordem importa: migration antes do deploy. A migração 0012 cria a tabela usada
+para publicar o último retrato válido da SES-RJ. Não é necessário configurar
+um segredo novo: o extrator usa a vinculação `SES_BROWSER` (Cloudflare Browser Run).
+O cron SES-RJ roda às 00h37, 03h37, 06h37 etc. em UTC, separado do Sinan e das
+notícias. Após o primeiro disparo, confira `sesRj.atualizadoEm`, `sesRj.totais`
+e `sesRj.decisao` em `/api/painel`. Em caso de falha, os logs do cron mostram o
+erro e a última publicação válida permanece no D1.
 
 ## Ambiente Capy (máquinas do projeto)
 

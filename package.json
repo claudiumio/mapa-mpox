@@ -14,9 +14,12 @@
     "db:migrate": "wrangler d1 migrations apply mpox-rj --remote",
     "test:semana": "node --experimental-strip-types scripts/verificar-semana.ts",
     "test:fallback": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-fallback.ts",
+    "test:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-ses-rj.mjs",
+    "conferir:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/conferir-ses-rj.ts",
     "auditar": "node --experimental-strip-types scripts/auditar-painel.ts"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/source-serif-4": "^5.3.1",
     "leaflet": "^1.9.4",
@@ -24,6 +27,7 @@
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0",
     "react-router-dom": "^7.18.6",
+    "read-excel-file": "^9.3.20",
     "recharts": "^3.7.0"
   },
   "devDependencies": {

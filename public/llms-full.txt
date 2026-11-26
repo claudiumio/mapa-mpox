@@ -148,8 +148,14 @@ páginas de mil registros, não aceita filtro por unidade federativa e não devo
 nada agregado. Cada invocação lê uma página, agrega em memória apenas os
 residentes do Rio de Janeiro, grava a série e o progresso, e a próxima execução
 continua de onde parou. Uma passagem completa leva cerca de 19 horas. Página que
-falha três vezes é pulada e a passagem é marcada com uma lacuna, que aparece na
-interface em vez de ser escondida.
+falha não é pulada: a execução termina e a próxima tenta a mesma página, e a
+passagem só publica quando chega ao fim, para uma varredura parcial não substituir
+a anterior. A varredura é retomável: uma interrupção faz a próxima execução
+refazer a página atual. Município e estado seguem certos, porque o acumulado e o
+ponteiro são gravados juntos. Se a execução morrer entre a gravação da série e a do
+ponteiro, a próxima refaz a página e soma de novo, quantas vezes isso se repetir; falha de
+rede não soma nada, porque a página não chega a ser gravada. A conferência de integridade
+acusa a divergência no log sem bloquear a publicação.
 
 ### Coleta de notícias
 
@@ -224,10 +230,11 @@ recebe o painel montado, com filtro opcional por município. Clicar em um munic�
 refaz a consulta no servidor em vez de filtrar no cliente, o que mantém uma única
 fonte de verdade para os números.
 
-Os municípios são preenchidos por casos confirmados oficiais em cinco faixas.
-Quando não há registro oficial, o mapa usa o maior total noticiado e diz isso na
-legenda. O rótulo de cada município é posicionado no centro do maior círculo
-inscrito na sua área.
+Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: da
+publicação da SES-RJ quando existe, do e-SUS Sinan caso contrário, identificados na
+legenda. Notícia não colore município; ela aparece no tooltip como contexto.
+Município ausente da planilha estadual fica tracejado, sem cor de caso. O rótulo de
+cada município é posicionado no centro do maior círculo inscrito na sua área.
 
 As respostas da API ficam em cache de borda por cinco minutos e o cliente consulta
 a cada três minutos, pausando quando a aba está oculta e recuando progressivamente

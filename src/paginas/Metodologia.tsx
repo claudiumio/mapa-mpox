@@ -292,9 +292,14 @@ export default function Metodologia() {
         </Diagrama>
 
         <p>
-          A página que falha três vezes é pulada e a passagem é marcada com uma lacuna, que aparece
-          na interface em vez de ser escondida. O processo é idempotente: uma interrupção no meio faz
-          a próxima execução refazer apenas a página atual, sem duplicar nada.
+          Página que falha não é pulada: a execução termina, a próxima tenta a mesma página e a
+          passagem só publica quando chega ao fim — uma varredura parcial nunca substitui a
+          anterior, então o painel pode ficar desatualizado, mas não menor do que a realidade. O
+          processo é retomável: uma interrupção no meio faz a próxima execução refazer a página
+          atual. Município e estado seguem certos, porque o acumulado e o ponteiro são gravados
+          juntos; se a execução morrer entre a gravação da série e a do ponteiro, a próxima refaz a
+          página e soma de novo, quantas vezes isso se repetir — a conferência de integridade acusa
+          no log, mas não bloqueia a publicação. Falha de rede não soma nada: a página não é gravada.
         </p>
         <p className="doc-subtitulo">Por que não somar tudo de uma vez</p>
         <p>
@@ -601,8 +606,11 @@ export default function Metodologia() {
           <div>
             <h3>Mapa</h3>
             <p>
-              Os municípios são preenchidos por casos confirmados oficiais em cinco faixas. Quando não
-              há registro oficial, o mapa usa o maior total noticiado e diz isso na legenda. Os nomes
+              Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: a
+              publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados
+              na legenda. Notícia não colore município — ela aparece no tooltip, com o seu total, e
+              serve de contexto, não de dado oficial. Município ausente da planilha estadual fica
+              tracejado, sem cor de caso: ausência de dado não é ausência de caso. Os nomes
               são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada
               município é posicionado no centro do maior círculo inscrito na sua área — o que evita,
               por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.

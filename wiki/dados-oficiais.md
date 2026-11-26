@@ -1,6 +1,21 @@
-# Dados oficiais: e-SUS Sinan
+# Dados oficiais: SES-RJ e e-SUS Sinan
 
-A camada oficial é a que responde "quantos casos confirmados". Ela vem da API de Dados Abertos
+O [painel da SES-RJ](https://cisshiny.saude.rj.gov.br/mpox/) é a fonte preferencial
+para os indicadores que publica no mesmo recorte. Um cron próprio, a cada três
+horas, lê os cartões, a planilha municipal e os agregados dos gráficos após o painel
+carregar. A publicação traz a data da fonte e compara os totais com o último
+retrato íntegro da API pública do Sinan; não soma as duas contagens.
+
+A publicação é atômica por ano. Dados incompletos, inválidos ou com data anterior
+à publicação vigente não substituem o último retrato válido. O total estadual
+vem do cartão oficial e o subtotal municipal vem da planilha por residência.
+Quando os dois divergem, a diferença não é atribuída a um município. Gráficos
+que não seguem o recorte anual ficam identificados como dados no recorte da
+fonte. O Sinan continua disponível para recortes e indicadores sem dado estadual.
+
+## API pública do e-SUS Sinan
+
+A camada Sinan vem da API de Dados Abertos
 do Ministério da Saúde, não de download de planilha, e tem um sincronizador próprio em
 `worker/sinan.ts` (1.071 linhas — o maior arquivo do projeto).
 

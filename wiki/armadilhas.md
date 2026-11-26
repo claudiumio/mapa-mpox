@@ -24,6 +24,13 @@ o ano; `ocorrencias`, `porMunicipio`, `porDia`, `porTipo` e `totalCasos` são se
 `sinan_estado`, mas nada nunca incrementa `lacunas` — inicializa em 0 (`worker/sinan.ts:201`,
 `:742`) e é gravado como está. Ler 0 como "cobertura completa" é ler errado.
 
+**Interrupção entre a série e o ponteiro soma a página na série.** `sinan_serie_nova` faz
+UPSERT somando (`worker/sinan.ts:825`), e o ponteiro da página só avança depois, em outro
+comando. Se a execução morrer entre os dois, a próxima refaz a página e soma outra vez —
+sem teto, uma por interrupção. Falha de rede não soma: a página nem é gravada. Município e
+estado seguem certos; a série infla. `conferirIntegridade` registra a divergência no log e
+`finalizar` publica assim mesmo.
+
 **Suspeito nunca soma com confirmado.** Por desenho. Se um número da tela parecer baixo, confira de
 qual bloco ele veio antes de suspeitar da coleta.
 
