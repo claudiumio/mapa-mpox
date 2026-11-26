@@ -230,7 +230,7 @@ function montarIndicadores(leitura: Leitura): IndicadorSesRj[] {
   return lista;
 }
 
-function serieDeSemanas(grafico: Grafico | null, ano: number): PontoSesRj[] {
+export function serieDeSemanas(grafico: Grafico | null, ano: number): PontoSesRj[] {
   const confirmados = new Map<number, number>();
   const notificacoes = new Map<number, number>();
   for (const serie of seriesDe(grafico)) {
@@ -243,7 +243,13 @@ function serieDeSemanas(grafico: Grafico | null, ano: number): PontoSesRj[] {
     for (const ponto of pares(serie.data, true)) {
       const partes = /^(\d{4})\/(\d{1,2})$/.exec(ponto.rotulo);
       if (!partes || Number(partes[1]) !== ano) continue;
-      destino.set(Number(partes[2]), Math.round(ponto.valor));
+      const semana = Number(partes[2]);
+      // Duas barras para a mesma semana na mesma série é captura malformada: o último
+      // valor venceria em silêncio e chegaria à validação como se fosse um só dado.
+      if (destino.has(semana)) {
+        throw new Error(`Série semanal da SES-RJ repetiu a semana ${semana} em "${serie.name}"`);
+      }
+      destino.set(semana, Math.round(ponto.valor));
     }
   }
 

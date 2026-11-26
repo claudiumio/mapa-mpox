@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import {
   julgarRetratoSesRj, lerPublicacaoSesRj, salvarPublicacaoSesRj,
 } from '../worker/publicacao-ses-rj.ts';
+import { serieDeSemanas } from '../worker/ses-rj.ts';
 
 const agora = new Date('2026-11-25T18:00:00Z');
 const sinan = { confirmados: 112, notificacoes: 508, atualizadoEm: '2026-11-24T03:53:50Z' };
@@ -56,4 +57,27 @@ assert.equal(await salvarPublicacaoSesRj(db, corrigida), true);
 assert.deepEqual(await lerPublicacaoSesRj(db, 2026), corrigida);
 assert.equal(await lerPublicacaoSesRj(db, 2025), null);
 sqlite.close();
-console.log('OK: seleção da fonte, validação, recorte e retenção da publicação SES-RJ');
+
+// A série chega do gráfico como uma barra por semana. Se a mesma semana vier duas
+// vezes, a última venceria em silêncio e passaria pela validação como se fosse um
+// único valor — por isso a captura recusa antes de montar o retrato.
+const barras = (pares) => pares.map(([valor, rotulo]) => [rotulo, valor]);
+const grafico = (confirmados, notificacoes) => ({
+  xAxis: [{ data: confirmados.map(([, rotulo]) => rotulo) }],
+  yAxis: [{}],
+  series: [
+    { name: 'Confirmados', data: barras(confirmados) },
+    { name: 'Notificados', data: barras(notificacoes) },
+  ],
+});
+assert.throws(
+  () => serieDeSemanas(grafico([[1, '2026/47'], [2, '2026/47']], [[3, '2026/47']]), 2026),
+  /repetiu a semana 47/,
+);
+assert.deepEqual(
+  serieDeSemanas(grafico([[5, '2026/46'], [7, '2026/47']], [[9, '2026/46'], [11, '2026/47']]), 2026),
+  [{ semana: 46, confirmados: 5, notificacoes: 9 }, { semana: 47, confirmados: 7, notificacoes: 11 }],
+);
+assert.deepEqual(serieDeSemanas(grafico([[7, '2025/47']], [[11, '2025/47']]), 2026), []);
+
+console.log('OK: seleção da fonte, validação, recorte, série e retenção da publicação SES-RJ');

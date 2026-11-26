@@ -256,16 +256,13 @@ export default function MapaRJ({
       if (!centro) continue;
       const ses = sesPorMunicipio?.get(codigo);
       const oficial = oficialPorMunicipio.get(codigo);
-      const agregado = porMunicipio.get(codigo);
-      const casos = sesPorMunicipio
-        ? (ses?.confirmados ?? 0)
-        : oficial && oficial.confirmados > 0
-          ? oficial.confirmados
-          : (agregado?.casos ?? 0);
+      // Fora da SES-RJ, o preenchimento é do Sinan. A contagem de notícias nunca colore
+      // o município: ela não é recortada por ano e a legenda identifica outra fonte.
+      const casos = sesPorMunicipio ? (ses?.confirmados ?? 0) : (oficial?.confirmados ?? 0);
       lista.push({ codigo, nome, lat: centro.lat, lng: centro.lng, casos });
     }
     return lista.sort((a, b) => b.casos - a.casos || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [geojson, sesPorMunicipio, oficialPorMunicipio, porMunicipio]);
+  }, [geojson, sesPorMunicipio, oficialPorMunicipio]);
 
   const styleFn = useCallback(
     (feature?: Feature<Geometry>) => {
@@ -276,11 +273,7 @@ export default function MapaRJ({
       const ses = codigo ? sesRef.current?.get(codigo) : undefined;
       // Com a SES-RJ no comando, município ausente da planilha fica sem cor de caso e
       // recebe contorno tracejado: ausência de dado não é ausência de caso.
-      const casos = ses
-        ? ses.confirmados
-        : oficial && oficial.confirmados > 0
-          ? oficial.confirmados
-          : (agregado?.casos ?? 0);
+      const casos = ses ? ses.confirmados : (oficial?.confirmados ?? 0);
       const ausente = sesAtivo && !ses;
       const ativo = codigo != null && codigo === selecionado;
       // No nível de rua o preenchimento forte esconderia a cidade, então ele vira um tint leve
@@ -291,7 +284,7 @@ export default function MapaRJ({
         weight: ativo ? 2.2 : nivelDeRua ? 1.4 : ausente ? 1 : 0.8,
         dashArray: ausente && !nivelDeRua ? '2 3' : undefined,
         fillColor: ausente ? SEM_DADO_SES : corCasos(casos),
-        fillOpacity: nivelDeRua ? 0.22 : ausente ? 0.55 : agregado || oficial || ses ? 0.92 : 0.6,
+        fillOpacity: nivelDeRua ? 0.22 : ausente ? 0.55 : oficial || ses ? 0.92 : 0.6,
       };
     },
     [selecionado, zoom],

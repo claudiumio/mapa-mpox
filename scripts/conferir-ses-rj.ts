@@ -89,16 +89,23 @@ function resumir(retrato: RetratoSesRj): string {
   return linhas.join('\n');
 }
 
+/**
+ * A planilha municipal é o único pedaço da captura que não vem do DOM, e vale
+ * conferir a leitura com um arquivo baixado à mão. O arquivo é opcional: sem ele o
+ * teste segue para a coleta ao vivo, que baixa e lê a planilha da própria sessão.
+ * `PLANILHA=/caminho/arquivo.xlsx` aponta para outra cópia.
+ */
 async function conferirPlanilhaBaixada(): Promise<void> {
-  const caminho = join(
-    process.env.HOME ?? tmpdir(),
-    '.capy/files/file_KRV2T7AX01Y3C9Y03GRDX4VWD4/Mpox_casos_por_municipio_2026_25112026.xlsx',
-  );
+  const caminho = process.env.PLANILHA;
+  if (!caminho) {
+    console.log('planilha de exemplo: pulada (defina PLANILHA para conferir um .xlsx baixado)');
+    return;
+  }
   const base64 = execFileSync('base64', ['-w', '0', caminho], { encoding: 'utf8' }).trim();
   const municipios = await planilhaParaMunicipios(base64);
   const soma = municipios.reduce((s, m) => s + m.confirmados, 0);
-  conferir(municipios.length === 23, `planilha de exemplo deveria ter 23 linhas, veio com ${municipios.length}`);
-  conferir(soma === 443, `planilha de exemplo deveria somar 443 casos, veio ${soma}`);
+  conferir(municipios.length > 0, 'planilha de exemplo sem município');
+  conferir(soma > 0, 'planilha de exemplo sem caso confirmado');
   console.log(`planilha de exemplo: ${municipios.length} municípios, ${soma} casos`);
 }
 
