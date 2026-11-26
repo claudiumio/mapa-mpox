@@ -1080,10 +1080,17 @@ async function painel(
 
   const oficial = await consultarOficial(env, ano, municipioFoco);
 
-  // Anos que têm agregado publicado, do mais recente para o mais antigo.
-  const { results: linhasAno } = await env.DB.prepare(
-    `SELECT ano FROM sinan_estado_ano ORDER BY ano DESC`,
-  ).all<{ ano: number }>();
+  // Anos que o seletor oferece: a união do que cada fonte publica. Antes vinha só do
+  // agregado do Sinan, e com o Sinan atrasado o seletor escondia 2026 enquanto o painel
+  // inteiro mostrava o retrato de 2026 da SES-RJ — sem nenhum botão aceso, porque o
+  // recorte padrão é o ano corrente e ele não estava na lista.
+  const [{ results: linhasAno }, { results: linhasAnoSesRj }] = await Promise.all([
+    env.DB.prepare(`SELECT ano FROM sinan_estado_ano ORDER BY ano DESC`).all<{ ano: number }>(),
+    env.DB.prepare(`SELECT ano FROM ses_rj_publicacao ORDER BY ano DESC`).all<{ ano: number }>(),
+  ]);
+  const anos = [...new Set([...linhasAno, ...linhasAnoSesRj].map((l) => l.ano))].sort(
+    (a, b) => b - a,
+  );
 
   const serieUltima = ultimaDaSerie(
     serie.results as { ano: number; semana: number; confirmados: number; notificacoes: number }[] | undefined,
@@ -1147,7 +1154,7 @@ async function painel(
     sesRj,
     municipioFoco,
     ano,
-    anos: (linhasAno ?? []).map((l) => l.ano),
+    anos,
     listaMunicipios: lista.results ?? [],
     totalCasos,
     // Cada ponto leva as datas do período. É o que permite a interface mostrar

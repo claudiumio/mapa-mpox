@@ -33,7 +33,7 @@ Resposta (campos principais):
 | `oficial.perfil` | `sinan_perfil` |
 | `oficial.progresso` | `sinan_sync.pagina` / `PAGINAS_APROX` |
 | `serie`, `serieUltima` | `sinan_serie` da semana epidemiológica |
-| `anos` | anos presentes em `sinan_estado_ano`, do mais recente ao mais antigo |
+| `anos` | união dos anos de `sinan_estado_ano` e de `ses_rj_publicacao`, do mais recente ao mais antigo |
 | `listaMunicipios` | os 92, com confirmados do ano escolhido |
 | `noticias.confirmados/suspeitos` | camada consolidada da imprensa, ou o complemento manual |
 | `estadualNoticiado`, `estadualSuspeitoNoticiado` | totais regionais noticiados, mostrados à part |
