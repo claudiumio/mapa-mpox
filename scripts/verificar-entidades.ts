@@ -82,6 +82,7 @@ conferir(
 // 6. A limpeza do feed não come texto: só remove o que tem forma de tag.
 igual(limparTextoFeed('Taxa &lt;100 por mil habitantes'), 'Taxa <100 por mil habitantes', 'menor-que no texto');
 igual(limparTextoFeed('Sobe o número &lt;font color="#6f6f'), 'Sobe o número', 'tag cortada no meio');
+igual(limparTextoFeed('Vacina aplicada &lt;'), 'Vacina aplicada', 'menor-que solto no fim');
 
 // 7. A exibição limpa o que já estiver gravado sujo no banco.
 igual(limparTituloAgregador('Refor&#231;o e preven&#231;&#227;o - Veículo'), 'Reforço e prevenção', 'título na tela');

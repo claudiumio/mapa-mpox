@@ -147,7 +147,7 @@ export function limparTextoFeed(texto: string): string {
     // dentro, e o corte podia cair no meio do `<font color=…`. Os dois padrões exigem
     // nome de tag, para um "&lt;" decodificado no meio do texto ("Taxa <100") ficar.
     .replace(/<[^>]+>/g, ' ')
-    .replace(/<\/?[a-zA-Z][^>]*$/g, ' ')
+    .replace(/<\/?([a-zA-Z][^>]*)?$/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

@@ -125,6 +125,7 @@ for (const linha of linhas) {
   // codificações diferentes do mesmo título tentariam gravar a mesma chave e o
   // índice único derrubaria o lote no meio.
   donoDaChave.set(chaveLimpa, linha.id);
+  trechoPorId.set(linha.id, trechoLimpo);
   atualizadas++;
   if (tituloMudou) console.log(`título: ${linha.id} ${linha.titulo_chave} -> ${chaveLimpa}`);
 }
