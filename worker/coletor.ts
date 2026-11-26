@@ -1,3 +1,4 @@
+import { decodificarEntidades } from '../src/entidades';
 import { MUNICIPIOS_PRIORITARIOS, acharMunicipio, normalizar } from './municipios';
 
 const GOOGLE_NEWS = 'https://news.google.com/rss/search';
@@ -126,16 +127,18 @@ export interface ItemFeed {
   publicadoEm: string | null;
 }
 
+/**
+ * Texto de feed em texto limpo. A decodificação vem antes da segunda passada de
+ * tags porque o agregador escapa a marcação do próprio resumo
+ * (`&lt;a href="…"&gt;`): o HTML só aparece depois de decodificar, e é essa
+ * segunda passada que o remove. Sem ela, o trecho gravado guardava link e <font>
+ * cru, como o D1 mostrou em 84 das 107 matérias.
+ */
 function limparHtml(texto: string): string {
-  return texto
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  return decodificarEntidades(
+    texto.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' '),
+  )
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
     .replace(/\s+/g, ' ')
     .trim();
 }
