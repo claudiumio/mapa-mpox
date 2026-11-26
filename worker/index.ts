@@ -6,7 +6,10 @@ import { MUNICIPIOS } from './municipios';
 import {
   ehDoRio,
   ehSobreMpox,
+  extrairCasos,
+  extrairNovos,
   extrairPorHeuristica,
+  extrairSuspeitos,
   interpretarFeed,
   listarFontes,
   montarOcorrencia,
@@ -475,19 +478,34 @@ async function auditarConsistencia(env: Env, referenciaExecucao: string): Promis
     achados.push(`${veredito}: ${motivo}`);
   };
 
-  // Notícias sem nenhum número extraível: ou a matéria é contextual (sem contagem)
-  // ou a extração falhou nela. Acima de algumas, vira fila de revisão.
-  const { results: semNumero } = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM ocorrencias
+  // Notícias sem número extraível. A maior parte é matéria contextual — vacinação,
+  // óbito, percentual —, que não traz contagem nenhuma e nunca vai trazer; contar
+  // todas as zeradas marcava "revisar" em toda rodada (79 de 107 matérias em
+  // 26/11) por uma característica normal do material. O que interessa é o
+  // subconjunto em que a extração atual ACHA uma contagem e a linha gravada está
+  // zerada: ali ou a reconciliação ainda não releu, ou a leitura falhou. Só esse
+  // subconjunto pede revisão, e ele se limpa quando a releitura passa.
+  const { results: zeradas } = await env.DB.prepare(
+    `SELECT id, titulo, trecho FROM ocorrencias
      WHERE casos = 0 AND casos_novos = 0 AND casos_suspeitos = 0
-       AND coletado_em >= date('now', '-7 days')`,
-  ).all<{ n: number }>();
-  const vazias = semNumero?.[0]?.n ?? 0;
-  if (vazias > 5) {
+       AND coletado_em >= date('now', '-7 days')
+     LIMIT 500`,
+  ).all<{ id: string; titulo: string | null; trecho: string | null }>();
+  const pendentes = (zeradas ?? []).filter((linha) => {
+    const texto = `${linha.titulo ?? ''}. ${linha.trecho ?? ''}`;
+    return extrairCasos(texto) > 0 || extrairNovos(texto) > 0 || extrairSuspeitos(texto) > 0;
+  });
+  if (pendentes.length > 0) {
     await auditar(
       'revisar',
-      `${vazias} matérias recentes sem nenhum número extraível; parte pode ser falha de leitura`,
-      { semNumero: vazias },
+      `${pendentes.length} de ${zeradas?.length ?? 0} matérias recentes sem número gravado têm contagem no texto; a releitura vai corrigi-las`,
+      { semNumero: zeradas?.length ?? 0, pendentes: pendentes.slice(0, 10).map((l) => l.id) },
+    );
+  } else {
+    await auditar(
+      'confirmada',
+      `${zeradas?.length ?? 0} matérias recentes são contextuais, sem contagem de casos no texto`,
+      { semNumero: zeradas?.length ?? 0 },
     );
   }
 
