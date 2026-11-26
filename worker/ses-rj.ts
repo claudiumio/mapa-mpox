@@ -107,11 +107,19 @@ async function esperarPainel(pagina: Page): Promise<void> {
   try {
     await pagina.waitForFunction(painelCarregado, { timeout: ESPERA_CARGA_MS });
   } catch {
-    const faltando = await pagina.evaluate(idsAusentes).catch(() => []);
+    const { semElemento, semValor } = await pagina
+      .evaluate(diagnosticoDaCarga)
+      .catch(() => ({ semElemento: [], semValor: [] }));
+
+    // Elemento que não existe é outra coisa: o layout mudou, e repetir só gastaria
+    // três minutos de espera para chegar ao mesmo lugar.
+    if (semElemento.length > 0) {
+      throw new Error(
+        `Layout do painel SES-RJ sem ${semElemento.join(', ')}; a coleta recusa a leitura em vez de adivinhar o número.`,
+      );
+    }
     throw new PainelIncompleto(
-      `Painel SES-RJ não terminou de renderizar em ${ESPERA_CARGA_MS / 1000} s; faltando: ${
-        faltando.length ? faltando.join(', ') : 'os blocos de total'
-      }.`,
+      `Painel SES-RJ não desenhou ${semValor.join(', ') || 'os blocos de total'} em ${ESPERA_CARGA_MS / 1000} s.`,
     );
   }
 }
@@ -459,7 +467,12 @@ function dataDeAtualizacao(texto: string | null): string {
 // Funções abaixo rodam no navegador: o Puppeteer as serializa, então não podem
 // fechar sobre nada do módulo.
 
-function idsAusentes(): string[] {
+/**
+ * Separa as duas falhas que o tempo esgotado não distingue: elemento que não existe
+ * (layout mudou) e elemento que existe sem valor desenhado (o Shiny ainda não
+ * terminou). Só a segunda merece nova tentativa.
+ */
+function diagnosticoDaCarga(): { semElemento: string[]; semValor: string[] } {
   const ids = [
     'casos_confirmados',
     'casos_notificados',
@@ -468,15 +481,20 @@ function idsAusentes(): string[] {
     'casos_em_investigacao',
     'obitos',
   ];
-  const faltando: string[] = [];
+  const semElemento: string[] = [];
+  const semValor: string[] = [];
   for (const id of ids) {
-    if (!/\d/.test(document.getElementById(id)?.textContent ?? '')) faltando.push('#' + id);
+    const elemento = document.getElementById(id);
+    if (!elemento) semElemento.push('#' + id);
+    else if (!/\d/.test(elemento.textContent ?? '')) semValor.push('#' + id);
   }
   const janela = window as unknown as { echarts?: { getInstanceByDom: (el: Element | null) => unknown } };
   for (const id of ['gg1', 'gg3', 'gg4', 'gg_sint']) {
-    if (!janela.echarts?.getInstanceByDom(document.getElementById(id))) faltando.push('#' + id);
+    const elemento = document.getElementById(id);
+    if (!elemento) semElemento.push('#' + id);
+    else if (!janela.echarts?.getInstanceByDom(elemento)) semValor.push('#' + id);
   }
-  return faltando;
+  return { semElemento, semValor };
 }
 
 function painelCarregado(): boolean {

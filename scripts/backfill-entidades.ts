@@ -3,10 +3,10 @@
  *
  * O coletor passou a decodificar entidade numérica e nomeada na entrada; as matérias
  * gravadas antes disso guardam o código literal no título (13 de 107 em 26/11) e no
- * trecho (84). Aqui a releitura usa as MESMAS funções da coleta — `decodificarEntidades`
- * e `chaveTitulo` —, e regrava título, trecho e, quando o título muda, a chave de
- * deduplicação: sem isso a mesma matéria voltaria como nova na próxima rodada, porque
- * a chave nasce do título limpo.
+ * trecho (84). Aqui a releitura usa as MESMAS funções da coleta — `limparTextoFeed`
+ * (decodifica e remove a marcação escapada) e `chaveTitulo` —, e regrava título,
+ * trecho e, quando o título muda, a chave de deduplicação: sem isso a mesma matéria
+ * voltaria como nova na próxima rodada, porque a chave nasce do título limpo.
  *
  * Por que script e não migração: os valores dependem do que está gravado, e uma
  * migração com literais ficaria congelada no retrato de hoje — matéria gravada entre a
@@ -27,8 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { decodificarEntidades } from '../src/entidades.ts';
-import { chaveTitulo } from '../worker/coletor.ts';
+import { chaveTitulo, limparTextoFeed } from '../worker/coletor.ts';
 
 interface Linha {
   id: string;
@@ -88,8 +87,10 @@ let atualizadas = 0;
 console.log(`linhas com "&" no texto: ${linhas.length}`);
 
 for (const linha of linhas) {
-  const tituloLimpo = decodificarEntidades(linha.titulo ?? '');
-  const trechoLimpo = linha.trecho ? decodificarEntidades(linha.trecho) : null;
+  // As mesmas funções da coleta: decodificar e remover a marcação que o agregador
+  // escapou. Só decodificar deixaria o `<a href>` que era para sair.
+  const tituloLimpo = limparTextoFeed(linha.titulo ?? '');
+  const trechoLimpo = linha.trecho ? limparTextoFeed(linha.trecho) : null;
   const tituloMudou = tituloLimpo !== linha.titulo;
   const trechoMudou = trechoLimpo !== linha.trecho;
   if (!tituloMudou && !trechoMudou) continue;
@@ -120,6 +121,10 @@ for (const linha of linhas) {
   if (tituloMudou) campos.push(`titulo_chave = ${literal(chaveLimpa)}`);
   if (trechoMudou) campos.push(`trecho = ${literal(trechoLimpo ?? '')}`);
   instrucoes.push(`UPDATE ocorrencias SET ${campos.join(', ')} WHERE id = ${literal(linha.id)};`);
+  // A chave passa a estar ocupada por esta linha: sem isto, duas linhas sujas com
+  // codificações diferentes do mesmo título tentariam gravar a mesma chave e o
+  // índice único derrubaria o lote no meio.
+  donoDaChave.set(chaveLimpa, linha.id);
   atualizadas++;
   if (tituloMudou) console.log(`título: ${linha.id} ${linha.titulo_chave} -> ${chaveLimpa}`);
 }
