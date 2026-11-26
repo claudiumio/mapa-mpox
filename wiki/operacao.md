@@ -11,12 +11,14 @@
 | `pnpm typecheck` | `tsc --noEmit` sobre `src`, `worker` e `scripts` |
 | `pnpm test:semana` | confere a regra de semana epidemiológica contra o calendário oficial |
 | `pnpm test:fallback` | prova que o painel serve a cópia de 24 h quando o D1 falha |
+| `pnpm test:entidades` | prova que entidade HTML de feed sai decodificada do parser até a tela |
+| `pnpm test:extracao` | prova, com títulos reais, que a extração lê a contagem e devolve zero sem contagem |
 | `pnpm db:migrate:local` | aplica migrations no D1 local |
 | `pnpm deploy` | build + `wrangler deploy` |
 | `pnpm auditar [url]` | auditoria de invariantes contra produção |
 | `pnpm saude [url] [--json]` | vigília de produção por HTTP: 9 checagens, código 1 se alguma crítica falha |
 
-Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os dois `test:*` são os que
+Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os `test:*` são os que
 valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
 
 ## Scripts de manutenção
@@ -27,6 +29,7 @@ valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
 | `scripts/conferir-2026.ts` | reconta os confirmados direto da API do Ministério e compara semana a semana com o painel |
 | `scripts/gerar-override.mjs` | gera `public/sobrescrito-manual.json` só por leitura, quando a escrita no D1 está bloqueada por cota |
 | `scripts/backfill-natureza.ts` | preenche `natureza` de ocorrências antigas — **escreve em produção** |
+| `scripts/backfill-entidades.ts` | decodifica entidades em `titulo`/`trecho` e regrava `titulo_chave`; ensaio por padrão, escreve com `--aplicar` — **escreve em produção** |
 | `scripts/verificar-semana.ts` | gate da regra de semana (usado por `test:semana`) |
 | `scripts/verificar-fallback.ts` | gate do fallback de 24 h |
 | `scripts/resolvedor.mjs` | hook ESM que resolve imports sem extensão do Worker no Node |
@@ -97,7 +100,8 @@ para uma requisição por rodada.
 migration ou seed faltando, ou falha no meio da montagem da resposta.
 
 **4. coleta.** O cron é `17 */3`. Cheque `execucoes` (com token) para ver se a rodada abriu e
-não fechou. Lembre do Worker zumbi `mapa-mpox`, que roda o mesmo cron contra o mesmo D1.
+não fechou. Duas linhas por tick eram o Worker duplicado `mapa-mpox`, apagado em 26/11/2026: daqui
+em diante é uma linha por rodada.
 
 A última linha de `execucoes` pode ser uma rodada **aberta**: `/api/painel` pega a mais recente por
 `iniciada_em` sem filtrar status, e a linha nasce com `status='em_andamento'` e `finalizada_em`
@@ -105,9 +109,11 @@ nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em anda
 checagem 7 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
 fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
 
-**5. ses-rj.** O cron é `37 */3`. O erro recorrente é `Layout do painel SES-RJ`: o extrator recusa
-a leitura quando o HTML muda em vez de adivinhar o rótulo, e a última publicação válida continua no
-D1. Veja `sesRj.decisao` no payload.
+**5. ses-rj.** O cron é `37 */3`. Dois erros, dois significados: `Painel SES-RJ não desenhou …` é
+render incompleto (o Shiny desenha por socket), já repetido três vezes em sessão nova antes de sair;
+`Layout do painel SES-RJ sem #…` é elemento que não existe mais, e aí o HTML mudou de verdade — o
+extrator recusa a leitura em vez de adivinhar o número. Nos dois casos a última publicação válida
+continua no D1. Veja `sesRj.decisao` no payload.
 
 **6. sinan.** O cron é `5 * * * *`, quatro páginas por vez; a varredura completa leva ~19 h, então
 3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados
@@ -150,7 +156,7 @@ pnpm exec wrangler secret put COLLECT_TOKEN
 ```bash
 git pull
 pnpm install --frozen-lockfile
-pnpm typecheck && pnpm test:semana
+pnpm typecheck && pnpm test:semana && pnpm test:entidades && pnpm test:extracao
 pnpm exec wrangler d1 migrations apply mpox-rj --remote
 pnpm deploy
 pnpm auditar
@@ -189,8 +195,13 @@ só é publicada no fim (~19 h). Se `pagina` está travada na mesma posição, h
 **"A coleta não traz item novo."**
 `ultimaExecucao` mostra `fontes_ok` e `fontes_erro`. O texto do erro não vai mais na resposta
 pública: ele fica em `execucoes.erro` no D1 e no log da invocação (`[coleta] fonte <id> falhou`).
-Os dois erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
-com layout alterado (o coletor recusa a leitura em vez de adivinhar o rótulo).
+Os erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
+recebido pela metade — o app Shiny desenha os totais por socket depois do `load`, e a leitura
+recusa a página incompleta em vez de adivinhar o número. A coleta recarrega em sessão nova até
+três vezes, com espera de 4 s e 12 s (`worker/ses-rj.ts`, classe `PainelIncompleto`); falha que não
+é de render sobe na primeira tentativa, e o diagnóstico separa as duas: elemento ausente é layout
+alterado (`Layout do painel SES-RJ sem #…`), elemento presente sem valor é render incompleto. Se as
+três falharem, o retrato vigente permanece: a publicação nunca desce.
 
 **"Apareceu caso em município errado."**
 Confira o título em `/api/painel` → `ocorrencias`. Homônimos (o bairro Niterói de Divinópolis/MG)

@@ -1,30 +1,21 @@
+import { decodificarEntidades } from './entidades';
+
 /**
  * Limpa o trecho que vem do feed. O Google News entrega HTML com link de
  * redirecionamento embutido, o que não serve para leitura na página.
+ *
+ * A decodificação vem antes da remoção das tags porque o agregador escapa a própria
+ * marcação: o `<a href="…">` só existe depois de `&lt;a …&gt;` virar tag. Título e
+ * trecho podem vir sujos do banco enquanto o backfill de entidades não roda, então
+ * a limpeza acontece também aqui, na borda de exibição.
  */
-const ENTIDADES: Record<string, string> = {
-  '&nbsp;': ' ',
-  '&amp;': '&',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&apos;': "'",
-  '&lt;': '<',
-  '&gt;': '>',
-  '&ldquo;': '“',
-  '&rdquo;': '”',
-  '&lsquo;': '‘',
-  '&rsquo;': '’',
-  '&ndash;': '–',
-  '&mdash;': '—',
-};
-
 function limparTrecho(bruto: string | null | undefined): string {
   if (!bruto) return '';
-  let texto = bruto
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  let texto = decodificarEntidades(
+    bruto.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1'),
+  )
     .replace(/<[^>]+>/g, ' ')
     .replace(/https?:\/\/\S+/g, ' ')
-    .replace(/&[a-z#0-9]+;/gi, (m) => ENTIDADES[m.toLowerCase()] ?? ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -35,7 +26,9 @@ function limparTrecho(bruto: string | null | undefined): string {
 
 /** Nome curto da fonte, sem o sufixo do agregador. */
 export function limparTituloAgregador(titulo: string): string {
-  return titulo.replace(/\s*[-–|]\s*[^-–|]{2,40}$/, '').trim();
+  return decodificarEntidades(titulo)
+    .replace(/\s*[-–|]\s*[^-–|]{2,40}$/, '')
+    .trim();
 }
 
 /**

@@ -20,6 +20,9 @@
     "test:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-ses-rj.mjs",
     "conferir:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/conferir-ses-rj.ts",
     "auditar": "node --experimental-strip-types scripts/auditar-painel.ts",
+    "test:entidades": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-entidades.ts",
+    "test:extracao": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-extracao.ts",
+    "backfill:entidades": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/backfill-entidades.ts",
     "saude": "node --experimental-strip-types scripts/saude-painel.ts"
   },
   "dependencies": {

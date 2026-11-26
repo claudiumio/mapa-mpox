@@ -48,6 +48,14 @@ repetidos até 2 vezes com espera de 3 s e 6 s (`worker/index.ts:109`). Falha de
 regex, extrai título, link, descrição, data e veículo, e limpa HTML/CDATA/entidades. Item sem
 título ou sem link é descartado; data inválida vira `publicadoEm: null`.
 
+Entidade HTML é decodificada em `src/entidades.ts` (`decodificarEntidades`), usada pelo coletor e
+pelo front: decimais (`&#231;`), hexadecimais (`&#xE7;`) e as nomeadas latinas e tipográficas
+(`&ccedil;`, `&atilde;`, `&ldquo;`). A decodificação vem **antes** da remoção de tags, porque o
+agregador escapa a própria marcação (`&lt;a href="…"&gt;`): só depois de decodificar o link vira
+tag e pode ser removido. Entidade desconhecida fica como veio. Como a chave de deduplicação
+(`titulo_chave`) nasce do título já limpo, título gravado sujo antes desta correção precisou de
+`scripts/backfill-entidades.ts` — sem ele, a mesma matéria voltaria como nova.
+
 ## Filtros de relevância
 
 Dois cortes, aplicados em pontos diferentes:
@@ -82,12 +90,16 @@ matérias sobre o bairro Niterói em **Divinópolis (MG)** atribuídas a Niteró
 
 | Função | O que lê | Guardas |
 |---|---|---|
-| `extrairNovos` | "N novos casos", "casos novos … N" | dígito ou número por extenso até vinte |
-| `extrairCasos` | confirmados/notificados/registrados, verbos (`soma`, `totaliza`, `chega a`), `N casos` | rejeita `n < 1`, `n > 50000`, anos 1900–2100, sufixos `anos`, `meses`, `dias`, `%`, `mil`, `mortes`, `óbitos` |
+| `extrairNovos` | "N novos casos", "N casos novos", "casos novos … N", "primeiro caso", "1º caso" | dígito ou número por extenso até vinte |
+| `extrairCasos` | confirmados/notificados/registrados, `N confirmações`, verbos (`soma`, `totaliza`, `chega a`), `N casos` (aceita `-` de título em slug), `N registra casos` | rejeita `n < 1`, `n > 50000`, anos 1900–2100, sufixos `anos`, `meses`, `dias`, `%`, `mil`, `mortes`, `óbitos` |
 | `extrairSuspeitos` | 5 padrões de suspeita | devolve o primeiro valor válido |
 
-Atalho importante: `/confirma(m|do|da)?\s+caso\b/` devolve **1** na hora — "confirma caso" sem
-número é notícia de um caso.
+Atalho importante: `/confirma(m|do|da)?\s+caso\b/` (e `registra caso`) devolve **1** na hora —
+"confirma caso" sem número é notícia de um caso.
+
+"`N registros`" e "já tem N" ficaram de fora de propósito: a matéria real que os motivou
+("SP lidera casos… com mais de 400 registros; RJ já tem 395") cita dois números de recortes
+diferentes, e cravar um deles erraria o valor. Essa leitura fica para o modelo.
 
 `classificarTipo` marca `boletim` por expressões como `boletim`, `secretaria de saúde`,
 `nota técnica`, `painel epidemiológico`; o resto vira `noticia`.

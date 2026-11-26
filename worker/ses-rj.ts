@@ -59,10 +59,45 @@ interface Leitura {
   orientacao: string[][];
 }
 
+/**
+ * Página abriu, painel não terminou de renderizar. É instabilidade de render da
+ * fonte, não mudança de layout: o erro que a leitura anterior gravou em
+ * `execucoes.erro` nomeava só o bloco "tipos de clados" — os valores de casos ainda
+ * não tinham sido desenhados quando ela leu.
+ */
+class PainelIncompleto extends Error {}
+
+/** Uma nova tentativa custa segundos; publicar um retrato velho custa o dia. */
+const TENTATIVAS = 3;
+const ESPERA_ENTRE_TENTATIVAS_MS = [4_000, 12_000];
+
+/**
+ * Captura com nova tentativa para falha de render.
+ *
+ * O painel é um app Shiny: os totais chegam por socket depois do `load`, e sob
+ * concorrência a primeira sessão às vezes recebe a página pela metade. Recarregar
+ * numa sessão nova resolve. Falha que não é de render — ano que a fonte não publica,
+ * seletor de ano ausente — sobe na hora: repetir não muda o fato, e a regra de
+ * publicação segue sendo a única a decidir o que substitui o retrato vigente.
+ */
 export async function coletarSesRj(browser: Fetcher, ano: number): Promise<RetratoSesRj> {
   const navegador = await puppeteer.launch(browser);
   try {
-    return await coletarDaPagina(await navegador.newPage(), ano);
+    for (let tentativa = 1; ; tentativa++) {
+      const pagina = await navegador.newPage();
+      let falha: unknown;
+      try {
+        return await coletarDaPagina(pagina, ano);
+      } catch (erro) {
+        falha = erro;
+      } finally {
+        await pagina.close().catch(() => {});
+      }
+
+      if (!(falha instanceof PainelIncompleto) || tentativa >= TENTATIVAS) throw falha;
+      console.warn(`[ses-rj] painel incompleto na tentativa ${tentativa}: ${String(falha)}`);
+      await new Promise((r) => setTimeout(r, ESPERA_ENTRE_TENTATIVAS_MS[tentativa - 1] ?? 12_000));
+    }
   } finally {
     await navegador.close();
   }
@@ -72,15 +107,32 @@ async function esperarPainel(pagina: Page): Promise<void> {
   try {
     await pagina.waitForFunction(painelCarregado, { timeout: ESPERA_CARGA_MS });
   } catch {
-    const faltando = await pagina.evaluate(idsAusentes);
-    throw new Error(
-      `Painel SES-RJ não carregou ${faltando.length ? faltando.join(', ') : 'os dados esperados'}; o layout mudou.`,
+    const { semElemento, semValor } = await pagina
+      .evaluate(diagnosticoDaCarga)
+      .catch(() => ({ semElemento: [], semValor: [] }));
+
+    // Elemento que não existe é outra coisa: o layout mudou, e repetir só gastaria
+    // três minutos de espera para chegar ao mesmo lugar.
+    if (semElemento.length > 0) {
+      throw new Error(
+        `Layout do painel SES-RJ sem ${semElemento.join(', ')}; a coleta recusa a leitura em vez de adivinhar o número.`,
+      );
+    }
+    throw new PainelIncompleto(
+      `Painel SES-RJ não desenhou ${semValor.join(', ') || 'os blocos de total'} em ${ESPERA_CARGA_MS / 1000} s.`,
     );
   }
 }
 
 export async function coletarDaPagina(pagina: Page, ano: number): Promise<RetratoSesRj> {
-  await pagina.goto(URL_PAINEL, { waitUntil: 'load', timeout: ESPERA_CARGA_MS });
+  try {
+    await pagina.goto(URL_PAINEL, { waitUntil: 'load', timeout: ESPERA_CARGA_MS });
+  } catch (erro) {
+    // Endereço que não abre também é instabilidade: a sessão seguinte costuma passar.
+    throw new PainelIncompleto(
+      `Painel SES-RJ não abriu em ${ESPERA_CARGA_MS / 1000} s: ${erro instanceof Error ? erro.message : String(erro)}`,
+    );
+  }
   await esperarPainel(pagina);
 
   const inicial = interpretarLeitura(await pagina.evaluate(lerPainel));
@@ -415,7 +467,12 @@ function dataDeAtualizacao(texto: string | null): string {
 // Funções abaixo rodam no navegador: o Puppeteer as serializa, então não podem
 // fechar sobre nada do módulo.
 
-function idsAusentes(): string[] {
+/**
+ * Separa as duas falhas que o tempo esgotado não distingue: elemento que não existe
+ * (layout mudou) e elemento que existe sem valor desenhado (o Shiny ainda não
+ * terminou). Só a segunda merece nova tentativa.
+ */
+function diagnosticoDaCarga(): { semElemento: string[]; semValor: string[] } {
   const ids = [
     'casos_confirmados',
     'casos_notificados',
@@ -424,15 +481,20 @@ function idsAusentes(): string[] {
     'casos_em_investigacao',
     'obitos',
   ];
-  const faltando: string[] = [];
+  const semElemento: string[] = [];
+  const semValor: string[] = [];
   for (const id of ids) {
-    if (!/\d/.test(document.getElementById(id)?.textContent ?? '')) faltando.push('#' + id);
+    const elemento = document.getElementById(id);
+    if (!elemento) semElemento.push('#' + id);
+    else if (!/\d/.test(elemento.textContent ?? '')) semValor.push('#' + id);
   }
   const janela = window as unknown as { echarts?: { getInstanceByDom: (el: Element | null) => unknown } };
   for (const id of ['gg1', 'gg3', 'gg4', 'gg_sint']) {
-    if (!janela.echarts?.getInstanceByDom(document.getElementById(id))) faltando.push('#' + id);
+    const elemento = document.getElementById(id);
+    if (!elemento) semElemento.push('#' + id);
+    else if (!janela.echarts?.getInstanceByDom(elemento)) semValor.push('#' + id);
   }
-  return faltando;
+  return { semElemento, semValor };
 }
 
 function painelCarregado(): boolean {

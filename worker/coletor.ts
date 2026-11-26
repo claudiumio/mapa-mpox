@@ -1,3 +1,4 @@
+import { decodificarEntidades } from '../src/entidades';
 import { MUNICIPIOS_PRIORITARIOS, acharMunicipio, normalizar } from './municipios';
 
 const GOOGLE_NEWS = 'https://news.google.com/rss/search';
@@ -126,23 +127,34 @@ export interface ItemFeed {
   publicadoEm: string | null;
 }
 
-function limparHtml(texto: string): string {
-  return texto
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+/**
+ * Texto de feed em texto limpo. A decodificação vem antes da segunda passada de
+ * tags porque o agregador escapa a marcação do próprio resumo
+ * (`&lt;a href="…"&gt;`): o HTML só aparece depois de decodificar, e é essa
+ * segunda passada que o remove. Sem ela, o trecho gravado guardava link e <font>
+ * cru, como o D1 mostrou em 84 das 107 matérias.
+ *
+ * Exportada porque o backfill precisa do mesmo texto limpo na entrada — decodificar
+ * sem remover tag deixaria a marcação que era para sair.
+ */
+export function limparTextoFeed(texto: string): string {
+  return decodificarEntidades(
+    texto.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' '),
+  )
+    // A segunda passada remove a marcação que só virou tag depois de decodificar. A
+    // terceira remove tag aberta e nunca fechada, que existe nas linhas gravadas antes
+    // desta correção: o trecho era cortado em 500 caracteres com a marcação ainda
+    // dentro, e o corte podia cair no meio do `<font color=…`. Os dois padrões exigem
+    // nome de tag, para um "&lt;" decodificado no meio do texto ("Taxa <100") ficar.
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
+    .replace(/<\/?([a-zA-Z][^>]*)?$/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function extrairTag(bloco: string, tag: string): string {
   const m = bloco.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
-  return m ? limparHtml(m[1]) : '';
+  return m ? limparTextoFeed(m[1]) : '';
 }
 
 /** Interpreta um feed RSS/Atom sem dependências externas. */
@@ -155,7 +167,7 @@ export function interpretarFeed(xml: string, fontePadrao: string): ItemFeed[] {
     let link = extrairTag(bloco, 'link');
     if (!link) {
       const href = bloco.match(/<link[^>]*href="([^"]+)"/i);
-      link = href ? limparHtml(href[1]) : '';
+      link = href ? limparTextoFeed(href[1]) : '';
     }
     if (!titulo || !link) continue;
 
@@ -249,7 +261,10 @@ function numeroDoTrecho(trecho: string): number {
 /** Trecho onde está o número de casos novos, para o total não o roubar. */
 function trechoDosNovos(t: string): { numero: number; inicio: number; fim: number } | null {
   const padroes = [
-    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
+    // "12 casos novos" é a mesma coisa com as palavras trocadas de lado. O `\b`
+    // impede que o "um" do fim de "nenhum caso novo" vire o número.
+    new RegExp(`\\b(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
+    new RegExp(`\\b(${ALTERNATIVA_NUMERO})\\s+casos?\\s+nov[oa]s?\\b`, 'i'),
     new RegExp(`casos?\\s+nov[oa]s?(?:\\s+\\w+){0,3}\\s+(${ALTERNATIVA_NUMERO})`, 'i'),
   ];
   for (const padrao of padroes) {
@@ -262,13 +277,25 @@ function trechoDosNovos(t: string): { numero: number; inicio: number; fim: numbe
 }
 
 /**
+ * "Primeiro caso" anuncia um caso novo sem citar quantidade — é um, não zero.
+ * Exige a palavra "caso" (ou "confirmação") depois do ordinal, para "primeira
+ * morte" e "1ª dose" não entrarem como caso, e recusa caso suspeito ou provável:
+ * o número iria para `casos_novos` e a consolidação o somaria aos confirmados
+ * (`efetivo = max(acum, oficial + novos)`), inflando o cartão com um suspeito.
+ */
+const PRIMEIRO_CASO =
+  /(?<!nao\s)\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b(?!\s*(?:suspeit|provav|descart|possiv))/;
+
+/**
  * Casos novos anunciados. "2 casos novos" não é total acumulado: somar como total
  * inventaria casos onde a matéria só disse que surgiram. Volta 0 quando a matéria
  * só dá o total.
  */
 export function extrairNovos(texto: string): number {
   const t = normalizar(texto).replace(/\s+/g, ' ');
-  return trechoDosNovos(t)?.numero ?? 0;
+  const trecho = trechoDosNovos(t);
+  if (trecho) return trecho.numero;
+  return PRIMEIRO_CASO.test(t) ? 1 : 0;
 }
 
 /**
@@ -297,26 +324,32 @@ export function extrairSuspeitos(texto: string): number {
 }
 
 /**
- * Extrai a contagem de casos do texto. Só aceita números colados em "caso(s)" com contexto de
- * contagem — a versão anterior capturava idade ("homem de 28 anos") e ano ("2026 casos").
+ * Extrai a contagem de casos do texto. Só aceita números colados a uma palavra de
+ * contagem com contexto — a versão anterior capturava idade ("homem de 28 anos") e
+ * ano ("2026 casos").
+ *
+ * A imprensa nomeia a contagem de mais de uma forma, e só "N casos" deixava de fora
+ * fraseado real: "Rio atualiza casos com 396 confirmações" (Metrô News), "Maricá,
+ * Niterói e São Gonçalo 50 registram casos" (News) e o título em forma de slug do
+ * agregador ("mpox-niteroi-26-casos"). Cada padrão abaixo nasceu de uma matéria
+ * medida no D1, não de uma possibilidade imaginada; o teste em
+ * `scripts/verificar-extracao.ts` guarda os casos reais.
  */
 export function extrairCasos(texto: string): number {
-  const t = texto.replace(/\s+/g, ' ');
+  const t = normalizar(texto).replace(/\s+/g, ' ');
   // O número que modifica "novos" pertence aos casos novos, não ao total. Sem este
   // desconto, "soma 382, 12 novos" correria o risco de parar no número errado.
-  const novos = trechoDosNovos(normalizar(texto).replace(/\s+/g, ' '));
+  const novos = trechoDosNovos(t);
   const dentroDosNovos = (inicio: number, fim: number) =>
     novos !== null && inicio < novos.fim && fim > novos.inicio;
 
   const padroes = [
-    /(\d{1,6})\s*casos?\s+(?:confirmados?|notificados?|registrados?)/gi,
-    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*casos?/gi,
-    /(\d{1,6})\s*casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao|nov[oa]s?))/gi,
+    /(\d{1,6})\s*casos?\s+(?:confirmados?|notificados?|registrados?)/g,
+    /(?:registra|registrou|totaliza|totalizou|soma|somam|chega a|chegaram a|acumula|confirma|confirmou)\s+(\d{1,6})\s*casos?/g,
+    /(\d{1,6})[-\s]+casos?\b(?!\s*(?:suspeitos?|descartados?|possiveis?|em investigacao|nov[oa]s?))/g,
+    /(\d{1,6})\s*(?:registra(?:m|ou)|confirma(?:m|ou)|soma(?:m)?|totaliza(?:m|ou))\s+(?:novos?\s+)?casos?\b/g,
+    /(\d{1,6})\s*(?:casos?\s+)?confirma(?:cao|coes)\b/g,
   ];
-
-  if (/\bconfirma(m|do|da)?\s+caso\b/i.test(t)) {
-    return 1;
-  }
 
   for (const padrao of padroes) {
     for (const m of t.matchAll(padrao)) {
@@ -334,6 +367,19 @@ export function extrairCasos(texto: string): number {
       return n;
     }
   }
+
+  // Nenhum número: sobra o anúncio de um caso sem quantidade. O atalho fica depois
+  // dos padrões de propósito — "registra caso e chega a 88 casos confirmados" tem
+  // total, e o atalho não pode roubá-lo. Recusa negação ("não registra caso") e
+  // caso suspeito, que não é contagem de confirmado.
+  if (
+    /(?<!nao\s)\b(?:confirma(?:m|do|da)?|registra(?:m|ou)?)\s+(?:um\s+)?caso\b(?!\s*(?:suspeit|provav|descart|possiv))/.test(
+      t,
+    )
+  ) {
+    return 1;
+  }
+
   return 0;
 }
 
