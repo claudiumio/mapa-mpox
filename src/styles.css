@@ -1980,32 +1980,52 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .ses-grupos {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 22px 30px;
-  padding-top: 4px;
+  gap: 20px 30px;
+  padding-top: 2px;
+}
+
+/* Cada grupo é um bloco do boletim: o fio marca onde ele começa, o nome está na voz de
+   título do sistema — serifa, como os h1 a h3 do resto do painel — e à direita vai o
+   que os números daquele bloco são. Sem caixa e sem fundo: o painel inteiro é papel, e
+   caixa dentro de cartão viraria moldura em cima de moldura. */
+.ses-grupo {
+  border-top: 1px solid var(--fio);
+  padding-top: 12px;
 }
 
 .ses-grupo h3 {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
-  margin: 0 0 8px;
-  font-family: var(--sans);
-  font-size: 11px;
+  justify-content: space-between;
+  gap: 2px 12px;
+  margin: 0 0 10px;
+  font-family: var(--serif);
+  font-size: 13.5px;
   font-weight: 600;
-  letter-spacing: 0.09em;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--tinta);
+}
+
+/* Recorte e unidade num só fio de texto: "28,6" sozinho não diz se é caso ou fração, e
+   a faixa etária fecha 100% dentro de cada sexo, não no total. Tinta-2 e não tinta-3:
+   tinta-3 dá 4,18:1 sobre o papel, abaixo do 4,5:1 que texto pequeno precisa. */
+.ses-grupo-meta {
+  font-family: var(--sans);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--tinta-2);
+  white-space: nowrap;
 }
 
-.ses-recorte {
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+.ses-grupo-meta .estatico {
+  font-style: italic;
+  letter-spacing: 0.02em;
   text-transform: none;
-  color: var(--tinta-3);
 }
-
-.ses-recorte.estatico { font-style: italic; }
 
 .ses-linhas { margin: 0; padding: 0; list-style: none; }
 
