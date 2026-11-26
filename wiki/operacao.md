@@ -96,9 +96,17 @@ e nomes que são palavra comum (Carmo, Mendes, Valença) são a causa. O número
 decisão for `confirmada` com confiança ≥ 0,7 e `casos > 0`.
 
 **"A cota de escrita do D1 estourou."**
-Rode `node scripts/gerar-override.mjs`, que regenera `public/sobrescrito-manual.json` só com
-leitura, e faça deploy. O arquivo expira sozinho na data gravada; nada precisa ser desfeito quando
-a escrita voltar.
+O gerador não calcula prazo: `VALIDO_ATE` e `ANO` estão cravados em `scripts/gerar-override.mjs:33-34`
+(`2026-11-26T06:00:00Z` e `2026`). O procedimento é:
+
+1. editar `VALIDO_ATE` para uma data futura — e `ANO`, se o ano virou — antes de rodar;
+2. `node scripts/gerar-override.mjs`, que regenera `public/sobrescrito-manual.json` só com leitura;
+3. abrir o JSON e conferir `validoAte` **antes** do deploy. Arquivo vencido é ignorado em silêncio
+   (`worker/index.ts:1065`): o Worker não erra, simplesmente volta ao banco, e o procedimento não
+   repõe nada.
+
+Passado o prazo gravado, o Worker volta sozinho à camada de notícias do banco; nada precisa ser
+desfeito quando a escrita voltar.
 
 **"O painel abriu vazio no começo do ano."**
 O ano padrão é o civil corrente e `sinan_estado_ano` desse ano não existe até a primeira varredura
