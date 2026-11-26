@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ErroApi, getJSON } from './api';
+import { useIdioma } from './idioma';
 import type { ColecaoGeo, Painel } from './types';
 
 const INTERVALO_ATUALIZACAO_MS = 180000;
@@ -23,9 +24,10 @@ interface Resultado {
  * Retry-After que o servidor manda.
  */
 export function usePainel(municipioFoco: string | null, ano: number | null = null): Resultado {
+  const { t } = useIdioma();
   const [painel, setPainel] = useState<Painel | null>(null);
   const [geojson, setGeojson] = useState<ColecaoGeo | null>(null);
-  const [erro, setErro] = useState<string | null>(null);
+  const [falha, setFalha] = useState<'limite' | 'conexao' | null>(null);
   const [carregando, setCarregando] = useState(true);
 
   const intervaloRef = useRef(INTERVALO_ATUALIZACAO_MS);
@@ -45,17 +47,17 @@ export function usePainel(municipioFoco: string | null, ano: number | null = nul
       const sufixo = parametros.toString() ? `?${parametros}` : '';
       const dados = await getJSON<Painel>(`/api/painel${sufixo}`);
       setPainel(dados);
-      setErro(null);
+      setFalha(null);
       intervaloRef.current = INTERVALO_ATUALIZACAO_MS;
     } catch (e) {
       if (e instanceof ErroApi && e.status === 429) {
         const espera = (e.retryAfterSegundos ?? 60) * 1000;
         intervaloRef.current = Math.min(INTERVALO_MAXIMO_MS, Math.max(INTERVALO_ATUALIZACAO_MS, espera));
-        setErro('Muitas consultas em pouco tempo. O painel volta a atualizar sozinho em instantes.');
+        setFalha('limite');
       } else {
         // Recuo progressivo: não insiste a cada 3 min num servidor que já recusou.
         intervaloRef.current = Math.min(INTERVALO_MAXIMO_MS, intervaloRef.current * 2);
-        setErro('Não foi possível falar com a API do painel. Tentando de novo em instantes.');
+        setFalha('conexao');
       }
     } finally {
       setCarregando(false);
@@ -115,5 +117,10 @@ export function usePainel(municipioFoco: string | null, ano: number | null = nul
     };
   }, []);
 
+  const erro = falha === 'limite'
+    ? t('Muitas consultas em pouco tempo. O painel volta a atualizar sozinho em instantes.', 'Too many requests. The dashboard will retry automatically shortly.')
+    : falha === 'conexao'
+      ? t('Não foi possível falar com a API do painel. Tentando de novo em instantes.', 'Could not reach the dashboard API. Retrying shortly.')
+      : null;
   return { painel, geojson, erro, carregando, recarregar: buscar };
 }

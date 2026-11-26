@@ -1,4 +1,5 @@
 import { usePainelStore } from '../store';
+import { useIdioma } from '../idioma';
 
 /**
  * Filtro por ano epidemiológico.
@@ -12,12 +13,17 @@ import { usePainelStore } from '../store';
  */
 export default function SeletorAno() {
   const { painel, ano, escolherAno, carregando } = usePainelStore();
+  const { t } = useIdioma();
   const anos = painel?.anos ?? [];
 
   if (anos.length === 0) return null;
 
   return (
-    <div className="serie-janela seletor-ano" role="group" aria-label="Ano epidemiológico">
+    <div
+      className="serie-janela seletor-ano"
+      role="group"
+      aria-label={t('Ano epidemiológico', 'Epidemiological year')}
+    >
       {anos.map((a) => (
         <button
           key={a}
@@ -30,7 +36,7 @@ export default function SeletorAno() {
         </button>
       ))}
       <button type="button" onClick={() => escolherAno(null)} aria-pressed={ano === null}>
-        Tudo
+        {t('Tudo', 'All')}
       </button>
     </div>
   );

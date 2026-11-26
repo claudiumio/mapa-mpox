@@ -1,5 +1,6 @@
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import Layout from './Layout';
+import { ProvedorIdioma } from './idioma';
 import Noticias from './paginas/Noticias';
 import PainelRJ from './paginas/PainelRJ';
 import Metodologia from './paginas/Metodologia';
@@ -39,9 +40,11 @@ function Conteudo() {
 export default function App() {
   return (
     <BrowserRouter>
-      <ProvedorPainel>
-        <Conteudo />
-      </ProvedorPainel>
+      <ProvedorIdioma>
+        <ProvedorPainel>
+          <Conteudo />
+        </ProvedorPainel>
+      </ProvedorIdioma>
     </BrowserRouter>
   );
 }

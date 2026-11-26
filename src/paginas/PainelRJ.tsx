@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { desdeQuando, formatarData } from '../format';
+import { useIdioma } from '../idioma';
 import { URL_SES_RJ } from '../ses-rj';
 import { TOTAL_MUNICIPIOS_RJ, idadeLegivel, situacaoSesRj } from '../ses';
 import type { ColecaoGeo, Painel } from '../types';
@@ -58,6 +59,7 @@ export default function PainelRJ({
   municipioFoco: codigoFoco,
   selecionar,
 }: Props) {
+  const { idioma, t } = useIdioma();
   const porMunicipio = useMemo(() => {
     const mapa = new Map<string, { casos: number; registros: number }>();
     for (const m of painel?.porMunicipio ?? []) {
@@ -103,61 +105,66 @@ export default function PainelRJ({
   }, [codigoFoco, painel, ses]);
 
   const territorio = codigoFoco
-    ? (nomeMunicipioFoco ?? 'Município selecionado')
-    : 'Estado do Rio de Janeiro';
+    ? (nomeMunicipioFoco ?? t('Município selecionado', 'Selected municipality'))
+    : t('Estado do Rio de Janeiro', 'State of Rio de Janeiro');
 
   return (
     <div className="pagina">
       <section className="abertura">
         <div className="abertura-texto">
-          <p className="abertura-etiqueta">Monitoramento em saúde pública</p>
+          <p className="abertura-etiqueta">{t('Monitoramento em saúde pública', 'Public health monitoring')}</p>
           <h1>
-            Mpox no <span>Rio de Janeiro</span>
+            {t('Mpox no', 'Mpox in')} <span>Rio de Janeiro</span>
           </h1>
           <p className="abertura-lede">
-            A situação da mpox nos <strong>{TOTAL_MUNICIPIOS_RJ} municípios</strong> fluminenses,
-            a partir da publicação municipal da <strong>SES-RJ</strong> e dos microdados do{' '}
-            <strong>e-SUS Sinan</strong>. O filtro de ano e o município em foco recortam cartões,
-            mapa, ranking e série — e cada bloco informa a fonte e a data do número que mostra.
+            {t('A situação da mpox nos', 'Mpox surveillance across')}{' '}
+            <strong>{TOTAL_MUNICIPIOS_RJ} {t('municípios', 'municipalities')}</strong>{' '}
+            {t('fluminenses, a partir da publicação municipal da', 'in Rio de Janeiro, based on municipal data from')}{' '}
+            <strong>SES-RJ</strong> {t('e dos microdados do', 'and microdata from')} <strong>e-SUS Sinan</strong>.{' '}
+            {t(
+              'O filtro de ano e o município em foco recortam cartões, mapa, ranking e série — e cada bloco informa a fonte e a data do número que mostra.',
+              'The selected year and municipality filter the cards, map, rankings, and time series. Each section shows its data source and date.',
+            )}
           </p>
           <p className="abertura-lede abertura-navegavel">
-            Notícias e boletins ficam na seção própria e não entram nestes totais.
+            {t('Notícias e boletins ficam na seção própria e não entram nestes totais.', 'News and bulletins appear in a separate section and do not count toward these totals.')}
           </p>
         </div>
 
         <div className="abertura-estado">
-          <h2 className="fontes-titulo">Fontes e data</h2>
+          <h2 className="fontes-titulo">{t('Fontes e data', 'Sources and dates')}</h2>
           <div className="fontes-linhas">
             <Fonte
-              nome="SES-RJ · Painel de Monitoramento"
+              nome={t('SES-RJ · Painel de Monitoramento', 'SES-RJ · Monitoring dashboard')}
               href={URL_SES_RJ}
               detalhe={
                 ses
-                  ? `publicado em ${formatarData(ses.atualizadoEm)} · ${idadeLegivel(situacaoSes?.horas ?? 0)}`
-                  : 'sem retrato para este recorte — o painel usa o Sinan'
+                  ? `${t('publicado em', 'published on')} ${formatarData(ses.atualizadoEm, idioma)} · ${idadeLegivel(situacaoSes?.horas ?? 0, idioma)}`
+                  : t('sem retrato para este recorte — o painel usa o Sinan', 'no snapshot for this selection — the dashboard uses Sinan')
               }
               alerta={
                 situacaoSes?.defasada
-                  ? `última conferência, defasada ${idadeLegivel(situacaoSes.horas)}`
+                  ? `${t('última conferência, defasada', 'out of date; last checked')} ${idadeLegivel(situacaoSes.horas, idioma)}`
                   : undefined
               }
             />
             <Fonte
-              nome="e-SUS Sinan · Ministério da Saúde"
+              nome={t('e-SUS Sinan · Ministério da Saúde', 'e-SUS Sinan · Ministry of Health')}
               detalhe={
                 painel?.oficial?.estado?.concluidaEm
-                  ? `sincronizado ${desdeQuando(painel.oficial.estado.concluidaEm)}`
-                  : 'primeira sincronização em andamento'
+                  ? `${t('sincronizado', 'synced')} ${desdeQuando(painel.oficial.estado.concluidaEm, idioma)}`
+                  : t('primeira sincronização em andamento', 'initial sync in progress')
               }
             />
             <Fonte
-              nome="Notícias e boletins"
+              nome={t('Notícias e boletins', 'News and bulletins')}
               detalhe={
                 painel?.ultimaExecucao
-                  ? `coletados ${desdeQuando(
+                  ? `${t('coletados', 'collected')} ${desdeQuando(
                       painel.ultimaExecucao.finalizada_em ?? painel.ultimaExecucao.iniciada_em,
+                      idioma,
                     )}`
-                  : 'primeira coleta em andamento'
+                  : t('primeira coleta em andamento', 'initial collection in progress')
               }
             />
           </div>
@@ -165,49 +172,49 @@ export default function PainelRJ({
       </section>
 
       {erro && <div className="alerta">{erro}</div>}
-      {carregando && !painel && <p className="aviso">Carregando o painel…</p>}
+      {carregando && !painel && <p className="aviso">{t('Carregando o painel…', 'Loading the dashboard…')}</p>}
       {painel?.manual && (
         <div className="alerta alerta-manual" role="status">
-          Dados complementares atualizados manualmente em{' '}
-          {formatarData(painel.manual.em.slice(0, 10))}, válidos até{' '}
-          {formatarData(painel.manual.ate.slice(0, 10))}. A base oficial do e-SUS Sinan segue
-          inalterada.
+          {t('Dados complementares atualizados manualmente em', 'Supplementary data manually updated on')}{' '}
+          {formatarData(painel.manual.em.slice(0, 10), idioma)}, {t('válidos até', 'valid through')}{' '}
+          {formatarData(painel.manual.ate.slice(0, 10), idioma)}.{' '}
+          {t('A base oficial do e-SUS Sinan segue inalterada.', 'The official e-SUS Sinan database is unchanged.')}
         </div>
       )}
 
       {nomeMunicipioFoco && (
         <div className="faixa-foco">
           <div className="faixa-foco-texto">
-            <span className="faixa-foco-rotulo">Município</span>
+            <span className="faixa-foco-rotulo">{t('Município', 'Municipality')}</span>
             <strong>{nomeMunicipioFoco}</strong>
             <span className="faixa-foco-dica">
-              cartões, indicadores, mapa e ranking recortados para esta cidade
+              {t('cartões, indicadores, mapa e ranking recortados para esta cidade', 'cards, indicators, map, and rankings filtered to this municipality')}
             </span>
           </div>
           <button type="button" onClick={() => selecionar(null)}>
-            Ver o estado inteiro
+            {t('Ver o estado inteiro', 'View the whole state')}
           </button>
         </div>
       )}
 
       <section className="bloco">
         <div className="panorama-topo">
-          <h2 className="secao-titulo">Panorama epidemiológico</h2>
+          <h2 className="secao-titulo">{t('Panorama epidemiológico', 'Epidemiological overview')}</h2>
           <SeletorAno />
         </div>
         {painel ? (
           <Estatisticas painel={painel} />
         ) : (
-          <p className="aviso">Carregando os números…</p>
+          <p className="aviso">{t('Carregando os números…', 'Loading the figures…')}</p>
         )}
       </section>
 
       <div className="grid-mapa">
         <section className="card mapa-card">
           <div className="card-cabecalho">
-            <h2>Mapa por município</h2>
+            <h2>{t('Mapa por município', 'Map by municipality')}</h2>
             <span className="dica">
-              clique no município para aproximar e recortar o painel · role para ampliar até a rua
+              {t('clique no município para aproximar e recortar o painel · role para ampliar até a rua', 'click a municipality to zoom in and filter the dashboard · scroll to zoom to street level')}
             </span>
           </div>
           {geojson ? (
@@ -221,28 +228,29 @@ export default function PainelRJ({
               onSelect={selecionar}
             />
           ) : (
-            <p className="aviso">Carregando o mapa…</p>
+            <p className="aviso">{t('Carregando o mapa…', 'Loading the map…')}</p>
           )}
           <p className="nota">
             {ses ? (
-              <>
-                Cores pela publicação municipal da SES-RJ, por município de residência: a planilha
-                cobre {ses.municipios.length} dos {TOTAL_MUNICIPIOS_RJ} municípios, e o ausente
-                aparece tracejado, sem cor de caso — ausência de dado não é zero. Sinan e notícias
-                ficam no tooltip, identificados.
-              </>
+              t(
+                `Cores pela publicação municipal da SES-RJ, por município de residência: a planilha cobre ${ses.municipios.length} dos ${TOTAL_MUNICIPIOS_RJ} municípios, e o ausente aparece tracejado, sem cor de caso — ausência de dado não é zero. Sinan e notícias ficam no tooltip, identificados.`,
+                `Colors follow the SES-RJ publication by municipality of residence. The spreadsheet covers ${ses.municipios.length} of ${TOTAL_MUNICIPIOS_RJ} municipalities. Dashed outlines with no case color indicate missing data, not zero cases. Sinan and news figures are labeled separately in the tooltip.`,
+              )
             ) : (
               <>
-                Cores pelos casos confirmados oficiais do e-SUS Sinan, por município de residência.
-                Sem retrato municipal da SES-RJ para este recorte, o mapa não mistura fontes na
-                mesma escala.{' '}
+                {t(
+                  'Cores pelos casos confirmados oficiais do e-SUS Sinan, por município de residência. Sem retrato municipal da SES-RJ para este recorte, o mapa não mistura fontes na mesma escala.',
+                  'Colors show official confirmed e-SUS Sinan cases by municipality of residence. There is no SES-RJ municipal snapshot for this selection, so the map does not mix sources on the same scale.',
+                )}{' '}
                 {painel?.oficial?.estado?.concluidaEm
-                  ? 'Cada passagem só publica quando termina, então município zerado aqui é zero na última varredura completa — não página ainda não lida.'
-                  : 'Sem estado publicado do Sinan para este ano: zero aqui é ausência de publicação, não ausência de caso.'}
+                  ? t('Cada passagem só publica quando termina, então município zerado aqui é zero na última varredura completa — não página ainda não lida.', 'Data are published only after a full scan, so zero means zero in the latest completed scan, not a page yet to be read.')
+                  : t('Sem estado publicado do Sinan para este ano: zero aqui é ausência de publicação, não ausência de caso.', 'Sinan has not published state figures for this year. Zero here means no publication, not no cases.')}
               </>
             )}{' '}
-            Ampliando até o nível de rua aparecem os bairros do OpenStreetMap, mas sem cor por
-            casos: os microdados oficiais trazem apenas o município de residência, não o bairro.
+            {t(
+              'Ampliando até o nível de rua aparecem os bairros do OpenStreetMap, mas sem cor por casos: os microdados oficiais trazem apenas o município de residência, não o bairro.',
+              'Zooming to street level shows OpenStreetMap neighborhoods without case coloring. The official microdata identify the municipality of residence, not the neighborhood.',
+            )}
           </p>
         </section>
 

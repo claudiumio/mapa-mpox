@@ -1,4 +1,5 @@
 import type { OficialEstado, OficialMunicipio, Painel } from '../types';
+import { useIdioma } from '../idioma';
 
 /**
  * Indicadores de vigilância, na ordem em que um gestor decide: quanto está
@@ -67,9 +68,9 @@ const por100mil = (numerador: number, populacao: number) =>
 const percentual = (numerador: number, denominador: number) =>
   denominador > 0 ? (numerador / denominador) * 100 : null;
 
-function numero(valor: number | null, casas = 1): string {
+function numero(valor: number | null, casas: number, idioma: string): string {
   if (valor === null) return '—';
-  return valor.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  return valor.toLocaleString(idioma, { minimumFractionDigits: casas, maximumFractionDigits: casas });
 }
 
 type Tom = 'ok' | 'atencao' | 'critico';
@@ -111,6 +112,7 @@ function Referencia({
   numerador: number;
   denominador: number;
 }) {
+  const { idioma, t } = useIdioma();
   if (valor === null || referencia === null || referencia === 0) return null;
 
   // Com poucos casos o percentual vira ruído: 1 óbito em 67 casos dá "515% acima do
@@ -118,10 +120,10 @@ function Referencia({
   if (numerador < 5 || denominador < 30) {
     return (
       <span className="referencia neutra">
-        base pequena para comparar
+        {t('base pequena para comparar', 'too few observations to compare')}
         <small>
           {' '}
-          ({numerador} de {denominador})
+          ({numerador.toLocaleString(idioma)} {t('de', 'of')} {denominador.toLocaleString(idioma)})
         </small>
       </span>
     );
@@ -129,7 +131,7 @@ function Referencia({
 
   const razao = valor / referencia;
   if (Math.abs(razao - 1) < 0.05) {
-    return <span className="referencia neutra">na média do estado</span>;
+    return <span className="referencia neutra">{t('na média do estado', 'near the state average')}</span>;
   }
 
   const acima = razao > 1;
@@ -139,8 +141,8 @@ function Referencia({
 
   return (
     <span className={`referencia ${tom}`}>
-      {acima ? '▲' : '▼'} {Math.abs(Math.round((razao - 1) * 100))}% {acima ? 'acima' : 'abaixo'} do estado
-      <small> ({numero(referencia, referencia < 1 ? 2 : 1)}{sufixo})</small>
+      {acima ? '▲' : '▼'} {Math.abs(Math.round((razao - 1) * 100)).toLocaleString(idioma)}% {acima ? t('acima do estado', 'above the state average') : t('abaixo do estado', 'below the state average')}
+      <small> ({numero(referencia, referencia < 1 ? 2 : 1, idioma)}{sufixo})</small>
     </span>
   );
 }
@@ -150,6 +152,7 @@ interface Props {
 }
 
 export default function Indicadores({ painel }: Props) {
+  const { idioma, t } = useIdioma();
   const estado = painel?.oficial?.estado;
   const municipios = painel?.oficial?.porMunicipio ?? [];
   const foco = painel?.municipioFoco
@@ -185,19 +188,19 @@ export default function Indicadores({ painel }: Props) {
   return (
     <section className="card indicadores">
       <div className="indicadores-topo">
-        <h2>Indicadores</h2>
+        <h2>{t('Indicadores', 'Indicators')}</h2>
         <span className="dica">
           e-SUS Sinan ·{' '}
-          {foco ? `${foco.nome} comparado ao estado` : '92 municípios · população do IBGE'}
+          {foco ? t(`${foco.nome} comparado ao estado`, `${foco.nome} compared with the state`) : t('92 municípios · população do IBGE', '92 municipalities · IBGE population')}
         </span>
       </div>
 
       <div className="grade-indicadores">
         <div className="indicador destaque">
-          <span className="indicador-rotulo">Incidência</span>
+          <span className="indicador-rotulo">{t('Incidência', 'Incidence')}</span>
           <span className="indicador-valor">
-            {numero(incidencia, 1)}
-            <small>/100 mil</small>
+            {numero(incidencia, 1, idioma)}
+            <small>{t('/100 mil', '/100,000')}</small>
           </span>
           {referencia && (
             <Referencia
@@ -212,9 +215,9 @@ export default function Indicadores({ painel }: Props) {
         </div>
 
         <div className="indicador">
-          <span className="indicador-rotulo">Letalidade</span>
+          <span className="indicador-rotulo">{t('Letalidade', 'Case fatality')}</span>
           <span className="indicador-valor">
-            {numero(letalidade, 2)}
+            {numero(letalidade, 2, idioma)}
             <small>%</small>
           </span>
           {referencia && (
@@ -230,10 +233,10 @@ export default function Indicadores({ painel }: Props) {
         </div>
 
         <div className="indicador">
-          <span className="indicador-rotulo">Mortalidade</span>
+          <span className="indicador-rotulo">{t('Mortalidade', 'Mortality')}</span>
           <span className="indicador-valor">
-            {numero(mortalidade, 2)}
-            <small>/100 mil</small>
+            {numero(mortalidade, 2, idioma)}
+            <small>{t('/100 mil', '/100,000')}</small>
           </span>
           {referencia && (
             <Referencia
@@ -250,9 +253,9 @@ export default function Indicadores({ painel }: Props) {
         <div className={`indicador tom-${tomSemClassificacao(semClassificacao)}`}>
           <span className="indicador-rotulo">
             <i className="marcador" />
-            Sem classificação
+            {t('Sem classificação', 'Unclassified')}
           </span>
-          <span className="indicador-valor">{numero(semClassificacao, 1)}<small>%</small></span>
+          <span className="indicador-valor">{numero(semClassificacao, 1, idioma)}<small>%</small></span>
           {referencia && (
             <Referencia
               valor={semClassificacao}
@@ -268,9 +271,9 @@ export default function Indicadores({ painel }: Props) {
         <div className={`indicador tom-${tomOportunidade(oportunidade)}`}>
           <span className="indicador-rotulo">
             <i className="marcador" />
-            Encerrados em 60 d
+            {t('Encerrados em 60 d', 'Closed within 60 days')}
           </span>
-          <span className="indicador-valor">{numero(oportunidade, 1)}<small>%</small></span>
+          <span className="indicador-valor">{numero(oportunidade, 1, idioma)}<small>%</small></span>
           {referencia && (
             <Referencia
               valor={oportunidade}
@@ -284,9 +287,9 @@ export default function Indicadores({ painel }: Props) {
         </div>
 
         <div className="indicador">
-          <span className="indicador-rotulo">Internações</span>
+          <span className="indicador-rotulo">{t('Internações', 'Hospitalizations')}</span>
           <span className="indicador-valor">
-            {numero(internacao, 1)}
+            {numero(internacao, 1, idioma)}
             <small>%</small>
           </span>
           {referencia && (
@@ -303,12 +306,15 @@ export default function Indicadores({ painel }: Props) {
       </div>
 
       <p className="nota indicadores-nota">
-        Indicadores que só o e-SUS Sinan publica no recorte: a SES-RJ não traz desfechos,
-        classificação e oportunidade de encerramento. Incidência e mortalidade por 100 mil
-        habitantes (população IBGE 2021); letalidade sobre casos confirmados; {base.obitos}{' '}
-        {base.obitos === 1 ? 'óbito' : 'óbitos'} e {base.hospitalizados} internações ({base.emUti}{' '}
-        em UTI); {numero(confirmacao, 1)}% das notificações se confirmam. Município de residência,
-        não de notificação.
+        {t(
+          'Indicadores que só o e-SUS Sinan publica no recorte: a SES-RJ não traz desfechos, classificação e oportunidade de encerramento. Incidência e mortalidade por 100 mil habitantes (população IBGE 2021); letalidade sobre casos confirmados;',
+          'Only e-SUS Sinan publishes these indicators for this selection: SES-RJ does not report outcomes, classification, or how promptly cases were closed. Incidence and mortality are per 100,000 residents (2021 IBGE population); case fatality is based on confirmed cases;',
+        )}{' '}
+        {base.obitos.toLocaleString(idioma)}{' '}
+        {base.obitos === 1 ? t('óbito', 'death') : t('óbitos', 'deaths')} {t('e', 'and')}{' '}
+        {base.hospitalizados.toLocaleString(idioma)} {t('internações', base.hospitalizados === 1 ? 'hospitalization' : 'hospitalizations')}{' '}
+        ({base.emUti.toLocaleString(idioma)} {t('em UTI', 'in intensive care')}); {numero(confirmacao, 1, idioma)}%{' '}
+        {t('das notificações se confirmam. Município de residência, não de notificação.', 'of reported cases are confirmed. Figures are based on municipality of residence, not municipality of reporting.')}
       </p>
     </section>
   );

@@ -34,7 +34,12 @@ export function situacaoSesRj(
   };
 }
 
-export function idadeLegivel(horas: number): string {
+export function idadeLegivel(horas: number, idioma: import('./idioma').Idioma = 'pt-BR'): string {
+  if (idioma === 'en') {
+    if (horas < 1) return 'less than 1 hour ago';
+    if (horas < 48) return `${horas} ${horas === 1 ? 'hour' : 'hours'} ago`;
+    return `${Math.round(horas / 24)} days ago`;
+  }
   if (horas < 1) return 'há menos de 1 h';
   if (horas < 48) return `há ${horas} h`;
   const dias = Math.round(horas / 24);

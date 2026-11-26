@@ -4,6 +4,7 @@ import { GeoJSON, MapContainer, TileLayer, useMap, useMapEvent } from 'react-lea
 import type { Feature, Geometry } from 'geojson';
 import type { LatLngBounds, Layer, Map as MapaLeaflet } from 'leaflet';
 import type { ColecaoGeo } from '../types';
+import { useIdioma } from '../idioma';
 import { centroideDoMunicipio, type PontoRotulo } from '../geometria';
 
 interface Agregado {
@@ -51,13 +52,13 @@ const ZOOM_NIVEL_DE_RUA = 12;
 const SEM_DADO_SES = '#d8d2c2';
 
 /** Escala sépia do boletim: papel para quem não tem caso, vinho para o topo. */
-const FAIXAS: { rotulo: string; cor: string; min: number }[] = [
-  { rotulo: 'Sem casos registrados', cor: '#eae4d6', min: -1 },
-  { rotulo: '1–9 casos', cor: '#e3d3ae', min: 1 },
-  { rotulo: '10–49 casos', cor: '#d5b47f', min: 10 },
-  { rotulo: '50–149 casos', cor: '#bf8a52', min: 50 },
-  { rotulo: '150–999 casos', cor: '#9d5535', min: 150 },
-  { rotulo: '1000+ casos', cor: '#7a2318', min: 1000 },
+const FAIXAS: { intervalo: string; cor: string; min: number }[] = [
+  { intervalo: '', cor: '#eae4d6', min: -1 },
+  { intervalo: '1–9', cor: '#e3d3ae', min: 1 },
+  { intervalo: '10–49', cor: '#d5b47f', min: 10 },
+  { intervalo: '50–149', cor: '#bf8a52', min: 50 },
+  { intervalo: '150–999', cor: '#9d5535', min: 150 },
+  { intervalo: '1000+', cor: '#7a2318', min: 1000 },
 ];
 
 function corCasos(casos: number): string {
@@ -76,9 +77,19 @@ function limitesDe(layer: Layer): LatLngBounds | null {
 /** Entrega a instância do mapa para quem está fora da árvore do MapContainer. */
 function RegistrarMapa({ aoPronto }: { aoPronto: (mapa: MapaLeaflet) => void }) {
   const mapa = useMap();
+  const { idioma, t } = useIdioma();
+  const zoomInTitle = t('Aproximar', 'Zoom in');
+  const zoomOutTitle = t('Afastar', 'Zoom out');
   useEffect(() => {
     aoPronto(mapa);
   }, [mapa, aoPronto]);
+  useEffect(() => {
+    const controle = L.control.zoom({ zoomInTitle, zoomOutTitle }).addTo(mapa);
+    return () => { controle.remove(); };
+  }, [mapa, zoomInTitle, zoomOutTitle]);
+  useEffect(() => {
+    mapa.getContainer().setAttribute('aria-label', idioma === 'en' ? 'Map of Rio de Janeiro municipalities' : 'Mapa dos municípios do Rio de Janeiro');
+  }, [mapa, idioma]);
   return null;
 }
 
@@ -234,6 +245,9 @@ export default function MapaRJ({
   versao,
   onSelect,
 }: Props) {
+  const { idioma, t } = useIdioma();
+  const idiomaRef = useRef({ idioma, t });
+  idiomaRef.current = { idioma, t };
   const porMunicipioRef = useRef(porMunicipio);
   porMunicipioRef.current = porMunicipio;
   const oficialRef = useRef(oficialPorMunicipio);
@@ -312,6 +326,7 @@ export default function MapaRJ({
       const limites = limitesDe(layer);
       if (limites) limitesRef.current.set(codigo, limites);
       layer.bindTooltip(() => {
+        const { idioma, t } = idiomaRef.current;
         const oficial = oficialRef.current.get(codigo);
         const agregado = porMunicipioRef.current.get(codigo);
         const ses = sesRef.current?.get(codigo);
@@ -319,21 +334,21 @@ export default function MapaRJ({
         if (sesRef.current) {
           linhas.push(
             ses
-              ? `SES-RJ: <b>${ses.confirmados}</b> confirmado${ses.confirmados === 1 ? '' : 's'} · ${ses.incidencia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/100 mil`
-              : 'SES-RJ: sem dado municipal na planilha — ausência não é zero',
+              ? `SES-RJ: <b>${ses.confirmados.toLocaleString(idioma)}</b> ${ses.confirmados === 1 ? t('confirmado', 'confirmed case') : t('confirmados', 'confirmed cases')} · ${ses.incidencia.toLocaleString(idioma, { maximumFractionDigits: 1 })}${t('/100 mil', '/100,000')}`
+              : t('SES-RJ: sem dado municipal na planilha — ausência não é zero', 'SES-RJ: no municipal data in the spreadsheet — missing data does not mean zero cases'),
           );
         }
         if (oficial && (oficial.confirmados > 0 || oficial.notificacoes > 0)) {
           linhas.push(
-            `e-SUS Sinan: <b>${oficial.confirmados}</b> confirmado${oficial.confirmados === 1 ? '' : 's'} · ${oficial.notificacoes} notificação${oficial.notificacoes === 1 ? '' : 'ões'}`,
+            `e-SUS Sinan: <b>${oficial.confirmados.toLocaleString(idioma)}</b> ${oficial.confirmados === 1 ? t('confirmado', 'confirmed case') : t('confirmados', 'confirmed cases')} · ${oficial.notificacoes.toLocaleString(idioma)} ${oficial.notificacoes === 1 ? t('notificação', 'notification') : t('notificações', 'notifications')}`,
           );
         }
         if (agregado) {
           linhas.push(
-            `Notícias: ${agregado.casos} caso${agregado.casos === 1 ? '' : 's'} em ${agregado.registros} matéria${agregado.registros === 1 ? '' : 's'}`,
+            `${t('Notícias', 'News')}: ${agregado.casos.toLocaleString(idioma)} ${agregado.casos === 1 ? t('caso', 'case') : t('casos', 'cases')} ${t('em', 'in')} ${agregado.registros.toLocaleString(idioma)} ${agregado.registros === 1 ? t('matéria', 'article') : t('matérias', 'articles')}`,
           );
         }
-        if (linhas.length === 1) linhas.push('sem registros');
+        if (linhas.length === 1) linhas.push(t('sem registros', 'no records'));
         return linhas.join('<br>');
       }, { sticky: true, className: 'tooltip-mapa' });
       layer.on('click', () => onSelect(codigo));
@@ -358,6 +373,7 @@ export default function MapaRJ({
         minZoom={ZOOM_MINIMO}
         maxZoom={ZOOM_MAXIMO}
         scrollWheelZoom
+        zoomControl={false}
         className="mapa"
         attributionControl
       >
@@ -389,18 +405,18 @@ export default function MapaRJ({
 
       <div className="legenda">
         <strong>
-          Casos confirmados por município · {sesPorMunicipio ? 'SES-RJ' : 'e-SUS Sinan'}
+          {t('Casos confirmados por município', 'Confirmed cases by municipality')} · {sesPorMunicipio ? 'SES-RJ' : 'e-SUS Sinan'}
         </strong>
         {FAIXAS.map((faixa) => (
-          <div className="legenda-item" key={faixa.rotulo}>
+          <div className="legenda-item" key={faixa.min}>
             <span className="quadrado" style={{ background: faixa.cor }} />
-            <span>{faixa.rotulo}</span>
+            <span>{faixa.intervalo ? `${faixa.intervalo} ${t('casos', 'cases')}` : t('Sem casos registrados', 'No recorded cases')}</span>
           </div>
         ))}
         {sesPorMunicipio && (
           <div className="legenda-item">
             <span className="quadrado tracejado" style={{ background: SEM_DADO_SES }} />
-            <span>Sem dado municipal na SES-RJ</span>
+            <span>{t('Sem dado municipal na SES-RJ', 'No municipal data from SES-RJ')}</span>
           </div>
         )}
       </div>
