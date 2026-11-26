@@ -99,9 +99,10 @@ pública: ele fica em `execucoes.erro` no D1 e no log da invocação (`[coleta] 
 Os erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
 recebido pela metade — o app Shiny desenha os totais por socket depois do `load`, e a leitura
 recusa a página incompleta em vez de adivinhar o número. A coleta recarrega em sessão nova até
-três vezes, com espera de 4 s e 12 s (`worker/ses-rj.ts`, classe `PainelIncompleto`); falha que
-não é de render — ano que a fonte não publica, filtro de ano ausente — sobe na primeira tentativa.
-Se as três falharem, o retrato vigente permanece: a publicação nunca desce.
+três vezes, com espera de 4 s e 12 s (`worker/ses-rj.ts`, classe `PainelIncompleto`); falha que não
+é de render sobe na primeira tentativa, e o diagnóstico separa as duas: elemento ausente é layout
+alterado (`Layout do painel SES-RJ sem #…`), elemento presente sem valor é render incompleto. Se as
+três falharem, o retrato vigente permanece: a publicação nunca desce.
 
 **"Apareceu caso em município errado."**
 Confira o título em `/api/painel` → `ocorrencias`. Homônimos (o bairro Niterói de Divinópolis/MG)
