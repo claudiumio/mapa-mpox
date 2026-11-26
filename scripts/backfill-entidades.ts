@@ -80,6 +80,8 @@ const todas = selecionar<{ id: string; titulo_chave: string; trecho: string | nu
 );
 const donoDaChave = new Map(todas.map((l) => [l.titulo_chave, l.id]));
 const trechoPorId = new Map(todas.map((l) => [l.id, l.trecho]));
+/** Resumos que vieram de um duplicado: a linha que fica não pode reescrevê-los. */
+const resumoDoDuplicado = new Map<string, string>();
 const instrucoes: string[] = [];
 const duplicadas: string[] = [];
 let atualizadas = 0;
@@ -108,6 +110,7 @@ for (const linha of linhas) {
         `UPDATE ocorrencias SET trecho = ${literal(trechoLimpo ?? '')} WHERE id = ${literal(dono)};`,
       );
       trechoPorId.set(dono, trechoLimpo);
+      resumoDoDuplicado.set(dono, trechoLimpo ?? '');
     }
     instrucoes.push(
       `DELETE FROM ocorrencias WHERE id = ${literal(linha.id)} AND titulo = ${literal(linha.titulo)};`,
@@ -119,13 +122,17 @@ for (const linha of linhas) {
 
   const campos = [`titulo = ${literal(tituloLimpo)}`];
   if (tituloMudou) campos.push(`titulo_chave = ${literal(chaveLimpa)}`);
-  if (trechoMudou) campos.push(`trecho = ${literal(trechoLimpo ?? '')}`);
+  // O resumo desta linha só é reescrito se ele ainda for o dela: quando um duplicado
+  // já deixou aqui o resumo dele, este UPDATE não pode desfazer a escolha.
+  if (trechoMudou && !resumoDoDuplicado.has(linha.id)) {
+    campos.push(`trecho = ${literal(trechoLimpo ?? '')}`);
+  }
   instrucoes.push(`UPDATE ocorrencias SET ${campos.join(', ')} WHERE id = ${literal(linha.id)};`);
   // A chave passa a estar ocupada por esta linha: sem isto, duas linhas sujas com
   // codificações diferentes do mesmo título tentariam gravar a mesma chave e o
   // índice único derrubaria o lote no meio.
   donoDaChave.set(chaveLimpa, linha.id);
-  trechoPorId.set(linha.id, trechoLimpo);
+  trechoPorId.set(linha.id, resumoDoDuplicado.get(linha.id) ?? trechoLimpo);
   atualizadas++;
   if (tituloMudou) console.log(`título: ${linha.id} ${linha.titulo_chave} -> ${chaveLimpa}`);
 }
