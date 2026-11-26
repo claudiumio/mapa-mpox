@@ -64,8 +64,9 @@ devolve `{ itens, resumo }` com a contagem por veredito e a confiança média.
 ## `execucoes`
 
 Uma linha por rodada de coleta: início, fim, status, `fontes_ok`, `fontes_erro`, `itens_lidos`,
-`itens_relevantes`, `itens_novos`, `erro` textual da fonte que falhou. É a tabela que o
-`ultimaExecucao` do painel mostra.
+`itens_relevantes`, `itens_novos`, `erro` textual da fonte que falhou. O `ultimaExecucao` do painel
+lê daqui, mas só os campos de estado — o `erro` não sai em rota pública, porque o texto nomeia
+seletor, arquivo e URL interna. Para ver a mensagem, consulte a tabela ou o log da invocação.
 
 ## `limites`
 

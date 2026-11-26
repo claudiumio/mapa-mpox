@@ -86,6 +86,15 @@ const CODIGOS_VALIDOS = new Set(MUNICIPIOS.map((m) => m.c));
 /** Janela do cache de borda da API. A fonte oficial muda de hora em hora. */
 const SEGUNDOS_CACHE_API = 300;
 
+/**
+ * Versão das chaves de cache dos painéis. Suba o número sempre que a forma do payload
+ * mudar de um jeito que invalide cópias antigas: a Cache API guarda o corpo serializado
+ * por até 24 h (a cópia de socorro do `/__ultimo-painel`), então sem isso uma resposta
+ * gravada antes do deploy continua sendo servida — foi assim que o texto de erro
+ * interno do coletor continuaria saindo depois de removido do SELECT.
+ */
+const VERSAO_CACHE_PAINEL = '2';
+
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
 const FONTES_POR_RODADA = 10;
@@ -527,6 +536,10 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
       if (indice > 0) await new Promise((r) => setTimeout(r, 600));
       const { itens, erro } = await lerFonte(fonte);
       itensLidos += itens.length;
+      // O texto do erro sai das respostas públicas, então o log é a única forma de
+      // vê-lo sem consultar o D1. Sem esta linha, uma fonte quebrada fica invisível
+      // para quem acompanha a operação.
+      if (erro) console.error(`[coleta] fonte ${fonte.id} falhou: ${erro}`);
 
       const relevantes = itens.filter((i) => {
         const texto = `${i.titulo} ${i.descricao}`;
@@ -651,7 +664,10 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         confianca: comErro === resumos.length ? 0.9 : 0.6,
         motivo: `${comErro} de ${resumos.length} fontes falharam nesta rodada`,
         modelo: 'regras',
-        dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => `${r.id}: ${r.erro}`) },
+        // Só o id da fonte. O texto do erro carrega seletor, caminho de arquivo e URL
+        // interna, e esta decisão é publicada em /api/decisions; o texto completo já
+        // está em `execucoes.erro` e no log da coleta.
+        dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => r.id) },
       });
     }
 
@@ -1007,9 +1023,12 @@ async function painel(
         .bind(municipioFoco, municipioFoco)
         .all()),
 
+      // Sem a coluna `erro`: o painel é público e o texto de erro do coletor nomeia
+      // seletores, arquivos e URLs internas. O detalhe fica em `execucoes` para quem
+      // consulta o banco e no log da invocação; aqui basta o status e os contadores.
       consulta(() => env.DB.prepare(
         `SELECT id, iniciada_em, finalizada_em, status, fontes_ok, fontes_erro, itens_lidos,
-                itens_relevantes, itens_novos, erro
+                itens_relevantes, itens_novos
          FROM execucoes ORDER BY iniciada_em DESC LIMIT 1`,
       ).all()),
 
@@ -1215,7 +1234,8 @@ async function rotaPainel(
   const parametros = new URLSearchParams();
   if (foco) parametros.set('municipio', foco);
   if (ano) parametros.set('ano', String(ano));
-  const consulta = parametros.toString() ? `?${parametros}` : '';
+  parametros.set('v', VERSAO_CACHE_PAINEL);
+  const consulta = `?${parametros}`;
 
   const chaveCache = new Request(`${url.origin}/api/painel${consulta}`, { method: 'GET' });
   const chaveFallback = new Request(`${url.origin}/__ultimo-painel${consulta}`, { method: 'GET' });
@@ -1297,9 +1317,12 @@ export default {
         // Limite em faixas fixas: sem isso, ?limite=N cria cache infinito.
         const pedido = Number(url.searchParams.get('limite')) || 40;
         const limite = Math.min(60, Math.max(20, Math.ceil(pedido / 20) * 20));
-        const chaveCache = new Request(`${url.origin}/api/decisions?limite=${limite}`, {
-          method: 'GET',
-        });
+        // Mesma versão do painel: a resposta carrega o `dados` das decisões, e uma
+        // entrada gravada antes de um deploy de redação sairia com o corpo antigo.
+        const chaveCache = new Request(
+          `${url.origin}/api/decisions?limite=${limite}&v=${VERSAO_CACHE_PAINEL}`,
+          { method: 'GET' },
+        );
 
         const emCache = await caches.default.match(chaveCache);
         if (emCache) return comSeguranca(emCache);

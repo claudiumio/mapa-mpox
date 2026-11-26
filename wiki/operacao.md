@@ -91,9 +91,10 @@ só é publicada no fim (~19 h). Se `pagina` está travada na mesma posição, h
 `sinan_trava` segurando a varredura — ela expira em 240 s.
 
 **"A coleta não traz item novo."**
-`ultimaExecucao` mostra `fontes_ok`, `fontes_erro` e o texto do erro. Os dois erros recorrentes:
-Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ com layout alterado (o
-coletor recusa a leitura em vez de adivinhar o rótulo).
+`ultimaExecucao` mostra `fontes_ok` e `fontes_erro`. O texto do erro não vai mais na resposta
+pública: ele fica em `execucoes.erro` no D1 e no log da invocação (`[coleta] fonte <id> falhou`).
+Os dois erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
+com layout alterado (o coletor recusa a leitura em vez de adivinhar o rótulo).
 
 **"Apareceu caso em município errado."**
 Confira o título em `/api/painel` → `ocorrencias`. Homônimos (o bairro Niterói de Divinópolis/MG)
