@@ -264,14 +264,18 @@ async function lerEstado(env: { DB: D1Database }): Promise<EstadoSync> {
   };
 }
 
-async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promise<void> {
-  // Um UPSERT só, sem caminho alternativo. A versão anterior engolia a falha deste
-  // comando e gravava o progresso sem `por_ano`/`por_perfil`: quando o deploy ficou
-  // à frente das migrações, o acumulado seguiu completo e o recorte por ano congelou
-  // nas primeiras páginas — e a publicação seguinte trocou as tabelas por ano por
-  // esse retrato parcial. Falhar alto aqui é o comportamento correto: a varredura
-  // para na página atual e o painel mantém a última publicação íntegra.
-  await env.DB.prepare(
+/**
+ * UPSERT do progresso, pronto para entrar em batch com as outras escritas da página.
+ *
+ * Um comando só, sem caminho alternativo. A versão anterior engolia a falha e gravava
+ * o progresso sem `por_ano`/`por_perfil`: quando o deploy ficou à frente das
+ * migrações, o acumulado seguiu completo e o recorte por ano congelou nas primeiras
+ * páginas — e a publicação seguinte trocou as tabelas por ano por esse retrato
+ * parcial. Falhar alto aqui é o comportamento correto: a página não avança e o painel
+ * mantém a última publicação íntegra.
+ */
+function statementEstado(env: { DB: D1Database }, estado: EstadoSync): D1PreparedStatement {
+  return env.DB.prepare(
     `INSERT INTO sinan_sync
        (id, passagem, pagina, acumulado, por_ano, por_perfil, notificacoes_rj, registros_lidos, tentativas, lacunas, atualizado_em)
      VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -286,20 +290,18 @@ async function gravarEstado(env: { DB: D1Database }, estado: EstadoSync): Promis
        tentativas = excluded.tentativas,
        lacunas = excluded.lacunas,
        atualizado_em = excluded.atualizado_em`,
-  )
-    .bind(
-      estado.passagem,
-      estado.pagina,
-      JSON.stringify(estado.acumulado),
-      JSON.stringify(estado.porAno),
-      JSON.stringify(estado.perfil),
-      estado.notificacoesRj,
-      estado.registrosLidos,
-      estado.tentativas,
-      estado.lacunas,
-      new Date().toISOString(),
-    )
-    .run();
+  ).bind(
+    estado.passagem,
+    estado.pagina,
+    JSON.stringify(estado.acumulado),
+    JSON.stringify(estado.porAno),
+    JSON.stringify(estado.perfil),
+    estado.notificacoesRj,
+    estado.registrosLidos,
+    estado.tentativas,
+    estado.lacunas,
+    new Date().toISOString(),
+  );
 }
 
 /** Série da página, agregada por município e semana epidemiológica. */
@@ -309,6 +311,30 @@ export interface PontoSerie {
   semana: number;
   confirmados: number;
   notificacoes: number;
+}
+
+/**
+ * Linhas da série de uma página, prontas para o batch. SOMA no preparo: cada página
+ * traz apenas os registros dela; sobrescrever gravava só o que a última página que
+ * tocou aquela semana trazia e descartava o resto — a série chegou a somar 869 de
+ * 2.061.
+ *
+ * Devolve instruções em vez de executar porque elas nunca podem ser gravadas
+ * separadas do progresso que diz que a página foi lida: sozinhas, uma falha na
+ * gravação do progresso repetiria a página e contaria tudo duas vezes.
+ */
+function insercoesSerie(env: { DB: D1Database }, serie: PontoSerie[]): D1PreparedStatement[] {
+  const agora = new Date().toISOString();
+  return serie.map((p) =>
+    env.DB.prepare(
+      `INSERT INTO sinan_serie_nova (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
+         confirmados = sinan_serie_nova.confirmados + excluded.confirmados,
+         notificacoes = sinan_serie_nova.notificacoes + excluded.notificacoes,
+         atualizado_em = excluded.atualizado_em`,
+    ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
+  );
 }
 
 /** Agrega os residentes do RJ de uma página ao acumulado e à série dela. */
@@ -485,7 +511,11 @@ export function planejarAnual(
  * Fecha a varredura. Devolve false quando a publicação foi recusada pela guarda de
  * integridade — nesse caso nada é gravado e o ciclo anterior continua no ar.
  */
-async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<boolean> {
+async function finalizar(
+  env: { DB: D1Database },
+  estado: EstadoSync,
+  serie: PontoSerie[],
+): Promise<boolean> {
   if (!(await podePublicar(env, estado.registrosLidos))) {
     // Descarta o progresso: a próxima execução recomeça do zero em vez de continuar
     // sobre um acumulado que já nasceu incompleto.
@@ -497,6 +527,14 @@ async function finalizar(env: { DB: D1Database }, estado: EstadoSync): Promise<b
   const total: Contagem = { ...VAZIO };
 
   const insercoes: D1PreparedStatement[] = [];
+  // A última página entra no mesmo batch da publicação: se algo falhar, nem a
+  // contagem dela na série nem a troca das tabelas acontecem, e a página é refeita
+  // na próxima invocação em vez de somar duas vezes.
+  if (estado.pagina === 0) {
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_serie_nova`));
+    insercoes.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+  }
+  insercoes.push(...insercoesSerie(env, serie));
   // Percorre os 92 municípios, não só os que apareceram na varredura. Município sem
   // registro precisa existir com zero: sem a linha, ele desaparecia do seletor (a
   // lista chegava a 77) e ficava sem denominador populacional, então incidência e
@@ -846,7 +884,11 @@ export async function sincronizarVarias(env: { DB: D1Database }, paginas: number
   return resultados;
 }
 
-/** Processa uma página da API. Idempotente: cair no meio só refaz a página atual. */
+/**
+ * Processa uma página da API. Idempotente: a contagem da página e o avanço do
+ * progresso só são gravados juntos, no mesmo batch, então cair no meio refaz a página
+ * sem contar nada duas vezes.
+ */
 export async function sincronizarPagina(env: { DB: D1Database }): Promise<ResultadoSync> {
   const estado = await lerEstado(env);
 
@@ -880,7 +922,7 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     // sobrescrito. Manter a página preserva a última publicação completa e deixa a
     // varredura mais lenta, nunca menor.
     estado.tentativas += 1;
-    await gravarEstado(env, estado);
+    await statementEstado(env, estado).run();
     return {
       acao: 'falha',
       pagina: estado.pagina,
@@ -893,37 +935,10 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
   }
 
   const { rjNaPagina, serie } = absorverPagina(registros, estado);
-
-  // Primeira página de uma passagem: limpa o preparo, nunca a série publicada. A
-  // publicação acontece só em finalizar(), quando a passagem termina. Antes, apagar
-  // aqui deixava o gráfico zerado durante as ~19 horas da varredura — foi o que
-  // apareceu em produção: 36 pontos, todos com zero.
-  if (estado.pagina === 0) {
-    await env.DB.prepare(`DELETE FROM sinan_serie_nova`).run();
-    await env.DB.prepare(`DELETE FROM sinan_perfil_nova`).run();
-  }
-  if (serie.length > 0) {
-    const agora = new Date().toISOString();
-    await env.DB.batch(
-      serie.map((p) =>
-        env.DB.prepare(
-          // Escreve no preparo, e SOMA. Cada página traz apenas os registros dela;
-          // sobrescrever gravava só o que a última página que tocou aquela semana
-          // trazia e descartava o resto — a série chegou a somar 869 de 2.061.
-          `INSERT INTO sinan_serie_nova (municipio_codigo, ano, semana, confirmados, notificacoes, atualizado_em)
-           VALUES (?, ?, ?, ?, ?, ?)
-           ON CONFLICT (municipio_codigo, ano, semana) DO UPDATE SET
-             confirmados = sinan_serie_nova.confirmados + excluded.confirmados,
-             notificacoes = sinan_serie_nova.notificacoes + excluded.notificacoes,
-             atualizado_em = excluded.atualizado_em`,
-        ).bind(p.codigo, p.ano, p.semana, p.confirmados, p.notificacoes, agora),
-      ),
-    );
-  }
-
   const fimDaVarredura = registros.length < LIMITE_PAGINA;
+
   if (fimDaVarredura) {
-    const publicado = await finalizar(env, estado);
+    const publicado = await finalizar(env, estado, serie);
     return {
       // Quando a guarda recusa a publicação, a varredura é descartada e o painel
       // continua com o último dado íntegro. Reportar 'finalizada' aqui esconderia
@@ -940,9 +955,26 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     };
   }
 
+  // A contagem da página na série e o progresso entram no MESMO batch. Separados,
+  // uma falha na gravação do progresso deixava a página somada no preparo sem
+  // avançar `pagina`, e a invocação seguinte lia o mesmo offset e somava de novo —
+  // a série ficava maior que o acumulado, sem erro nenhum.
+  const escritas: D1PreparedStatement[] = [];
+  // Primeira página de uma passagem: limpa o preparo, nunca a série publicada. A
+  // publicação acontece só em finalizar(), quando a passagem termina. Antes, apagar
+  // aqui deixava o gráfico zerado durante as ~19 horas da varredura — foi o que
+  // apareceu em produção: 36 pontos, todos com zero.
+  if (estado.pagina === 0) {
+    escritas.push(env.DB.prepare(`DELETE FROM sinan_serie_nova`));
+    escritas.push(env.DB.prepare(`DELETE FROM sinan_perfil_nova`));
+  }
+  escritas.push(...insercoesSerie(env, serie));
+
   estado.pagina += 1;
   estado.tentativas = 0;
-  await gravarEstado(env, estado);
+  escritas.push(statementEstado(env, estado));
+  await env.DB.batch(escritas);
+
   return {
     acao: 'processada',
     pagina: estado.pagina - 1,
