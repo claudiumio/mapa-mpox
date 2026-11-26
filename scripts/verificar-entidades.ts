@@ -10,7 +10,7 @@
  */
 import { decodificarEntidades } from '../src/entidades.ts';
 import { limparTituloAgregador, trechoUtil } from '../src/texto.ts';
-import { chaveTitulo, interpretarFeed } from '../worker/coletor.ts';
+import { chaveTitulo, interpretarFeed, limparTextoFeed } from '../worker/coletor.ts';
 
 const falhas: string[] = [];
 const conferir = (condicao: boolean, mensagem: string) => {
@@ -79,7 +79,11 @@ conferir(
   'título sujo e limpo precisam gerar chaves diferentes; o backfill depende disso',
 );
 
-// 6. A exibição limpa o que já estiver gravado sujo no banco.
+// 6. A limpeza do feed não come texto: só remove o que tem forma de tag.
+igual(limparTextoFeed('Taxa &lt;100 por mil habitantes'), 'Taxa <100 por mil habitantes', 'menor-que no texto');
+igual(limparTextoFeed('Sobe o número &lt;font color="#6f6f'), 'Sobe o número', 'tag cortada no meio');
+
+// 7. A exibição limpa o que já estiver gravado sujo no banco.
 igual(limparTituloAgregador('Refor&#231;o e preven&#231;&#227;o - Veículo'), 'Reforço e prevenção', 'título na tela');
 igual(trechoUtil('Título', 'Vacina&#231;&#227;o retomada com 8 mil doses'), 'Vacinação retomada com 8 mil doses', 'trecho na tela');
 

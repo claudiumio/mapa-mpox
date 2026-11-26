@@ -73,13 +73,13 @@ const linhas = selecionar<Linha>(
 );
 
 // O mapa de chaves precisa do banco inteiro: a matéria duplicada pode estar limpa e
-// sem entidade nenhuma, e é ela que já ocupa a chave decodificada.
-const donoDaChave = new Map(
-  selecionar<{ id: string; titulo_chave: string }>(`SELECT id, titulo_chave FROM ocorrencias`).map(
-    (l) => [l.titulo_chave, l.id],
-  ),
+// sem entidade nenhuma, e é ela que já ocupa a chave decodificada. O trecho dela vem
+// junto, porque é com ele que o resumo do duplicado é comparado antes de sobrescrever.
+const todas = selecionar<{ id: string; titulo_chave: string; trecho: string | null }>(
+  `SELECT id, titulo_chave, trecho FROM ocorrencias`,
 );
-const trechoPorId = new Map(linhas.map((l) => [l.id, l.trecho]));
+const donoDaChave = new Map(todas.map((l) => [l.titulo_chave, l.id]));
+const trechoPorId = new Map(todas.map((l) => [l.id, l.trecho]));
 const instrucoes: string[] = [];
 const duplicadas: string[] = [];
 let atualizadas = 0;

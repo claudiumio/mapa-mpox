@@ -141,10 +141,13 @@ export function limparTextoFeed(texto: string): string {
   return decodificarEntidades(
     texto.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' '),
   )
-    // A segunda passada remove a marcação que só virou tag depois de decodificar; a
-    // terceira remove tag cortada ao meio pelo limite de 500 caracteres do trecho.
+    // A segunda passada remove a marcação que só virou tag depois de decodificar. A
+    // terceira remove tag aberta e nunca fechada, que existe nas linhas gravadas antes
+    // desta correção: o trecho era cortado em 500 caracteres com a marcação ainda
+    // dentro, e o corte podia cair no meio do `<font color=…`. Os dois padrões exigem
+    // nome de tag, para um "&lt;" decodificado no meio do texto ("Taxa <100") ficar.
     .replace(/<[^>]+>/g, ' ')
-    .replace(/<[^>]*$/, ' ')
+    .replace(/<\/?[a-zA-Z][^>]*$/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
