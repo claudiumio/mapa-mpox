@@ -100,7 +100,8 @@ para uma requisição por rodada.
 migration ou seed faltando, ou falha no meio da montagem da resposta.
 
 **4. coleta.** O cron é `17 */3`. Cheque `execucoes` (com token) para ver se a rodada abriu e
-não fechou. Lembre do Worker zumbi `mapa-mpox`, que roda o mesmo cron contra o mesmo D1.
+não fechou. Duas linhas por tick eram o Worker duplicado `mapa-mpox`, apagado em 26/11/2026: daqui
+em diante é uma linha por rodada.
 
 A última linha de `execucoes` pode ser uma rodada **aberta**: `/api/painel` pega a mais recente por
 `iniciada_em` sem filtrar status, e a linha nasce com `status='em_andamento'` e `finalizada_em`
@@ -108,9 +109,11 @@ nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em anda
 checagem 7 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
 fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
 
-**5. ses-rj.** O cron é `37 */3`. O erro recorrente é `Layout do painel SES-RJ`: o extrator recusa
-a leitura quando o HTML muda em vez de adivinhar o rótulo, e a última publicação válida continua no
-D1. Veja `sesRj.decisao` no payload.
+**5. ses-rj.** O cron é `37 */3`. Dois erros, dois significados: `Painel SES-RJ não desenhou …` é
+render incompleto (o Shiny desenha por socket), já repetido três vezes em sessão nova antes de sair;
+`Layout do painel SES-RJ sem #…` é elemento que não existe mais, e aí o HTML mudou de verdade — o
+extrator recusa a leitura em vez de adivinhar o número. Nos dois casos a última publicação válida
+continua no D1. Veja `sesRj.decisao` no payload.
 
 **6. sinan.** O cron é `5 * * * *`, quatro páginas por vez; a varredura completa leva ~19 h, então
 3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados
