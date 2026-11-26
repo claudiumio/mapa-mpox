@@ -48,7 +48,9 @@ interface Painel {
   serie?: unknown;
   ocorrencias?: { titulo?: unknown }[];
   ultimaExecucao?: {
+    iniciada_em?: unknown;
     finalizada_em?: unknown;
+    status?: unknown;
     fontes_ok?: unknown;
     fontes_erro?: unknown;
   } | null;
@@ -93,6 +95,17 @@ function descreverErro(erro: unknown): string {
   }
   const codigo = (erro as Error & { cause?: { code?: string } }).cause?.code;
   return codigo ? `${erro.message} (${codigo})` : erro.message;
+}
+
+function lerObjeto(texto: string): Painel | null {
+  try {
+    const valor: unknown = JSON.parse(texto);
+    return valor !== null && typeof valor === 'object' && !Array.isArray(valor)
+      ? (valor as Painel)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 function horasDesde(valor: unknown): number | null {
@@ -170,17 +183,11 @@ if (!api.ok) {
 } else if (api.status !== 200) {
   anotar('api', 'api', 'critico', `GET /api/painel devolveu ${api.status}`);
 } else {
-  let lido: Painel | null = null;
-  try {
-    lido = JSON.parse(api.texto) as Painel;
-  } catch {
-    anotar('api', 'api', 'critico', 'GET /api/painel não devolveu JSON');
-  }
-  if (lido !== null) {
-    const faltando: string[] = [];
-    for (const chave of CHAVES_CONTRATO) {
-      if (!(chave in lido) || lido[chave as keyof Painel] === undefined) faltando.push(chave);
-    }
+  const lido = lerObjeto(api.texto);
+  if (lido === null) {
+    anotar('api', 'api', 'critico', 'GET /api/painel não devolveu um objeto JSON');
+  } else {
+    const faltando = CHAVES_CONTRATO.filter((chave) => lido[chave as keyof Painel] === undefined);
     if (faltando.length > 0) {
       anotar('api', 'api', 'critico', `JSON sem as chaves ${faltando.join(', ')}`);
     } else {
@@ -210,13 +217,22 @@ if (painel === null) {
 
 // 4, 5 e 6. Frescor das três coletas.
 const execucao = painel?.ultimaExecucao ?? null;
+// A última linha de `execucoes` pode ser uma rodada ainda aberta: aí o frescor se mede pelo
+// início dela, e a rodada fica crítico sozinha se passar do limite sem fechar.
+const rodadaAberta = execucao?.status === 'em_andamento';
 if (painel === null) {
   pular('coleta', 'coleta', semApi);
   pular('ses-rj', 'ses-rj', semApi);
   pular('sinan', 'sinan', semApi);
 } else {
   checagens.push(
-    conferirFrescor('coleta', 'coleta', execucao?.finalizada_em, LIMITE_COLETA_H, 'coleta finalizada'),
+    conferirFrescor(
+      'coleta',
+      'coleta',
+      rodadaAberta ? execucao?.iniciada_em : execucao?.finalizada_em,
+      LIMITE_COLETA_H,
+      rodadaAberta ? 'rodada em andamento desde' : 'coleta finalizada',
+    ),
     conferirFrescor('ses-rj', 'ses-rj', painel.sesRj?.conferidoEm, LIMITE_SES_RJ_H, 'SES-RJ conferida'),
     conferirFrescor(
       'sinan',
@@ -233,6 +249,8 @@ if (painel === null) {
   pular('fontes', 'fontes', semApi);
 } else if (execucao === null) {
   anotar('fontes', 'fontes', 'critico', 'nenhuma execução de coleta registrada');
+} else if (rodadaAberta) {
+  pular('fontes', 'fontes', 'rodada de coleta em andamento, contadores ainda zerados');
 } else {
   const ok = Number(execucao.fontes_ok ?? 0);
   const erro = Number(execucao.fontes_erro ?? 0);

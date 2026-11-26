@@ -71,10 +71,10 @@ Com `--json` sai `{ url, verificadoEm, ok, codigoSaida, totais, checagens[] }`, 
 | 1 | site | `GET /` — status, `content-type`, tamanho | não é 200 HTML ou tem ≤ 5 kB |
 | 2 | api | `GET /api/painel` — status, JSON, chaves | não é 200, não é JSON ou falta chave do contrato |
 | 3 | municípios | `listaMunicipios.length` | diferente de 92 |
-| 4 | coleta | `ultimaExecucao.finalizada_em` | mais de 4 h, ou ausente |
+| 4 | coleta | `ultimaExecucao.finalizada_em` — rodada aberta conta pelo `iniciada_em` | mais de 4 h, ou ausente |
 | 5 | ses-rj | `sesRj.conferidoEm` | mais de 4 h, ou ausente |
 | 6 | sinan | `oficial.progresso.atualizadoEm` | mais de 3 h, ou ausente |
-| 7 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0` |
+| 7 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0`; não verificado com rodada aberta |
 | 8 | títulos | `ocorrencias[].titulo` com `&#` | qualquer ocorrência — defeito visível de dado |
 | 9 | coerência | `totalCasos`, `sesRj.totais.confirmados` | `totalCasos` zerado, ou confirmados ausentes com `sesRj` presente |
 
@@ -99,6 +99,12 @@ migration ou seed faltando, ou falha no meio da montagem da resposta.
 **4. coleta.** O cron é `17 */3`. Cheque `execucoes` (com token) para ver se a rodada abriu e
 não fechou. Lembre do Worker zumbi `mapa-mpox`, que roda o mesmo cron contra o mesmo D1.
 
+A última linha de `execucoes` pode ser uma rodada **aberta**: `/api/painel` pega a mais recente por
+`iniciada_em` sem filtrar status, e a linha nasce com `status='em_andamento'` e `finalizada_em`
+nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em andamento desde") e a
+checagem 7 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
+fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
+
 **5. ses-rj.** O cron é `37 */3`. O erro recorrente é `Layout do painel SES-RJ`: o extrator recusa
 a leitura quando o HTML muda em vez de adivinhar o rótulo, e a última publicação válida continua no
 D1. Veja `sesRj.decisao` no payload.
@@ -107,7 +113,9 @@ D1. Veja `sesRj.decisao` no payload.
 3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados
 Abertos do Ministério também cai sozinha de vez em quando.
 
-**7. fontes.** Google News devolvendo 503 para IPs da Cloudflare é conhecido e não é bug de código.
+**7. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
+fim da rodada, e a checagem 4 vigia o relógio. Google News devolvendo 503 para IPs da Cloudflare é
+conhecido e não é bug de código.
 Acima de 50% de erro, veja quais fontes falharam em `execucoes.erro` (o texto do erro é interno e
 não vai na resposta pública). Zero fonte ok é rede ou DNS do lado da Cloudflare.
 
