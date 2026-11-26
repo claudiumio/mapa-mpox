@@ -3,17 +3,19 @@ import { Diagrama, Evento, Fluxo, Gateway, Nota, Raia, Tarefa } from '../compone
 import IndicePagina from '../components/IndicePagina';
 
 /**
- * Metodologia do painel. A página descreve o que o código faz hoje: as regras de
- * coleta em worker/sinan.ts e worker/coletor.ts, a auditoria em worker/decisoes.ts
- * e as fórmulas em src/components/Indicadores.tsx. Se uma dessas regras mudar, esta
- * página muda na mesma alteração — ela é a versão legível do pipeline, não uma
- * descrição de intenção.
+ * Metodologia do painel. A página descreve o que o código faz hoje: a coleta do
+ * painel estadual em worker/ses-rj.ts, a validação e a retenção da publicação em
+ * worker/publicacao-ses-rj.ts, a coleta federal em worker/sinan.ts e
+ * worker/coletor.ts, a auditoria em worker/decisoes.ts e as fórmulas em
+ * src/components/Indicadores.tsx. Se uma dessas regras mudar, esta página muda na
+ * mesma alteração — ela é a versão legível do pipeline, não uma descrição de intenção.
  */
 
 const INDICE = [
   { id: 'principios', titulo: 'Princípios' },
   { id: 'fontes', titulo: 'De onde vêm os dados' },
-  { id: 'coleta-oficial', titulo: 'Coleta oficial' },
+  { id: 'coleta-oficial', titulo: 'Coleta federal (e-SUS Sinan)' },
+  { id: 'coleta-estadual', titulo: 'Coleta estadual (SES-RJ)' },
   { id: 'coleta-noticias', titulo: 'Coleta de notícias' },
   { id: 'processamento', titulo: 'Processamento' },
   { id: 'estatistica', titulo: 'Análise estatística' },
@@ -24,6 +26,11 @@ const INDICE = [
 ];
 
 const FONTES = [
+  {
+    fonte: 'SES-RJ — Painel de Monitoramento de mpox',
+    fornece: 'Totais do estado no ano, casos por município de residência, série semanal e perfis publicados (faixa etária, raça/cor, orientação sexual, sintomas e clados).',
+    ritmo: 'Lida a cada 3 horas, como o visitante vê; publicada só depois de validada',
+  },
   {
     fonte: 'e-SUS Sinan — API de dados abertos do Ministério da Saúde',
     fornece: 'Microdados de notificação individual de mpox, com classificação final, evolução, internação e datas.',
@@ -146,8 +153,8 @@ export default function Metodologia() {
         </p>
         <div className="met-resumo">
           <div>
-            <strong>2</strong>
-            <span>origens de dado: oficial e noticiosa</span>
+            <strong>3</strong>
+            <span>camadas de dado: SES-RJ, Sinan e noticiosa</span>
           </div>
           <div>
             <strong>24</strong>
@@ -200,7 +207,7 @@ export default function Metodologia() {
           </span>
           <h2 id="fontes-titulo">De onde vêm os dados</h2>
         </header>
-        <p>O painel combina duas origens com pesos diferentes, e nunca as mistura num mesmo total.</p>
+        <p>O painel combina três camadas com pesos diferentes, e nunca as mistura num mesmo total.</p>
         <div className="met-tabela-envolucro">
           <table className="met-tabela">
             <thead>
@@ -222,9 +229,11 @@ export default function Metodologia() {
           </table>
         </div>
         <p className="doc-nota">
-          Os números oficiais vêm da primeira fonte. As notícias não entram em nenhum total oficial:
-          elas formam uma camada separada, com veredito próprio, e servem para mostrar o que está
-          sendo divulgado antes de o microdado ser atualizado.
+          O número preferencial de cada indicador vem da SES-RJ quando ela publica o mesmo recorte.
+          O Sinan assume onde a publicação estadual não chega, como o histórico municipal acumulado
+          e os indicadores de vigilância. As notícias não entram em nenhum total: formam uma camada
+          separada, com veredito próprio, para mostrar o que está sendo divulgado antes de o dado
+          oficial ser atualizado.
         </p>
       </section>
 
@@ -233,7 +242,7 @@ export default function Metodologia() {
           <span className="doc-numero" aria-hidden="true">
             03
           </span>
-          <h2 id="coleta-oficial-titulo">Coleta oficial</h2>
+          <h2 id="coleta-oficial-titulo">Coleta federal (e-SUS Sinan)</h2>
         </header>
         <p>
           A API do Ministério da Saúde entrega cerca de 75 mil notificações nacionais em 76 páginas
@@ -311,10 +320,59 @@ export default function Metodologia() {
         </p>
       </section>
 
-      <section className="doc-secao" id="coleta-noticias" aria-labelledby="coleta-noticias-titulo">
+      <section className="doc-secao" id="coleta-estadual" aria-labelledby="coleta-estadual-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
             04
+          </span>
+          <h2 id="coleta-estadual-titulo">Coleta estadual (SES-RJ)</h2>
+        </header>
+        <p>
+          O painel da Secretaria Estadual de Saúde publica o retrato oficial do estado: os totais
+          do ano, os casos por município de residência, a série semanal e os perfis dos casos. Ele
+          não tem API — os totais são textos que a página atualiza, as séries são gráficos e a
+          planilha municipal é um download. A coleta, então, abre a página num navegador a cada
+          três horas e lê o que o site entregaria a qualquer visitante, sem recalcular nada do que
+          a fonte publica.
+        </p>
+        <p className="doc-subtitulo">Nada entra sem passar pelas verificações</p>
+        <ul className="doc-lista">
+          <li>
+            Os totais precisam fechar com as classificações publicadas: confirmados, descartados,
+            prováveis e em investigação somam as notificações, e os óbitos não ultrapassam os
+            confirmados.
+          </li>
+          <li>
+            Município existe na malha do IBGE, sem duplicata, com população e incidência coerentes
+            com os casos publicados.
+          </li>
+          <li>
+            A série semanal não repete semana, e cada perfil publica valores na unidade que a
+            própria fonte declara.
+          </li>
+          <li>
+            A data de atualização é legível e compatível com o relógio, e o ano não publicado é
+            recusado com a lista dos anos disponíveis.
+          </li>
+        </ul>
+        <p>
+          A publicação é atômica por ano: o retrato validado só substitui o anterior se for mais
+          recente, e uma captura que falha em qualquer verificação deixa a última publicação
+          válida no ar. Junto ao retrato ficam gravadas a comparação com o último Sinan íntegro —
+          as duas bases nunca são somadas — e a diferença entre o total estadual e a soma da
+          planilha municipal, que não é atribuída a nenhum município.
+        </p>
+        <p className="doc-nota">
+          A planilha municipal da SES-RJ cobre parte dos 92 municípios — 23 no recorte de
+          novembro de 2026. Município fora dela aparece no mapa sem cor de caso, não como zero:
+          ausência de dado não é ausência de caso.
+        </p>
+      </section>
+
+      <section className="doc-secao" id="coleta-noticias" aria-labelledby="coleta-noticias-titulo">
+        <header className="doc-secao-topo">
+          <span className="doc-numero" aria-hidden="true">
+            05
           </span>
           <h2 id="coleta-noticias-titulo">Coleta de notícias</h2>
         </header>
@@ -386,8 +444,9 @@ export default function Metodologia() {
         <p>
           Nenhum total noticiado é somado. O painel guarda, por município, o maior valor já citado,
           porque boletins subsequentes repetem o acumulado: somar multiplicaria os mesmos casos. O
-          reflexo disso aparece no mapa, que usa o dado oficial sempre que existe e recorre ao maior
-          total noticiado apenas quando não há registro oficial.
+          maior valor citado aparece na seção de notícias e no tooltip do mapa, como contexto com
+          fonte e data — cartão e cor não usam notícia: sem registro oficial, o município aparece
+          sem cor de caso, não com o total noticiado.
         </p>
         <p className="doc-subtitulo">O que a heurística resolve antes do modelo</p>
         <p>
@@ -410,7 +469,7 @@ export default function Metodologia() {
       <section className="doc-secao" id="processamento" aria-labelledby="processamento-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            05
+            06
           </span>
           <h2 id="processamento-titulo">Processamento</h2>
         </header>
@@ -482,7 +541,7 @@ export default function Metodologia() {
       <section className="doc-secao" id="estatistica" aria-labelledby="estatistica-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            06
+            07
           </span>
           <h2 id="estatistica-titulo">Análise estatística</h2>
         </header>
@@ -545,7 +604,7 @@ export default function Metodologia() {
       <section className="doc-secao" id="qualidade" aria-labelledby="qualidade-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            07
+            08
           </span>
           <h2 id="qualidade-titulo">Controle de qualidade</h2>
         </header>
@@ -585,14 +644,16 @@ export default function Metodologia() {
           Sexo e faixa etária vêm só do registro oficial, agregados por município e ano. Notícia
           não traz esses campos, então a camada de notícias fica de fora desse recorte — forçar
           a divisão criaria números que não fecham com os cartões. O bloco de perfil declara a
-          origem no título.
+          origem no título. Ao lado dele, o bloco de indicadores da SES-RJ reproduz os agregados
+          como a própria fonte os publica, sem recálculo; cada grupo que é um painel estático do
+          boletim aparece marcado como recorte da fonte, porque não acompanha o filtro de ano.
         </p>
       </section>
 
       <section className="doc-secao" id="apresentacao" aria-labelledby="apresentacao-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            08
+            09
           </span>
           <h2 id="apresentacao-titulo">Apresentação</h2>
         </header>
@@ -601,6 +662,13 @@ export default function Metodologia() {
           painel já montado, com filtro opcional por município. Clicar em um município refaz a
           consulta no servidor em vez de filtrar no cliente, o que mantém uma única fonte de verdade
           para os números.
+        </p>
+        <p>
+          Os cartões do panorama mostram um número por indicador, cada um com a fonte e a data ao
+          lado, preferindo a publicação da SES-RJ. Abaixo deles, a nota de cobertura diz quantos
+          municípios a planilha estadual resolve, quanto ela soma do total e quantos casos ficam
+          sem município atribuível; um registro de fontes mostra a idade da última captura e avisa
+          quando ela passa de 48 horas.
         </p>
         <div className="doc-duas-colunas">
           <div>
@@ -632,7 +700,7 @@ export default function Metodologia() {
       <section className="doc-secao" id="modelos" aria-labelledby="modelos-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            09
+            10
           </span>
           <h2 id="modelos-titulo">Modelos de IA</h2>
         </header>
@@ -674,7 +742,7 @@ export default function Metodologia() {
       <section className="doc-secao" id="limitacoes" aria-labelledby="limitacoes-titulo">
         <header className="doc-secao-topo">
           <span className="doc-numero" aria-hidden="true">
-            10
+            11
           </span>
           <h2 id="limitacoes-titulo">Limitações</h2>
         </header>
@@ -691,7 +759,16 @@ export default function Metodologia() {
           </li>
           <li>
             <strong>Notícia não é fonte oficial.</strong> A camada noticiosa tem veredito e confiança
-            próprios e nunca é somada ao total do Sinan.
+            próprios e nunca é somada a total algum.
+          </li>
+          <li>
+            <strong>A planilha municipal da SES-RJ não cobre o estado inteiro.</strong> Município
+            fora dela aparece sem cor de caso, e a diferença entre o total estadual e a soma
+            municipal fica sem atribuição.
+          </li>
+          <li>
+            <strong>Parte dos painéis do boletim é estática.</strong> Os grupos marcados como
+            recorte da fonte não acompanham o filtro de ano.
           </li>
           <li>
             <strong>Subnotificação e atraso de digitação existem.</strong> O painel reflete o que foi
@@ -734,6 +811,12 @@ export default function Metodologia() {
               API de dados abertos — vigilância de mpox
             </a>
             <span>Ministério da Saúde</span>
+          </li>
+          <li>
+            <a href="https://cisshiny.saude.rj.gov.br/mpox/" target="_blank" rel="noopener">
+              Painel de Monitoramento de mpox
+            </a>
+            <span>Secretaria de Estado de Saúde do Rio de Janeiro</span>
           </li>
           <li>
             <a

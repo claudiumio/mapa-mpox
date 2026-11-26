@@ -2,7 +2,8 @@
 
 > Painel público de monitoramento da mpox nos 92 municípios do estado do Rio de
 > Janeiro. Combina microdados oficiais de notificação do e-SUS Sinan, do
-> Ministério da Saúde, com monitoramento automático de notícias e boletins. Todo
+> Ministério da Saúde, com a publicação estadual da SES-RJ e com monitoramento
+> automático de notícias e boletins. Todo
 > número é rastreável até a origem, e a metodologia está publicada com as
 > fórmulas, as regras de coleta e a trilha de auditoria de cada dado extraído.
 
@@ -12,8 +13,9 @@ transformação tecnológica no Brasil.
 
 ## O que o painel entrega
 
-- Casos confirmados, notificações, óbitos e internações por município de
-  residência, a partir dos microdados oficiais do e-SUS Sinan.
+- Casos confirmados, notificações e óbitos do estado, preferindo a publicação da
+  SES-RJ; internações e demais indicadores de vigilância vêm dos microdados
+  oficiais do e-SUS Sinan, por município de residência.
 - Seis indicadores com numerador e denominador declarados: incidência por 100 mil
   habitantes, letalidade, mortalidade, proporção de casos sem classificação
   final, oportunidade de encerramento em 60 dias e proporção de internações.
@@ -30,6 +32,9 @@ transformação tecnológica no Brasil.
   notificação. O que não é medido não é estimado.
 - Incidência e mortalidade são brutas, sem ajuste por idade.
 - A varredura dos microdados é contínua e leva cerca de 19 horas por passagem.
+- A planilha municipal da SES-RJ cobre parte dos 92 municípios: município fora
+  dela aparece sem cor de caso, e a diferença para o total estadual não é
+  atribuída a nenhuma cidade.
 
 ## Páginas
 
