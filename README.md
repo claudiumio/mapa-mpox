@@ -24,8 +24,11 @@ Cron horária → sincronização oficial (e-SUS Sinan / Ministério da Saúde)
 D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 3 min)
 ```
 
-No mapa e nos cartões, cada município mostra os casos confirmados da publicação
-estadual da **SES-RJ**; onde ela não publica, do e-SUS Sinan. Notícia não colore
+No mapa, cada município mostra os casos confirmados da publicação estadual da
+**SES-RJ** quando ela existe no ano escolhido; município fora da planilha estadual
+fica tracejado, sem cor de caso — mesmo que o Sinan tenha casos, ausência de dado
+não é zero. Sem publicação estadual no ano, a cor vem do e-SUS Sinan. Já os
+cartões municipais caem para o Sinan município a município. Notícia não colore
 município — fica na seção de notícias e no tooltip, como contexto.
 
 ## Regras de extração
