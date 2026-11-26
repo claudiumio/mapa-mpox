@@ -224,10 +224,11 @@ recebe o painel montado, com filtro opcional por município. Clicar em um munic�
 refaz a consulta no servidor em vez de filtrar no cliente, o que mantém uma única
 fonte de verdade para os números.
 
-Os municípios são preenchidos por casos confirmados oficiais em cinco faixas.
-Quando não há registro oficial, o mapa usa o maior total noticiado e diz isso na
-legenda. O rótulo de cada município é posicionado no centro do maior círculo
-inscrito na sua área.
+Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: da
+publicação da SES-RJ quando existe, do e-SUS Sinan caso contrário, identificados na
+legenda. Notícia não colore município; ela aparece no tooltip como contexto.
+Município ausente da planilha estadual fica tracejado, sem cor de caso. O rótulo de
+cada município é posicionado no centro do maior círculo inscrito na sua área.
 
 As respostas da API ficam em cache de borda por cinco minutos e o cliente consulta
 a cada três minutos, pausando quando a aba está oculta e recuando progressivamente

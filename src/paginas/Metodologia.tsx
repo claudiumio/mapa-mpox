@@ -601,8 +601,11 @@ export default function Metodologia() {
           <div>
             <h3>Mapa</h3>
             <p>
-              Os municípios são preenchidos por casos confirmados oficiais em cinco faixas. Quando não
-              há registro oficial, o mapa usa o maior total noticiado e diz isso na legenda. Os nomes
+              Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: a
+              publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados
+              na legenda. Notícia não colore município — ela aparece no tooltip, com o seu total, e
+              serve de contexto, não de dado oficial. Município ausente da planilha estadual fica
+              tracejado, sem cor de caso: ausência de dado não é ausência de caso. Os nomes
               são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada
               município é posicionado no centro do maior círculo inscrito na sua área — o que evita,
               por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.
