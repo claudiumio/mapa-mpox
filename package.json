@@ -17,7 +17,8 @@
     "test:fallback": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-fallback.ts",
     "test:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-ses-rj.mjs",
     "conferir:ses-rj": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/conferir-ses-rj.ts",
-    "auditar": "node --experimental-strip-types scripts/auditar-painel.ts"
+    "auditar": "node --experimental-strip-types scripts/auditar-painel.ts",
+    "saude": "node --experimental-strip-types scripts/saude-painel.ts"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
