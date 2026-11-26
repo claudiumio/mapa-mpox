@@ -2038,6 +2038,40 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .ses-valor small { font-size: 10.5px; font-weight: 400; color: var(--tinta-3); }
 
+/* Faixa etária vem em duas séries (um sexo de cada lado). A lista crua tinha 24 rótulos
+   repetindo o sexo e era o que esticava a seção; com as séries lado a lado são 12 linhas,
+   com a faixa no meio e as barras crescendo para fora. */
+.ses-piramide-eixo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 0 0 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+
+.ses-piramide-eixo span:last-child { text-align: right; }
+
+.ses-piramide li {
+  grid-template-columns: minmax(0, 1fr) minmax(74px, auto) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.ses-lado {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ses-lado .ses-barra { flex: 1 1 auto; min-width: 0; }
+.ses-lado .ses-valor { min-width: 3.4em; }
+.ses-lado.esquerda .ses-valor { text-align: right; }
+.ses-lado.esquerda .ses-barra span { margin-left: auto; }
+
 .legenda .quadrado.tracejado { border-style: dashed; border-color: #8d8168; }
 
 @media (max-width: 720px) {
@@ -2046,4 +2080,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .estatistica.compacta .valor { font-size: 22px; }
   .ses-grupos { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .ses-linhas li { grid-template-columns: minmax(76px, 100px) minmax(0, 1fr) auto; }
+  .ses-piramide li { grid-template-columns: minmax(0, 1fr) minmax(68px, auto) minmax(0, 1fr); gap: 6px; }
+  .ses-lado { gap: 4px; }
+  .ses-lado .ses-valor { min-width: 2.9em; }
 }
