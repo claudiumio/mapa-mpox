@@ -235,8 +235,10 @@ export default function PainelRJ({
               <>
                 Cores pelos casos confirmados oficiais do e-SUS Sinan, por município de residência.
                 Sem retrato municipal da SES-RJ para este recorte, o mapa não mistura fontes na
-                mesma escala. Cada passagem só publica quando termina, então município zerado
-                aqui é zero na última varredura completa — não página ainda não lida.
+                mesma escala.{' '}
+                {painel?.oficial?.estado?.concluidaEm
+                  ? 'Cada passagem só publica quando termina, então município zerado aqui é zero na última varredura completa — não página ainda não lida.'
+                  : 'A varredura do Sinan ainda não publicou uma passagem completa: zero aqui é ausência de publicação, não ausência de caso.'}
               </>
             )}{' '}
             Ampliando até o nível de rua aparecem os bairros do OpenStreetMap, mas sem cor por

@@ -150,7 +150,10 @@ residentes do Rio de Janeiro, grava a série e o progresso, e a próxima execuç
 continua de onde parou. Uma passagem completa leva cerca de 19 horas. Página que
 falha não é pulada: a execução termina e a próxima tenta a mesma página, e a
 passagem só publica quando chega ao fim, para uma varredura parcial não substituir
-a anterior.
+a anterior. A varredura é retomável: uma interrupção faz a próxima execução
+refazer a página atual. Município e estado seguem certos, porque o acumulado e o
+ponteiro são gravados juntos; a série pode contar a página refeita duas vezes, e a
+conferência de integridade acusa no log sem bloquear a publicação.
 
 ### Coleta de notícias
 
