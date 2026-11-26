@@ -238,7 +238,7 @@ export default function PainelRJ({
                 mesma escala.{' '}
                 {painel?.oficial?.estado?.concluidaEm
                   ? 'Cada passagem só publica quando termina, então município zerado aqui é zero na última varredura completa — não página ainda não lida.'
-                  : 'A varredura do Sinan ainda não publicou uma passagem completa: zero aqui é ausência de publicação, não ausência de caso.'}
+                  : 'Sem estado publicado do Sinan para este ano: zero aqui é ausência de publicação, não ausência de caso.'}
               </>
             )}{' '}
             Ampliando até o nível de rua aparecem os bairros do OpenStreetMap, mas sem cor por

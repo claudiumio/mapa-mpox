@@ -26,8 +26,8 @@ o ano; `ocorrencias`, `porMunicipio`, `porDia`, `porTipo` e `totalCasos` são se
 
 **Página refeita soma duas vezes na série.** `sinan_serie_nova` faz UPSERT somando
 (`worker/sinan.ts:825`), e o ponteiro da página só avança depois, em outro comando. Se a
-execução morrer entre os dois, a próxima refaz a página e soma de novo: município e estado
-seguem certos, a série fica inflada. `conferirIntegridade` registra a divergência no log e
+execução morrer entre os dois, a próxima refaz a página e soma de novo — e cada tentativa
+interrompida soma outra vez, sem teto. Município e estado seguem certos; a série infla. `conferirIntegridade` registra a divergência no log e
 `finalizar` publica assim mesmo.
 
 **Suspeito nunca soma com confirmado.** Por desenho. Se um número da tela parecer baixo, confira de

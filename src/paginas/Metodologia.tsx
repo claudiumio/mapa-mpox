@@ -297,8 +297,8 @@ export default function Metodologia() {
           anterior, então o painel pode ficar desatualizado, mas não menor do que a realidade. O
           processo é retomável: uma interrupção no meio faz a próxima execução refazer a página
           atual. Município e estado seguem certos, porque o acumulado e o ponteiro são gravados
-          juntos; a série pode contar a página refeita duas vezes — a conferência de integridade
-          acusa no log, mas não bloqueia a publicação.
+          juntos; cada tentativa interrompida soma aquela página de novo na série — a conferência de
+          integridade acusa no log, mas não bloqueia a publicação.
         </p>
         <p className="doc-subtitulo">Por que não somar tudo de uma vez</p>
         <p>
