@@ -16,6 +16,7 @@
 | `pnpm db:migrate:local` | aplica migrations no D1 local |
 | `pnpm deploy` | build + `wrangler deploy` |
 | `pnpm auditar [url]` | auditoria de invariantes contra produção |
+| `pnpm saude [url] [--json]` | vigília de produção por HTTP: 9 checagens, código 1 se alguma crítica falha |
 
 Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os `test:*` são os que
 valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
@@ -33,6 +34,101 @@ valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
 | `scripts/verificar-fallback.ts` | gate do fallback de 24 h |
 | `scripts/resolvedor.mjs` | hook ESM que resolve imports sem extensão do Worker no Node |
 | `scripts/tabela-oficial.ts` | calendário oficial de semanas, fonte de verdade do teste |
+
+## Saúde do painel (`pnpm saude`)
+
+Vigília de produção sem credencial: nenhum token, nenhuma consulta ao D1, nenhum import do Worker.
+Dois requests HTTP em paralelo, 15 s de espera em cada um, ~2,5 s no total. É o comando que a
+vigília de 2 h roda — e o único critério dela é o código de saída.
+
+```bash
+pnpm saude                    # relatório legível, saída 0/1
+pnpm saude --json             # o mesmo resultado como objeto
+pnpm saude http://localhost:8787   # contra o `wrangler dev` local
+```
+
+A saída é uma linha por checagem, com o valor medido e o veredito:
+
+```
+saúde do painel — https://mpox.aeglelabs.dev
+verificado em 2026-11-26T21:54:53.401Z
+
+  OK       1. site         200 · 9,9 kB de HTML
+  OK       2. api          200 · JSON · 9 chaves de contrato
+  OK       3. municípios   92 municípios
+  OK       4. coleta       coleta finalizada 21:19 UTC · 0,6 h atrás (limite 4 h)
+  OK       5. ses-rj       SES-RJ conferida 21:37 UTC · 0,3 h atrás (limite 4 h)
+  OK       6. sinan        Sinan atualizado 21:05 UTC · 0,8 h atrás (limite 3 h)
+  OK       7. fontes       4 ok / 4 erro = 50,0% de erro (limite 50%)
+  CRÍTICO  8. títulos      13 de 107 matérias com &#… (ex.: "Refor&#231;o e preven&#231;&#227;o: …")
+  OK       9. coerência    totalCasos 427 · SES-RJ 450 confirmados
+
+resultado: 8 ok, 1 crítica — há falha crítica (saída 1)
+```
+
+Com `--json` sai `{ url, verificadoEm, ok, codigoSaida, totais, checagens[] }`, cada checagem com
+`id`, `nome`, `nivel` (`ok` | `aviso` | `critico` | `pulado`) e `medido`.
+
+| # | Checagem | Mede | Falha quando |
+|---|---|---|---|
+| 1 | site | `GET /` — status, `content-type`, tamanho | não é 200 HTML ou tem ≤ 5 kB |
+| 2 | api | `GET /api/painel` — status, JSON, chaves | não é 200, não é JSON ou falta chave do contrato |
+| 3 | municípios | `listaMunicipios.length` | diferente de 92 |
+| 4 | coleta | `ultimaExecucao.finalizada_em` — rodada aberta conta pelo `iniciada_em` | mais de 4 h, ou ausente |
+| 5 | ses-rj | `sesRj.conferidoEm` | mais de 4 h, ou ausente |
+| 6 | sinan | `oficial.progresso.atualizadoEm` | mais de 3 h, ou ausente |
+| 7 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0`; não verificado com rodada aberta |
+| 8 | títulos | `ocorrencias[].titulo` com `&#` | qualquer ocorrência — defeito visível de dado |
+| 9 | coerência | `totalCasos`, `sesRj.totais.confirmados` | `totalCasos` zerado, ou confirmados ausentes com `sesRj` presente |
+
+Código de saída **0** quando tudo passa ou só há aviso; **1** quando qualquer checagem crítica
+falha — inclusive quando a rede cai ou o site não responde, que é o pior caso: aí as checagens que
+dependem de `/api/painel` saem como `PULADO`, e 1 e 2 já reprovam. O comando nunca imprime stack
+trace: a mensagem diz qual endpoint falhou e o motivo (`fetch failed (ENOTFOUND)`, `sem resposta
+em 15 s`, `GET / devolveu 503`).
+
+### O que fazer quando falha
+
+**1. site.** Produção fora do ar ou asset quebrado. Confira `curl -I https://mpox.aeglelabs.dev` e
+o log do Worker. Se for logo depois de um deploy, volte para a versão anterior em Workers & Pages.
+
+**2. api.** 500 significa que a cópia de 24 h do fallback também não respondeu; o corpo traz
+`referencia`, o código de 8 caracteres que casa com o log da invocação. 429 é rate limit — improvavel
+para uma requisição por rodada.
+
+**3. municípios.** A lista só tem os 92 quando a malha e o D1 estão inteiros; menos que isso é
+migration ou seed faltando, ou falha no meio da montagem da resposta.
+
+**4. coleta.** O cron é `17 */3`. Cheque `execucoes` (com token) para ver se a rodada abriu e
+não fechou. Lembre do Worker zumbi `mapa-mpox`, que roda o mesmo cron contra o mesmo D1.
+
+A última linha de `execucoes` pode ser uma rodada **aberta**: `/api/painel` pega a mais recente por
+`iniciada_em` sem filtrar status, e a linha nasce com `status='em_andamento'` e `finalizada_em`
+nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em andamento desde") e a
+checagem 7 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
+fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
+
+**5. ses-rj.** O cron é `37 */3`. O erro recorrente é `Layout do painel SES-RJ`: o extrator recusa
+a leitura quando o HTML muda em vez de adivinhar o rótulo, e a última publicação válida continua no
+D1. Veja `sesRj.decisao` no payload.
+
+**6. sinan.** O cron é `5 * * * *`, quatro páginas por vez; a varredura completa leva ~19 h, então
+3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados
+Abertos do Ministério também cai sozinha de vez em quando.
+
+**7. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
+fim da rodada, e a checagem 4 vigia o relógio. Google News devolvendo 503 para IPs da Cloudflare é
+conhecido e não é bug de código.
+Acima de 50% de erro, veja quais fontes falharam em `execucoes.erro` (o texto do erro é interno e
+não vai na resposta pública). Zero fonte ok é rede ou DNS do lado da Cloudflare.
+
+**8. títulos.** Entidade HTML crua (`&#231;`) no título é defeito de dado, não de exibição: a
+decodificação pertence ao parser, no ponto em que o título é gravado. O comando só acusa; corrigir
+exige mexer no coletor e reprocessar as ocorrências antigas.
+
+**9. coerência.** `totalCasos` é a soma da camada de notícias por município — zerado quer dizer que
+a consolidação não rodou. `sesRj` sem `totais.confirmados` é publicação incompleta: compare com a
+última linha válida de `ses_rj_publicacao`.
 
 ## Variáveis e segredos
 
