@@ -19,17 +19,28 @@ function Piramide({
       ? n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
       : n.toLocaleString('pt-BR');
 
-  const lado = (n: number | null, sentido: 'esquerda' | 'direita') => (
-    <span className={`ses-lado ${sentido}`}>
+  // O valor fica na borda de fora e a barra encostada no eixo, nos dois lados: é o
+  // que faz a pirâmide ficar espelhada. Com o valor sempre antes da barra, o lado
+  // direito começava uma largura de valor mais longe do centro que o esquerdo.
+  const lado = (n: number | null, sentido: 'esquerda' | 'direita') => {
+    const barra = (
+      <span className="ses-barra" aria-hidden="true">
+        {n !== null && <span style={{ width: `${Math.max(1.5, (n / teto) * 100)}%` }} />}
+      </span>
+    );
+    const texto = (
       <span className="ses-valor">
         {n === null ? '—' : valor(n)}
         {n !== null && unidade === '%' && <small>%</small>}
       </span>
-      <span className="ses-barra" aria-hidden="true">
-        {n !== null && <span style={{ width: `${Math.max(1.5, (n / teto) * 100)}%` }} />}
+    );
+    return (
+      <span className={`ses-lado ${sentido}`}>
+        {sentido === 'esquerda' ? texto : barra}
+        {sentido === 'esquerda' ? barra : texto}
       </span>
-    </span>
-  );
+    );
+  };
 
   return (
     <>
@@ -74,7 +85,7 @@ function Grupo({ indicador, ano }: { indicador: IndicadorSesRj; ano: number }) {
       : n.toLocaleString('pt-BR');
 
   return (
-    <div className={`ses-grupo${piramide ? ' com-piramide' : ''}`}>
+    <div className="ses-grupo">
       <h3>
         {ROTULO_INDICADOR[indicador.id]}{' '}
         <span className={`ses-recorte${indicador.recorte === 'fonte' ? ' estatico' : ''}`}>
