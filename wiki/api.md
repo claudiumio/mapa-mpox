@@ -67,7 +67,8 @@ um código de 8 caracteres que aparece no log do Worker.
 o bloco `noticias` inteiro e injeta `perfil` em `oficial` enquanto `validoAte` não vence. Nasceu
 para os períodos em que a escrita no D1 está com a cota esgotada (não há escrita nenhuma nesse
 caminho). O arquivo é gerado por `scripts/gerar-override.mjs` e expira sozinho: passada a data, o
-Worker o ignora sem erro.
+Worker o ignora sem erro e volta ao banco. Ele não é publicado no bundle normal — só existe em
+`public/` durante uma emergência de cota.
 
 ## `GET /api/decisions`
 

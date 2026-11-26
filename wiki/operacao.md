@@ -96,17 +96,20 @@ e nomes que são palavra comum (Carmo, Mendes, Valença) são a causa. O número
 decisão for `confirmada` com confiança ≥ 0,7 e `casos > 0`.
 
 **"A cota de escrita do D1 estourou."**
-O gerador não calcula prazo: `VALIDO_ATE` e `ANO` estão cravados em `scripts/gerar-override.mjs:33-34`
-(`2026-11-26T06:00:00Z` e `2026`). O procedimento é:
+O remédio é um arquivo estático que substitui a camada de notícias e o perfil enquanto a escrita
+está bloqueada. Ele **não** fica no repositório em regime normal: gerado para a emergência,
+removido quando ela passa.
 
-1. editar `VALIDO_ATE` para uma data futura — e `ANO`, se o ano virou — antes de rodar;
-2. `node scripts/gerar-override.mjs`, que regenera `public/sobrescrito-manual.json` só com leitura;
-3. abrir o JSON e conferir `validoAte` **antes** do deploy. Arquivo vencido é ignorado em silêncio
-   (`worker/index.ts:1065`): o Worker não erra, simplesmente volta ao banco, e o procedimento não
-   repõe nada.
-
-Passado o prazo gravado, o Worker volta sozinho à camada de notícias do banco; nada precisa ser
-desfeito quando a escrita voltar.
+1. `node scripts/gerar-override.mjs` — grava `public/sobrescrito-manual.json` só com leitura.
+   Prazo padrão de 48 h; para outro prazo, `VALIDO_ATE=<ISO-8601>` no ambiente. O script recusa
+   data no passado, porque o Worker ignora arquivo vencido em silêncio (`worker/index.ts:1065`).
+   `ANO` escolhe o recorte e o padrão é o ano corrente.
+2. Confira `validoAte` no JSON gerado **antes** do deploy.
+3. `pnpm deploy`, com o arquivo ainda não versionado ou versionado junto — o Worker só o lê se
+   estiver em `public/` no bundle publicado.
+4. Quando a escrita voltar, apague `public/sobrescrito-manual.json` e faça deploy. Se não apagar,
+   ele expira sozinho na data gravada e o Worker volta ao banco; o risco de deixar é cada deploy
+   republicar um retrato antigo do noticiário até lá.
 
 **"O painel abriu vazio no começo do ano."**
 O ano padrão é o civil corrente e `sinan_estado_ano` desse ano não existe até a primeira varredura
