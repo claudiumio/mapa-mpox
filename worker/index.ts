@@ -86,6 +86,15 @@ const CODIGOS_VALIDOS = new Set(MUNICIPIOS.map((m) => m.c));
 /** Janela do cache de borda da API. A fonte oficial muda de hora em hora. */
 const SEGUNDOS_CACHE_API = 300;
 
+/**
+ * Versão das chaves de cache dos painéis. Suba o número sempre que a forma do payload
+ * mudar de um jeito que invalide cópias antigas: a Cache API guarda o corpo serializado
+ * por até 24 h (a cópia de socorro do `/__ultimo-painel`), então sem isso uma resposta
+ * gravada antes do deploy continua sendo servida — foi assim que o texto de erro
+ * interno do coletor continuaria saindo depois de removido do SELECT.
+ */
+const VERSAO_CACHE_PAINEL = '2';
+
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
 const FONTES_POR_RODADA = 10;
@@ -527,6 +536,10 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
       if (indice > 0) await new Promise((r) => setTimeout(r, 600));
       const { itens, erro } = await lerFonte(fonte);
       itensLidos += itens.length;
+      // O texto do erro sai das respostas públicas, então o log é a única forma de
+      // vê-lo sem consultar o D1. Sem esta linha, uma fonte quebrada fica invisível
+      // para quem acompanha a operação.
+      if (erro) console.error(`[coleta] fonte ${fonte.id} falhou: ${erro}`);
 
       const relevantes = itens.filter((i) => {
         const texto = `${i.titulo} ${i.descricao}`;
@@ -1221,7 +1234,8 @@ async function rotaPainel(
   const parametros = new URLSearchParams();
   if (foco) parametros.set('municipio', foco);
   if (ano) parametros.set('ano', String(ano));
-  const consulta = parametros.toString() ? `?${parametros}` : '';
+  parametros.set('v', VERSAO_CACHE_PAINEL);
+  const consulta = `?${parametros}`;
 
   const chaveCache = new Request(`${url.origin}/api/painel${consulta}`, { method: 'GET' });
   const chaveFallback = new Request(`${url.origin}/__ultimo-painel${consulta}`, { method: 'GET' });

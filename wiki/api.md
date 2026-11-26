@@ -77,7 +77,9 @@ número de entradas de cache. Resposta `{ itens, resumo }`, com `resumo.total`, 
 veredito e `confiancaMedia`. Cache público de 300 s com `stale-while-revalidate=300`.
 
 Cada item traz `veredito`, `confianca`, `motivo`, `modelo` (`regras`, um nome de LLM, ou
-`insercao_manual_ses_rj`), `referencia` e o `dados` que sustentou a decisão.
+`insercao_manual_ses_rj`), `referencia` e o `dados` que sustentou a decisão. Decisão de `coleta`
+sai com `dados: null`: aquele bloco é diagnóstico interno do coletor e a rota é pública. O painel
+da confiança usa só veredito, motivo e data para essas.
 
 ## `POST /api/coletar`
 
