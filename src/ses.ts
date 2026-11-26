@@ -60,6 +60,16 @@ export const ROTULO_INDICADOR: Record<IndicadorSesRj['id'], string> = {
 };
 
 /**
+ * O que os números de cada grupo são, dito no cabeçalho do bloco. Sem isso os cinco
+ * grupos parecem medir a mesma coisa, e não medem: dois são contagem, e a faixa
+ * etária é percentual dentro de cada sexo, não do total.
+ */
+export function unidadeDoIndicador(indicador: IndicadorSesRj): string {
+  if (indicador.unidade === 'casos') return 'casos';
+  return indicador.id === 'faixaEtaria' ? '% dentro do sexo' : '% dos casos';
+}
+
+/**
  * `ano` é o retrato do próprio ano da publicação; `fonte` é um painel estático do
  * boletim, que a SES-RJ recorta por conta própria e não acompanha o ano escolhido.
  */

@@ -1,7 +1,7 @@
 import type { IndicadorSesRj, PublicacaoSesRj } from '../ses-rj';
 import { URL_SES_RJ } from '../ses-rj';
 import { formatarData } from '../format';
-import { ROTULO_INDICADOR, piramideDasLinhas, recorteDoIndicador } from '../ses';
+import { ROTULO_INDICADOR, piramideDasLinhas, recorteDoIndicador, unidadeDoIndicador } from '../ses';
 
 /** Comparação lado a lado das duas séries de um indicador, com a faixa no meio. */
 function Piramide({
@@ -87,9 +87,11 @@ function Grupo({ indicador, ano }: { indicador: IndicadorSesRj; ano: number }) {
   return (
     <div className="ses-grupo">
       <h3>
-        {ROTULO_INDICADOR[indicador.id]}{' '}
-        <span className={`ses-recorte${indicador.recorte === 'fonte' ? ' estatico' : ''}`}>
-          {recorte}
+        <span className="ses-grupo-nome">{ROTULO_INDICADOR[indicador.id]}</span>
+        <span className="ses-grupo-meta">
+          <span className={indicador.recorte === 'fonte' ? 'estatico' : undefined}>{recorte}</span>
+          {' · '}
+          {unidadeDoIndicador(indicador)}
         </span>
       </h3>
       {piramide ? (
