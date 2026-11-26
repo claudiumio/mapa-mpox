@@ -66,3 +66,51 @@ export const ROTULO_INDICADOR: Record<IndicadorSesRj['id'], string> = {
 export function recorteDoIndicador(indicador: IndicadorSesRj, ano: number): string {
   return indicador.recorte === 'fonte' ? 'recorte da fonte' : String(ano);
 }
+
+export interface Piramide {
+  series: [string, string];
+  faixas: { rotulo: string; valores: [number | null, number | null] }[];
+}
+
+/**
+ * Separa as linhas de um indicador em duas séries quando o rótulo vem no formato
+ * `"<faixa> · <série>"` — é assim que a SES-RJ publica faixa etária por sexo. Devolve
+ * `null` quando o indicador não tem essa estrutura, e aí ele segue na lista simples.
+ *
+ * A pirâmide existe porque a lista achatada repetia o sexo em 24 rótulos e empurrava o
+ * resto do painel para baixo; com as duas séries lado a lado são 12 linhas e o rótulo
+ * aparece uma vez. As duas séries são percentuais dentro do próprio sexo, então a mesma
+ * escala serve para os dois lados — juntar os valores num número só, não.
+ */
+export function piramideDasLinhas(linhas: { grupo: string; valor: number }[]): Piramide | null {
+  const partes = linhas.map((linha) => {
+    const corte = linha.grupo.lastIndexOf(' · ');
+    if (corte <= 0) return null;
+    return {
+      faixa: linha.grupo.slice(0, corte),
+      serie: linha.grupo.slice(corte + 3),
+      valor: linha.valor,
+    };
+  });
+  if (partes.some((p) => p === null)) return null;
+
+  const series = [...new Set(partes.map((p) => p!.serie))];
+  if (series.length !== 2) return null;
+
+  const faixas: Piramide['faixas'] = [];
+  const indices = new Map<string, number>();
+  for (const parte of partes as NonNullable<(typeof partes)[number]>[]) {
+    let indice = indices.get(parte.faixa);
+    if (indice === undefined) {
+      indice = faixas.length;
+      indices.set(parte.faixa, indice);
+      faixas.push({ rotulo: parte.faixa, valores: [null, null] });
+    }
+    const lado = series.indexOf(parte.serie) as 0 | 1;
+    // Faixa repetida dentro da mesma série: a estrutura não é par ordenado.
+    if (faixas[indice].valores[lado] !== null) return null;
+    faixas[indice].valores[lado] = parte.valor;
+  }
+
+  return { series: [series[0], series[1]], faixas };
+}
