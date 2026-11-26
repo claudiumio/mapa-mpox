@@ -292,9 +292,11 @@ export default function Metodologia() {
         </Diagrama>
 
         <p>
-          A página que falha três vezes é pulada e a passagem é marcada com uma lacuna, que aparece
-          na interface em vez de ser escondida. O processo é idempotente: uma interrupção no meio faz
-          a próxima execução refazer apenas a página atual, sem duplicar nada.
+          Página que falha não é pulada: a execução termina, a próxima tenta a mesma página e a
+          passagem só publica quando chega ao fim — uma varredura parcial nunca substitui a
+          anterior, então o painel pode ficar desatualizado, mas não menor do que a realidade. O
+          processo é idempotente: uma interrupção no meio faz a próxima execução refazer apenas a
+          página atual, sem duplicar nada.
         </p>
         <p className="doc-subtitulo">Por que não somar tudo de uma vez</p>
         <p>
