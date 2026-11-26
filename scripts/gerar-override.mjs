@@ -36,7 +36,16 @@ function consultar(sql) {
 }
 
 const agora = new Date();
-const ANO = Number(process.env.ANO) || agora.getUTCFullYear();
+const ANO = (() => {
+  const bruto = process.env.ANO;
+  if (!bruto) return agora.getUTCFullYear();
+  const ano = Number(bruto);
+  const teto = agora.getUTCFullYear() + 1;
+  if (!Number.isInteger(ano) || ano < 2000 || ano > teto) {
+    throw new Error(`ANO inválido: ${bruto} (use um ano entre 2000 e ${teto})`);
+  }
+  return ano;
+})();
 
 /**
  * Prazo do arquivo. O Worker compara `validoAte` com o relógio e ignora o arquivo
@@ -81,8 +90,8 @@ for (const d of decisoes) {
   if (linha) ultimas.set(d.referencia, linha);
 }
 
-const oficial2026 = new Map(
-  consultar(`SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios_ano WHERE ano = 2026`).map(
+const oficialAno = new Map(
+  consultar(`SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios_ano WHERE ano = ${ANO}`).map(
     (m) => [m.codigo, m.confirmados ?? 0],
   ),
 );
@@ -152,7 +161,7 @@ for (const o of ocorrencias) {
 const confirmados = [];
 const suspeitos = [];
 for (const [codigo, a] of porMun) {
-  const off = Number(oficial2026.get(codigo) ?? 0);
+  const off = Number(oficialAno.get(codigo) ?? 0);
   let efetivo = Math.max(a.acum, off + a.novos);
   if (off >= 50 && efetivo > off * 3) {
     console.log(`[teto desvio] ${a.nome}: oficial ${off}, noticiado ${efetivo} — mantém oficial`);
