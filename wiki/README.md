@@ -22,15 +22,21 @@ e invariantes.
 
 ## Regra de ouro do projeto
 
-O painel publica **dois tipos de número** e nunca os mistura:
+O painel publica **três camadas de número** e nunca as mistura:
 
-- **Oficial** — e-SUS Sinan, via API de Dados Abertos do Ministério da Saúde. É a fonte de
-  confirmados, notificações, desfechos, perfil e série semanal.
-- **Noticiado** — extraído da imprensa. Serve para preencher município que a base oficial ainda
-  não tem e para registrar suspeitos que a imprensa relata.
+- **Estadual** — painel de mpox da SES-RJ (`worker/ses-rj.ts`), lido por navegador a cada 3 h.
+  É a fonte preferencial dos totais do estado, dos casos por município de residência, da série
+  semanal e dos perfis; publicada só depois de validada e retida por ano
+  (`worker/publicacao-ses-rj.ts`).
+- **Federal** — e-SUS Sinan, via API de Dados Abertos do Ministério da Saúde. É a fonte dos
+  microdados e dos indicadores de vigilância; assume onde a publicação estadual não chega.
+  A comparação com o último retrato íntegro fica gravada junto à publicação estadual — sem soma.
+- **Noticiado** — extraído da imprensa. Nunca entra em cartão, cor de mapa ou total: aparece na
+  seção de notícias e no tooltip, como contexto com fonte e data.
 
-Quando os dois discordam, o oficial prevalece no mapa; quando o noticiado é implausível, ele é
-descartado (ver [coleta.md](coleta.md#portões-de-publicação)).
+A publicação estadual só substitui a anterior se for mais recente; a diferença entre o total
+estadual e a soma da planilha municipal não é atribuída a município. Ver
+[dados-oficiais.md](dados-oficiais.md) e [coleta.md](coleta.md#portões-de-publicação).
 
 ## Estado do site em 26/11/2026
 

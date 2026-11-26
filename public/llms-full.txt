@@ -132,6 +132,10 @@ de infecção.
 
 ### Fontes
 
+- SES-RJ, Painel de Monitoramento de mpox (cisshiny.saude.rj.gov.br/mpox): totais
+  do estado no ano, casos por município de residência, série semanal e perfis
+  publicados. Lida a cada 3 horas, como o visitante vê; publicada só depois de
+  validada.
 - e-SUS Sinan, API de dados abertos do Ministério da Saúde: microdados de
   notificação individual, com classificação final, evolução, internação e datas.
   Varredura contínua de 76 páginas de 1.000 registros.
@@ -156,6 +160,29 @@ ponteiro são gravados juntos. Se a execução morrer entre a gravação da sér
 ponteiro, a próxima refaz a página e soma de novo, quantas vezes isso se repetir; falha de
 rede não soma nada, porque a página não chega a ser gravada. A conferência de integridade
 acusa a divergência no log sem bloquear a publicação.
+
+### Coleta estadual (SES-RJ)
+
+O painel da Secretaria Estadual de Saúde publica o retrato oficial do estado: os
+totais do ano, os casos por município de residência, a série semanal e os perfis
+dos casos. Ele não tem API — a coleta abre a página num navegador, a cada três
+horas, e lê o que o site entregaria a qualquer visitante, sem recalcular nada do
+que a fonte publica.
+
+Nada entra sem passar pelas verificações: os totais precisam fechar com as
+classificações publicadas (confirmados, descartados, prováveis e em investigação
+somam as notificações, e os óbitos não ultrapassam os confirmados); município
+existe na malha do IBGE, sem duplicata, com população e incidência coerentes; a
+série semanal não repete semana; a data de atualização é legível e compatível com
+o relógio; e o ano não publicado é recusado com a lista dos anos disponíveis.
+
+A publicação é atômica por ano: o retrato validado só substitui o anterior se for
+mais recente, e uma captura que falha deixa a última publicação válida no ar. Junto
+ao retrato ficam gravadas a comparação com o último Sinan íntegro — as duas bases
+nunca são somadas — e a diferença entre o total estadual e a soma da planilha
+municipal, que não é atribuída a nenhum município. A planilha cobre parte dos 92
+municípios (23 em novembro de 2026); município fora dela aparece sem cor de caso,
+não como zero.
 
 ### Coleta de notícias
 
@@ -183,8 +210,11 @@ Internação e UTI são contadas somente entre casos confirmados. Incluir
 descartados inflava a taxa de 5,2% para 19%, número que não compara com a
 literatura. A diferença entre notificação e conclusão define se o caso foi
 encerrado e se foi em até 60 dias; sem data de conclusão, o caso é contado como em
-aberto. A semana epidemiológica é a ISO, calculada a partir da data dos primeiros
-sintomas, com a data de notificação como reserva.
+aberto. A semana epidemiológica segue a convenção do calendário de notificação do
+Sinan, do Ministério da Saúde: semanas de domingo a sábado, e a primeira semana do
+ano é a que contém o maior número de dias de janeiro — não é a numeração ISO 8601.
+Ela é calculada a partir da data dos primeiros sintomas, com a data de notificação
+como reserva.
 
 ### Indicadores
 
@@ -230,6 +260,12 @@ recebe o painel montado, com filtro opcional por município. Clicar em um munic�
 refaz a consulta no servidor em vez de filtrar no cliente, o que mantém uma única
 fonte de verdade para os números.
 
+Os cartões do panorama mostram um número por indicador, cada um com a fonte e a data
+ao lado, preferindo a publicação da SES-RJ. Abaixo deles, a nota de cobertura diz
+quantos municípios a planilha estadual resolve e quantos casos ficam sem município
+atribuível; um registro de fontes mostra a idade da última captura e avisa quando
+ela passa de 48 horas.
+
 Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: da
 publicação da SES-RJ quando existe, do e-SUS Sinan caso contrário, identificados na
 legenda. Notícia não colore município; ela aparece no tooltip como contexto.
@@ -245,8 +281,8 @@ aplicação.
 
 Dois papéis usam modelos de linguagem, ambos de leitura, nunca de redação:
 
-- Leitura de notícias: ampersand-v0.1, da humansand, modelo gratuito.
-- Reserva da leitura: llama-4-scout, da Meta.
+- Leitura de notícias: llama-4-scout, da Meta, modelo gratuito.
+- Reserva da leitura: ampersand-v0.1, da humansand.
 - Auditoria dos números: d1.2-ultra, da Liquid AI.
 - Reserva da auditoria: clef-flash, da Cloudflare.
 
@@ -261,7 +297,10 @@ de residência. Ao ampliar até o nível de rua, o mapa mostra bairros do
 OpenStreetMap como referência geográfica, sem cor por casos. Residência não é
 local de infecção. Notícia não é fonte oficial e nunca é somada ao total do Sinan.
 Subnotificação e atraso de digitação existem: o painel reflete o que foi digitado
-no sistema oficial, não a ocorrência real. A varredura leva cerca de 19 horas. A
+no sistema oficial, não a ocorrência real. A planilha municipal da SES-RJ não cobre o
+estado inteiro: município fora dela aparece sem cor de caso, e a diferença para o
+total estadual fica sem atribuição. Parte dos painéis do boletim é estática e não
+acompanha o filtro de ano. A varredura do Sinan leva cerca de 19 horas. A
 série é substituída a cada varredura, então o painel guarda o retrato mais recente,
 não um histórico de versões. Incidência e mortalidade são brutas, sem ajuste por
 idade nem padronização.

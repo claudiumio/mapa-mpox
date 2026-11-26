@@ -167,7 +167,8 @@ descartada em silêncio pelo `ON CONFLICT DO NOTHING`.
 
 Boletins sucessivos repetem o acumulado. Somar notícias multiplicaria o mesmo caso. Por isso:
 
-- o mapa e os cartões usam o **maior** valor noticiado por município (`MAX(casos)`), não a soma;
+- a seção de notícias e o tooltip do mapa usam o **maior** valor noticiado por município
+  (`MAX(casos)`), não a soma — cartões e cores não usam notícia (ver [README](../README.md));
 - confirmado e suspeito vivem em blocos separados e **nunca** são somados um no outro;
 - o total noticiado do estado (`estadualNoticiado`) é mostrado à parte quando supera a soma dos
   municípios — é total regional, não pertence a nenhuma cidade.

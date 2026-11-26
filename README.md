@@ -12,6 +12,10 @@ Cron */3h ─ coleta de notícias
   G1 Rio e CONASS · filtra mpox + RJ · extrai município/casos/tipo
   (modelo de IA quando a heurística não acha) · grava no D1 sem duplicar
 
+Cron */3h (minuto 37) ─ coleta do painel da SES-RJ (cisshiny.saude.rj.gov.br/mpox)
+  abre a página num navegador e lê totais, série, perfis e a planilha municipal
+  · valida tudo · publica no D1 só se for mais recente que a publicação vigente
+
 Cron horária → sincronização oficial (e-SUS Sinan / Ministério da Saúde)
   4 páginas da API apidadosabertos.saude.gov.br por invocação,
   agregando os residentes do RJ; varredura completa (~76 páginas)
@@ -20,8 +24,12 @@ Cron horária → sincronização oficial (e-SUS Sinan / Ministério da Saúde)
 D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 3 min)
 ```
 
-No mapa, cada município mostra os **casos confirmados oficiais** do e-SUS
-Sinan; quando não há, cai para o maior valor noticiado.
+No mapa, cada município mostra os casos confirmados da publicação estadual da
+**SES-RJ** quando ela existe no ano escolhido; município fora da planilha estadual
+fica tracejado, sem cor de caso — mesmo que o Sinan tenha casos, ausência de dado
+não é zero. Sem publicação estadual no ano, a cor vem do e-SUS Sinan. Já os
+cartões municipais caem para o Sinan município a município. Notícia não colore
+município — fica na seção de notícias e no tooltip, como contexto.
 
 ## Regras de extração
 
@@ -36,8 +44,8 @@ Os dados reais expuseram armadilhas que o coletor trata explicitamente:
 - **Sufixo do veículo não é lugar.** "… - Diário de Petrópolis" não faz a matéria ser de Petrópolis.
 - **Notícia de outro estado é descartada.** O título precisa citar o Rio ou um município fluminense.
 
-No mapa, cada município usa o **maior** número noticiado, não a soma: boletins sucessivos repetem
-o acumulado, e somar multiplicaria os mesmos casos.
+Na seção de notícias, cada município mostra o **maior** número noticiado, não a soma: boletins
+sucessivos repetem o acumulado, e somar multiplicaria os mesmos casos.
 
 ## Rodando localmente
 
