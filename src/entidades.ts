@@ -79,7 +79,12 @@ export function decodificarEntidades(texto: string): string {
   if (!texto.includes('&')) return texto;
 
   return texto.replace(ENTIDADE, (original, decimal?: string, hexa?: string, nome?: string) => {
-    if (nome !== undefined) return NOMEADAS[nome] ?? original;
+    if (nome !== undefined) {
+      // `in`, e não a leitura direta: o nome aceito é qualquer palavra, e
+      // `&constructor;` acharia um membro herdado de Object.prototype e gravaria o
+      // código-fonte da função no título.
+      return Object.hasOwn(NOMEADAS, nome) ? NOMEADAS[nome] : original;
+    }
 
     const codigo = decimal !== undefined ? Number(decimal) : Number.parseInt(hexa ?? '', 16);
     // Fora da faixa Unicode, substituto solto (não é caractere) ou controle: manter

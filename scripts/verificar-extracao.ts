@@ -117,11 +117,29 @@ const preservados: [string, number, number][] = [
   ['Estado do Rio soma 382 casos confirmados da doença', 382, 0],
   ['Niterói registra 88 casos confirmados e investiga outros 119 suspeitos', 88, 0],
   ['Cidade registra 12 casos novos em uma semana', 0, 12],
+  // O atalho de "registra caso" fica depois dos padrões numéricos: um total na mesma
+  // frase continua vencendo o "1" do caso anunciado.
+  ['Niterói registra caso de mpox e chega a 88 casos confirmados', 88, 0],
 ];
+
 for (const [texto, esperadoCasos, esperadoNovos] of preservados) {
   conferir(
     extrairCasos(texto) === esperadoCasos && extrairNovos(texto) === esperadoNovos,
     `regressão em "${texto}": esperado casos=${esperadoCasos} novos=${esperadoNovos}, veio casos=${extrairCasos(texto)} novos=${extrairNovos(texto)}`,
+  );
+}
+
+// O que NÃO é contagem continua zero: negação, caso suspeito e "nenhum".
+const naoContagens: [string, string][] = [
+  ['Estado não registra caso de mpox', 'negação não é um caso'],
+  ['Niterói não confirma novo caso da doença', 'negação não é um caso'],
+  ['Cidade investiga primeiro caso suspeito de mpox', 'suspeito não entra como caso novo confirmado'],
+  ['Rio não registra nenhum caso novo de mpox', '"nenhum caso novo" não é um caso novo'],
+];
+for (const [texto, porque] of naoContagens) {
+  conferir(
+    extrairCasos(texto) === 0 && extrairNovos(texto) === 0,
+    `"${texto}" deveria dar zero (${porque}); veio casos=${extrairCasos(texto)} novos=${extrairNovos(texto)}`,
   );
 }
 
@@ -131,4 +149,4 @@ if (falhas.length > 0) {
   process.exit(1);
 }
 
-console.log(`OK: ${casos.length} títulos reais e ${preservados.length} fraseados preservados conferidos.`);
+console.log(`OK: ${casos.length} títulos reais, ${preservados.length} fraseados preservados e ${naoContagens.length} não-contagens conferidos.`);

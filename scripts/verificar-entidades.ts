@@ -36,6 +36,7 @@ igual(decodificarEntidades('&ldquo;dose&rdquo;&nbsp;nova'), '“dose” nova', '
 
 // 3. O que não se conhece fica como veio: inventar caractere seria pior.
 igual(decodificarEntidades('&naoexiste;'), '&naoexiste;', 'entidade desconhecida');
+igual(decodificarEntidades('&constructor;'), '&constructor;', 'nome herdado de Object.prototype');
 igual(decodificarEntidades('R$ & sem entidade'), 'R$ & sem entidade', 'e comercial solto');
 igual(decodificarEntidades('&#xD800;'), '&#xD800;', 'substituto Unicode fora da faixa');
 

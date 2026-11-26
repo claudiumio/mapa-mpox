@@ -133,19 +133,25 @@ export interface ItemFeed {
  * (`&lt;a href="…"&gt;`): o HTML só aparece depois de decodificar, e é essa
  * segunda passada que o remove. Sem ela, o trecho gravado guardava link e <font>
  * cru, como o D1 mostrou em 84 das 107 matérias.
+ *
+ * Exportada porque o backfill precisa do mesmo texto limpo na entrada — decodificar
+ * sem remover tag deixaria a marcação que era para sair.
  */
-function limparHtml(texto: string): string {
+export function limparTextoFeed(texto: string): string {
   return decodificarEntidades(
     texto.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/<[^>]+>/g, ' '),
   )
+    // A segunda passada remove a marcação que só virou tag depois de decodificar; a
+    // terceira remove tag cortada ao meio pelo limite de 500 caracteres do trecho.
     .replace(/<[^>]+>/g, ' ')
+    .replace(/<[^>]*$/, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function extrairTag(bloco: string, tag: string): string {
   const m = bloco.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)</${tag}>`, 'i'));
-  return m ? limparHtml(m[1]) : '';
+  return m ? limparTextoFeed(m[1]) : '';
 }
 
 /** Interpreta um feed RSS/Atom sem dependências externas. */
@@ -158,7 +164,7 @@ export function interpretarFeed(xml: string, fontePadrao: string): ItemFeed[] {
     let link = extrairTag(bloco, 'link');
     if (!link) {
       const href = bloco.match(/<link[^>]*href="([^"]+)"/i);
-      link = href ? limparHtml(href[1]) : '';
+      link = href ? limparTextoFeed(href[1]) : '';
     }
     if (!titulo || !link) continue;
 
@@ -252,9 +258,10 @@ function numeroDoTrecho(trecho: string): number {
 /** Trecho onde está o número de casos novos, para o total não o roubar. */
 function trechoDosNovos(t: string): { numero: number; inicio: number; fim: number } | null {
   const padroes = [
-    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
-    // "12 casos novos" é a mesma coisa com as palavras trocadas de lado.
-    new RegExp(`(${ALTERNATIVA_NUMERO})\\s+casos?\\s+nov[oa]s?\\b`, 'i'),
+    // "12 casos novos" é a mesma coisa com as palavras trocadas de lado. O `\b`
+    // impede que o "um" do fim de "nenhum caso novo" vire o número.
+    new RegExp(`\\b(${ALTERNATIVA_NUMERO})\\s+nov[oa]s?\\s+casos?`, 'i'),
+    new RegExp(`\\b(${ALTERNATIVA_NUMERO})\\s+casos?\\s+nov[oa]s?\\b`, 'i'),
     new RegExp(`casos?\\s+nov[oa]s?(?:\\s+\\w+){0,3}\\s+(${ALTERNATIVA_NUMERO})`, 'i'),
   ];
   for (const padrao of padroes) {
@@ -269,9 +276,12 @@ function trechoDosNovos(t: string): { numero: number; inicio: number; fim: numbe
 /**
  * "Primeiro caso" anuncia um caso novo sem citar quantidade — é um, não zero.
  * Exige a palavra "caso" (ou "confirmação") depois do ordinal, para "primeira
- * morte" e "1ª dose" não entrarem como caso.
+ * morte" e "1ª dose" não entrarem como caso, e recusa caso suspeito ou provável:
+ * o número iria para `casos_novos` e a consolidação o somaria aos confirmados
+ * (`efetivo = max(acum, oficial + novos)`), inflando o cartão com um suspeito.
  */
-const PRIMEIRO_CASO = /\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b/;
+const PRIMEIRO_CASO =
+  /(?<!nao\s)\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b(?!\s*(?:suspeit|provav|descart|possiv))/;
 
 /**
  * Casos novos anunciados. "2 casos novos" não é total acumulado: somar como total
@@ -338,12 +348,6 @@ export function extrairCasos(texto: string): number {
     /(\d{1,6})\s*(?:casos?\s+)?confirma(?:cao|coes)\b/g,
   ];
 
-  // "A cidade confirma um caso" / "registra caso" é um caso, sem dígito e sem
-  // quantidade: a notícia do primeiro caso é exatamente isso na manchete.
-  if (/\b(?:confirma(?:m|do|da)?|registra(?:m|ou)?)\s+(?:um\s+)?caso\b(?!\s*(?:suspeit|provav|descart|possiv))/i.test(t)) {
-    return 1;
-  }
-
   for (const padrao of padroes) {
     for (const m of t.matchAll(padrao)) {
       const n = Number(m[1]);
@@ -360,6 +364,19 @@ export function extrairCasos(texto: string): number {
       return n;
     }
   }
+
+  // Nenhum número: sobra o anúncio de um caso sem quantidade. O atalho fica depois
+  // dos padrões de propósito — "registra caso e chega a 88 casos confirmados" tem
+  // total, e o atalho não pode roubá-lo. Recusa negação ("não registra caso") e
+  // caso suspeito, que não é contagem de confirmado.
+  if (
+    /(?<!nao\s)\b(?:confirma(?:m|do|da)?|registra(?:m|ou)?)\s+(?:um\s+)?caso\b(?!\s*(?:suspeit|provav|descart|possiv))/.test(
+      t,
+    )
+  ) {
+    return 1;
+  }
+
   return 0;
 }
 
