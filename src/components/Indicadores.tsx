@@ -187,6 +187,7 @@ export default function Indicadores({ painel }: Props) {
       <div className="indicadores-topo">
         <h2>Indicadores</h2>
         <span className="dica">
+          e-SUS Sinan ·{' '}
           {foco ? `${foco.nome} comparado ao estado` : '92 municípios · população do IBGE'}
         </span>
       </div>
@@ -302,10 +303,12 @@ export default function Indicadores({ painel }: Props) {
       </div>
 
       <p className="nota indicadores-nota">
-        Incidência e mortalidade por 100 mil habitantes (população IBGE 2021); letalidade sobre
-        casos confirmados; {base.obitos} {base.obitos === 1 ? 'óbito' : 'óbitos'} e{' '}
-        {base.hospitalizados} internações ({base.emUti} em UTI); {numero(confirmacao, 1)}% das
-        notificações se confirmam. Município de residência, não de notificação.
+        Indicadores que só o e-SUS Sinan publica no recorte: a SES-RJ não traz desfechos,
+        classificação e oportunidade de encerramento. Incidência e mortalidade por 100 mil
+        habitantes (população IBGE 2021); letalidade sobre casos confirmados; {base.obitos}{' '}
+        {base.obitos === 1 ? 'óbito' : 'óbitos'} e {base.hospitalizados} internações ({base.emUti}{' '}
+        em UTI); {numero(confirmacao, 1)}% das notificações se confirmam. Município de residência,
+        não de notificação.
       </p>
     </section>
   );

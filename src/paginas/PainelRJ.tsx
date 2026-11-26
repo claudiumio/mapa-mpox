@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 import { desdeQuando, formatarData } from '../format';
+import { URL_SES_RJ } from '../ses-rj';
+import { TOTAL_MUNICIPIOS_RJ, idadeLegivel, situacaoSesRj } from '../ses';
 import type { ColecaoGeo, Painel } from '../types';
 import { Estatisticas, SerieTemporal } from '../components/Dashboard';
 import Confianca from '../components/Confianca';
+import Indicadores from '../components/Indicadores';
+import IndicadoresSes from '../components/IndicadoresSes';
+import MapaRJ from '../components/MapaRJ';
 import Perfil from '../components/Perfil';
 import SeletorAno from '../components/SeletorAno';
-import Indicadores from '../components/Indicadores';
-import MapaRJ from '../components/MapaRJ';
 import StatusColeta from '../components/StatusColeta';
 import TopMunicipios from '../components/TopMunicipios';
 
@@ -19,6 +22,34 @@ interface Props {
   selecionar: (codigo: string | null) => void;
 }
 
+function Fonte({
+  nome,
+  detalhe,
+  href,
+  alerta,
+}: {
+  nome: string;
+  detalhe: string;
+  href?: string;
+  alerta?: string;
+}) {
+  return (
+    <div className="fonte-linha">
+      <span className="fonte-nome">
+        {href ? (
+          <a href={href} target="_blank" rel="noopener">
+            {nome}
+          </a>
+        ) : (
+          nome
+        )}
+      </span>
+      <span className="fonte-detalhe">{detalhe}</span>
+      {alerta && <span className="selo-defasagem">{alerta}</span>}
+    </div>
+  );
+}
+
 export default function PainelRJ({
   painel,
   geojson,
@@ -27,7 +58,6 @@ export default function PainelRJ({
   municipioFoco: codigoFoco,
   selecionar,
 }: Props) {
-
   const porMunicipio = useMemo(() => {
     const mapa = new Map<string, { casos: number; registros: number }>();
     for (const m of painel?.porMunicipio ?? []) {
@@ -48,18 +78,33 @@ export default function PainelRJ({
     return mapa;
   }, [painel]);
 
+  const situacaoSes = situacaoSesRj(painel?.sesRj, painel?.ano ?? null);
+  const ses = situacaoSes?.publicacao ?? null;
+
+  const sesPorMunicipio = useMemo(() => {
+    if (!ses) return null;
+    return new Map(
+      ses.municipios.map((m) => [m.codigo, { confirmados: m.confirmados, incidencia: m.incidencia }]),
+    );
+  }, [ses]);
+
   const versaoMapa = painel
-    ? `${painel.registros}-${painel.oficial?.estado?.confirmados ?? 0}-${painel.geradoEm}`
+    ? `${painel.registros}-${painel.oficial?.estado?.confirmados ?? 0}-${ses?.atualizadoEm ?? ''}-${painel.geradoEm}`
     : 'vazio';
 
   const nomeMunicipioFoco = useMemo(() => {
     if (!codigoFoco) return null;
     return (
+      ses?.municipios.find((m) => m.codigo === codigoFoco)?.nome ??
       painel?.oficial?.porMunicipio?.find((m) => m.codigo === codigoFoco)?.nome ??
       painel?.ocorrencias?.find((o) => o.municipio_codigo === codigoFoco)?.municipio_nome ??
       codigoFoco
     );
-  }, [codigoFoco, painel]);
+  }, [codigoFoco, painel, ses]);
+
+  const territorio = codigoFoco
+    ? (nomeMunicipioFoco ?? 'Município selecionado')
+    : 'Estado do Rio de Janeiro';
 
   return (
     <div className="pagina">
@@ -70,45 +115,51 @@ export default function PainelRJ({
             Mpox no <span>Rio de Janeiro</span>
           </h1>
           <p className="abertura-lede">
-            Este painel acompanha a situação da mpox nos <strong>92 municípios</strong> do Estado
-            do Rio de Janeiro. Os números vêm de duas fontes: os microdados oficiais do{' '}
-            <strong>e-SUS Sinan</strong>, do Ministério da Saúde, e o monitoramento automático de
-            notícias e boletins — porque a base oficial atrasa e a imprensa continua publicando.
-            Nenhum dado é digitado à mão.
+            A situação da mpox nos <strong>{TOTAL_MUNICIPIOS_RJ} municípios</strong> fluminenses,
+            a partir da publicação municipal da <strong>SES-RJ</strong> e dos microdados do{' '}
+            <strong>e-SUS Sinan</strong>. O filtro de ano e o município em foco recortam cartões,
+            mapa, ranking e série — e cada bloco informa a fonte e a data do número que mostra.
           </p>
           <p className="abertura-lede abertura-navegavel">
-            Os filtros por ano e por município recortam todo o painel — cartões, mapa,
-            indicadores e gráfico — para facilitar estudos, pesquisas e a tomada de decisão. O
-            histórico completo desde 2022 continua disponível.
-          </p>
-          <p className="abertura-iniciativa">
-            O painel é uma iniciativa da <strong>Aegle Labs</strong>, dedicada a estudar e
-            desenvolver aplicações de inteligência artificial e aprendizado de máquina para a
-            transformação tecnológica no Brasil. O objetivo é ampliar a conscientização sobre a
-            doença e oferecer aos gestores públicos uma base confiável para a tomada de decisão.
+            Notícias e boletins ficam na seção própria e não entram nestes totais.
           </p>
         </div>
 
         <div className="abertura-estado">
-          <div className="corte">
-            <span>
-              <strong>dados oficiais</strong>{' '}
-              {painel?.oficial?.estado
-                ? `sincronizados ${desdeQuando(painel.oficial.estado.concluidaEm)}`
-                : 'primeira sincronização em andamento'}
-            </span>
-            <span>
-              <strong>notícias e boletins</strong>{' '}
-              {painel?.ultimaExecucao
-                ? `coletados ${desdeQuando(
-                    painel.ultimaExecucao.finalizada_em ?? painel.ultimaExecucao.iniciada_em,
-                  )}`
-                : 'primeira coleta em andamento'}
-            </span>
-          </div>
-          <div className="abertura-fontes">
-            <span className="selo-fonte">e-SUS Sinan · atualização horária</span>
-            <span className="selo-fonte">Notícias · atualização a cada 3 h</span>
+          <h2 className="fontes-titulo">Fontes e data</h2>
+          <div className="fontes-linhas">
+            <Fonte
+              nome="SES-RJ · Painel de Monitoramento"
+              href={URL_SES_RJ}
+              detalhe={
+                ses
+                  ? `publicado em ${formatarData(ses.atualizadoEm)} · ${idadeLegivel(situacaoSes?.horas ?? 0)}`
+                  : 'sem retrato para este recorte — o painel usa o Sinan'
+              }
+              alerta={
+                situacaoSes?.defasada
+                  ? `última conferência, defasada ${idadeLegivel(situacaoSes.horas)}`
+                  : undefined
+              }
+            />
+            <Fonte
+              nome="e-SUS Sinan · Ministério da Saúde"
+              detalhe={
+                painel?.oficial?.estado?.concluidaEm
+                  ? `sincronizado ${desdeQuando(painel.oficial.estado.concluidaEm)}`
+                  : 'primeira sincronização em andamento'
+              }
+            />
+            <Fonte
+              nome="Notícias e boletins"
+              detalhe={
+                painel?.ultimaExecucao
+                  ? `coletados ${desdeQuando(
+                      painel.ultimaExecucao.finalizada_em ?? painel.ultimaExecucao.iniciada_em,
+                    )}`
+                  : 'primeira coleta em andamento'
+              }
+            />
           </div>
         </div>
       </section>
@@ -119,8 +170,8 @@ export default function PainelRJ({
         <div className="alerta alerta-manual" role="status">
           Dados complementares atualizados manualmente em{' '}
           {formatarData(painel.manual.em.slice(0, 10))}, válidos até{' '}
-          {formatarData(painel.manual.ate.slice(0, 10))}. A base oficial do e-SUS Sinan
-          segue inalterada.
+          {formatarData(painel.manual.ate.slice(0, 10))}. A base oficial do e-SUS Sinan segue
+          inalterada.
         </div>
       )}
 
@@ -130,7 +181,7 @@ export default function PainelRJ({
             <span className="faixa-foco-rotulo">Município</span>
             <strong>{nomeMunicipioFoco}</strong>
             <span className="faixa-foco-dica">
-              indicadores, mapa e notícias recortados para esta cidade
+              cartões, indicadores, mapa e ranking recortados para esta cidade
             </span>
           </div>
           <button type="button" onClick={() => selecionar(null)}>
@@ -144,7 +195,11 @@ export default function PainelRJ({
           <h2 className="secao-titulo">Panorama epidemiológico</h2>
           <SeletorAno />
         </div>
-        <Estatisticas painel={painel} />
+        {painel ? (
+          <Estatisticas painel={painel} />
+        ) : (
+          <p className="aviso">Carregando os números…</p>
+        )}
       </section>
 
       <div className="grid-mapa">
@@ -160,6 +215,7 @@ export default function PainelRJ({
               geojson={geojson}
               porMunicipio={porMunicipio}
               oficialPorMunicipio={oficialPorMunicipio}
+              sesPorMunicipio={sesPorMunicipio}
               selecionado={codigoFoco}
               versao={versaoMapa}
               onSelect={selecionar}
@@ -168,10 +224,22 @@ export default function PainelRJ({
             <p className="aviso">Carregando o mapa…</p>
           )}
           <p className="nota">
-            Cores por casos confirmados oficiais (e-SUS Sinan, município de residência). Sem
-            registro oficial, o mapa usa o maior total noticiado. Ampliando até o nível de rua
-            aparecem os bairros do OpenStreetMap, mas sem cor por casos: os microdados oficiais
-            trazem apenas o município de residência, não o bairro.
+            {ses ? (
+              <>
+                Cores pela publicação municipal da SES-RJ, por município de residência: a planilha
+                cobre {ses.municipios.length} dos {TOTAL_MUNICIPIOS_RJ} municípios, e o ausente
+                aparece tracejado, sem cor de caso — ausência de dado não é zero. Sinan e notícias
+                ficam no tooltip, identificados.
+              </>
+            ) : (
+              <>
+                Cores pelos casos confirmados oficiais do e-SUS Sinan, por município de residência.
+                Sem retrato municipal da SES-RJ para este recorte, o mapa não mistura fontes na
+                mesma escala.
+              </>
+            )}{' '}
+            Ampliando até o nível de rua aparecem os bairros do OpenStreetMap, mas sem cor por
+            casos: os microdados oficiais trazem apenas o município de residência, não o bairro.
           </p>
         </section>
 
@@ -181,9 +249,11 @@ export default function PainelRJ({
         </div>
       </div>
 
+      {ses && <IndicadoresSes publicacao={ses} />}
+
       <Perfil painel={painel} />
 
-      <SerieTemporal painel={painel} />
+      {painel && <SerieTemporal painel={painel} territorio={territorio} />}
 
       <Confianca municipioFoco={codigoFoco} />
 

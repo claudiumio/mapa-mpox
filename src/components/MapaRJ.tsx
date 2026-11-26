@@ -17,11 +17,22 @@ interface OficialAgregado {
   provaveis: number;
 }
 
+/** Confirmados e incidência do município na publicação estadual. */
+export interface DadoSesMapa {
+  confirmados: number;
+  incidencia: number;
+}
+
 interface Props {
   geojson: ColecaoGeo;
   porMunicipio: Map<string, Agregado>;
-  /** Contagem oficial do e-SUS Sinan; tem precedência sobre as notícias. */
+  /** Contagem oficial do e-SUS Sinan; preenche onde a SES-RJ não publicou município. */
   oficialPorMunicipio: Map<string, OficialAgregado>;
+  /**
+   * Publicação municipal da SES-RJ; tem precedência sobre as demais fontes. Nula
+   * quando não há retrato para o ano escolhido — e aí o mapa volta ao Sinan.
+   */
+  sesPorMunicipio: Map<string, DadoSesMapa> | null;
   selecionado: string | null;
   /** Muda quando os dados mudam, para redesenhar as áreas do mapa */
   versao: string;
@@ -36,6 +47,8 @@ const ZOOM_MAXIMO = 18;
 const ZOOM_AO_ABRIR_MUNICIPIO = 12;
 /** A partir daqui o mapa mostra bairros e ruas, e o preenchimento cede lugar ao contorno. */
 const ZOOM_NIVEL_DE_RUA = 12;
+
+const SEM_DADO_SES = '#d8d2c2';
 
 /** Escala sépia do boletim: papel para quem não tem caso, vinho para o topo. */
 const FAIXAS: { rotulo: string; cor: string; min: number }[] = [
@@ -216,6 +229,7 @@ export default function MapaRJ({
   geojson,
   porMunicipio,
   oficialPorMunicipio,
+  sesPorMunicipio,
   selecionado,
   versao,
   onSelect,
@@ -224,6 +238,8 @@ export default function MapaRJ({
   porMunicipioRef.current = porMunicipio;
   const oficialRef = useRef(oficialPorMunicipio);
   oficialRef.current = oficialPorMunicipio;
+  const sesRef = useRef(sesPorMunicipio);
+  sesRef.current = sesPorMunicipio;
   const mapaRef = useRef<MapaLeaflet | null>(null);
   const limitesRef = useRef(new Map<string, LatLngBounds>());
   const [zoom, setZoom] = useState(ZOOM_ESTADO);
@@ -238,29 +254,44 @@ export default function MapaRJ({
       if (!codigo || !nome) continue;
       const centro = centroideDoMunicipio(feature.geometry);
       if (!centro) continue;
+      const ses = sesPorMunicipio?.get(codigo);
       const oficial = oficialPorMunicipio.get(codigo);
       const agregado = porMunicipio.get(codigo);
-      const casos = oficial && oficial.confirmados > 0 ? oficial.confirmados : (agregado?.casos ?? 0);
+      const casos = sesPorMunicipio
+        ? (ses?.confirmados ?? 0)
+        : oficial && oficial.confirmados > 0
+          ? oficial.confirmados
+          : (agregado?.casos ?? 0);
       lista.push({ codigo, nome, lat: centro.lat, lng: centro.lng, casos });
     }
     return lista.sort((a, b) => b.casos - a.casos || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [geojson, oficialPorMunicipio, porMunicipio]);
+  }, [geojson, sesPorMunicipio, oficialPorMunicipio, porMunicipio]);
 
   const styleFn = useCallback(
     (feature?: Feature<Geometry>) => {
       const codigo = feature?.properties?.id as string | undefined;
       const agregado = codigo ? porMunicipioRef.current.get(codigo) : undefined;
       const oficial = codigo ? oficialRef.current.get(codigo) : undefined;
-      const casos = oficial && oficial.confirmados > 0 ? oficial.confirmados : (agregado?.casos ?? 0);
+      const sesAtivo = sesRef.current !== null;
+      const ses = codigo ? sesRef.current?.get(codigo) : undefined;
+      // Com a SES-RJ no comando, município ausente da planilha fica sem cor de caso e
+      // recebe contorno tracejado: ausência de dado não é ausência de caso.
+      const casos = ses
+        ? ses.confirmados
+        : oficial && oficial.confirmados > 0
+          ? oficial.confirmados
+          : (agregado?.casos ?? 0);
+      const ausente = sesAtivo && !ses;
       const ativo = codigo != null && codigo === selecionado;
       // No nível de rua o preenchimento forte esconderia a cidade, então ele vira um tint leve
       // e o contorno do município passa a delimitar a área.
       const nivelDeRua = zoom >= ZOOM_NIVEL_DE_RUA;
       return {
-        color: ativo ? '#7a2318' : nivelDeRua ? '#9c9384' : '#f7f5f0',
-        weight: ativo ? 2.2 : nivelDeRua ? 1.4 : 0.8,
-        fillColor: corCasos(casos),
-        fillOpacity: nivelDeRua ? 0.22 : agregado || oficial ? 0.92 : 0.6,
+        color: ativo ? '#7a2318' : nivelDeRua ? '#9c9384' : ausente ? '#a99f8b' : '#f7f5f0',
+        weight: ativo ? 2.2 : nivelDeRua ? 1.4 : ausente ? 1 : 0.8,
+        dashArray: ausente && !nivelDeRua ? '2 3' : undefined,
+        fillColor: ausente ? SEM_DADO_SES : corCasos(casos),
+        fillOpacity: nivelDeRua ? 0.22 : ausente ? 0.55 : agregado || oficial || ses ? 0.92 : 0.6,
       };
     },
     [selecionado, zoom],
@@ -290,10 +321,18 @@ export default function MapaRJ({
       layer.bindTooltip(() => {
         const oficial = oficialRef.current.get(codigo);
         const agregado = porMunicipioRef.current.get(codigo);
+        const ses = sesRef.current?.get(codigo);
         const linhas = [`<b>${nome}</b>`];
+        if (sesRef.current) {
+          linhas.push(
+            ses
+              ? `SES-RJ: <b>${ses.confirmados}</b> confirmado${ses.confirmados === 1 ? '' : 's'} · ${ses.incidencia.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}/100 mil`
+              : 'SES-RJ: sem dado municipal na planilha — ausência não é zero',
+          );
+        }
         if (oficial && (oficial.confirmados > 0 || oficial.notificacoes > 0)) {
           linhas.push(
-            `Oficial (e-SUS Sinan): <b>${oficial.confirmados}</b> confirmado${oficial.confirmados === 1 ? '' : 's'} · ${oficial.notificacoes} notificação${oficial.notificacoes === 1 ? '' : 'ões'}`,
+            `e-SUS Sinan: <b>${oficial.confirmados}</b> confirmado${oficial.confirmados === 1 ? '' : 's'} · ${oficial.notificacoes} notificação${oficial.notificacoes === 1 ? '' : 'ões'}`,
           );
         }
         if (agregado) {
@@ -356,13 +395,21 @@ export default function MapaRJ({
       </MapContainer>
 
       <div className="legenda">
-        <strong>Casos confirmados por município</strong>
+        <strong>
+          Casos confirmados por município · {sesPorMunicipio ? 'SES-RJ' : 'e-SUS Sinan'}
+        </strong>
         {FAIXAS.map((faixa) => (
           <div className="legenda-item" key={faixa.rotulo}>
             <span className="quadrado" style={{ background: faixa.cor }} />
             <span>{faixa.rotulo}</span>
           </div>
         ))}
+        {sesPorMunicipio && (
+          <div className="legenda-item">
+            <span className="quadrado tracejado" style={{ background: SEM_DADO_SES }} />
+            <span>Sem dado municipal na SES-RJ</span>
+          </div>
+        )}
       </div>
     </div>
   );
