@@ -119,17 +119,26 @@ A linha mede **duas** idades, e a diferença importa: `SES-RJ conferida … h at
 conferência bem-sucedida (`ses_rj_publicacao.conferido_em`), e `retrato da fonte de …` é a data que
 a própria SES-RJ publica (`atualizado_em`). O limite de 4 h vale para a conferência, não para o
 retrato — a fonte publica quando quer, e em 27/11 ficou 6 h sem publicar nada: o alerta era de
-conferência perdida, não de dado velho. Quando a rodada mais recente falhou, a mesma linha diz a
-hora, a etapa e a mensagem do erro (`rodada das 03:37 UTC falhou em coleta: …`), lidas de
-`ses_rj_conferencia`.
+conferência perdida, não de dado velho. Quando a rodada mais recente não fechou bem, a mesma linha
+diz a hora e a etapa, com um resumo fixo por etapa (`rodada das 03:37 UTC falhou em coleta: o painel
+da SES-RJ não abriu ou não desenhou os totais`) — `a rodada não terminou` quando a linha ficou
+aberta, que é o caso da rodada morta pelo runtime.
 
-Toda rodada grava uma linha em `ses_rj_conferencia` (ano, início, fim, `status`, `etapa`,
-`mensagem`, `publicado`), com `etapa` em `coleta`, `oficial`, `julgamento` ou `publicacao`. A falha
-é registrada e engolida: quem decide nova tentativa é o cron de 15 min (`*/15 * * * *`), que só age
-quando a última rodada da janela falhou, a falha tem mais de 10 min e a janela ainda tem orçamento —
-duas rodadas por janela, contadas por `iniciada_em`. Sem essas três condições ele não abre sessão de
-Browser Run. Uma falha isolada, portanto, aparece em `ses_rj_conferencia` e é tentada de novo dentro
-da mesma janela, em vez de esperar 3 h.
+O texto cru do erro **não** sai no `/api/painel`, que é público: ele fica em
+`ses_rj_conferencia.mensagem`, onde nomeia seletor, URL e erro de D1 sem expor nada a visitante —
+mesma regra que tirou o texto de erro de `execucoes`. Para ler a mensagem exata de uma falha,
+consulte a tabela (`wrangler d1 execute mpox-rj --remote --command "SELECT … FROM ses_rj_conferencia
+ORDER BY iniciada_em DESC LIMIT 5"`).
+
+Toda rodada abre uma linha em `ses_rj_conferencia` (ano, início, fim, `status`, `etapa`,
+`mensagem`, `publicado`) **antes** de coletar, com `status = 'em_andamento'`, e a fecha no fim;
+`etapa` em `coleta`, `oficial`, `julgamento` ou `publicacao`. Isso é o que faz a rodada morta pelo
+runtime — que nunca chega ao fim do `try` — deixar rastro e contar para o teto da janela. A falha é
+registrada e engolida: quem decide nova tentativa é o cron de 15 min (`*/15 * * * *`), que só age
+quando a última rodada da janela não terminou em sucesso, ela tem mais de 10 min e a janela ainda
+tem orçamento — duas rodadas por janela, contadas por `iniciada_em`. Sem essas três condições ele
+não abre sessão de Browser Run. Uma falha isolada, portanto, aparece em `ses_rj_conferencia` e é
+tentada de novo dentro da mesma janela, em vez de esperar 3 h.
 
 **6. sinan.** O cron é `5 * * * *`, quatro páginas por vez; a varredura completa leva ~19 h, então
 3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados

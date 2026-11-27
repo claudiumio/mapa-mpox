@@ -6,7 +6,8 @@ import {
 } from '../worker/publicacao-ses-rj.ts';
 import { serieDeSemanas } from '../worker/ses-rj.ts';
 import {
-  conferirSesRj, decisaoDeNovaTentativa, janelaDaConferencia, lerUltimaConferencia, registrarConferencia,
+  conferirSesRj, decisaoDeNovaTentativa, descreverConferencia, janelaDaConferencia,
+  lerUltimaConferencia,
 } from '../worker/conferencia-ses-rj.ts';
 
 const agora = new Date('2026-11-25T18:00:00Z');
@@ -85,6 +86,7 @@ assert.deepEqual(serieDeSemanas(grafico([[7, '2025/47']], [[11, '2025/47']]), 20
 
 console.log('OK: seleção da fonte, validação, recorte, série, retenção da publicação SES-RJ e registro da falha com janela e teto da nova tentativa');
 
+
 // A conferência que estoura precisa deixar rastro. Antes de 27/11 ela morria dentro do
 // `waitUntil` e sobrava só o painel parado, sem dizer qual passo falhou nem por quê.
 const bancoDaConferencia = new DatabaseSync(':memory:');
@@ -99,33 +101,44 @@ const dbConferencia = {
     return { ...comArgumentos([]), bind: (...args) => comArgumentos(args) };
   },
 };
+const linhasDaConferencia = () =>
+  bancoDaConferencia.prepare('SELECT * FROM ses_rj_conferencia ORDER BY id').all();
 
 assert.equal(await lerUltimaConferencia(dbConferencia), null);
-await registrarConferencia(dbConferencia, {
-  ano: 2026,
-  iniciadaEm: '2026-11-27T03:37:00.000Z',
-  status: 'erro',
-  etapa: 'coleta',
-  mensagem: 'Painel SES-RJ não abriu em 60 s: Navigation timeout',
-  publicado: false,
-});
-const primeira = await lerUltimaConferencia(dbConferencia);
-assert.equal(primeira.status, 'erro');
-assert.equal(primeira.etapa, 'coleta');
-assert.equal(primeira.mensagem, 'Painel SES-RJ não abriu em 60 s: Navigation timeout');
-assert.equal(primeira.iniciadaEm, '2026-11-27T03:37:00.000Z');
-assert.equal(primeira.publicado, false);
-assert.ok(Number.isFinite(Date.parse(primeira.finalizadaEm)));
-// Sem binding do navegador a rodada morre no primeiro passo: a linha do registro aponta a
-// etapa e a mensagem, e nada é publicado no lugar do retrato vigente.
-const publicacaoAntes = await lerPublicacaoSesRj(dbConferencia, 2026);
+
+// Sem binding do navegador a rodada morre no primeiro passo: a linha diz a etapa e a
+// mensagem, e nada é publicado no lugar do retrato vigente.
 await conferirSesRj({ DB: dbConferencia }, new Date('2026-11-27T03:37:00.000Z'));
-const falhaGravada = await lerUltimaConferencia(dbConferencia);
+const [falhaGravada] = linhasDaConferencia();
+assert.equal(falhaGravada.ano, 2026);
 assert.equal(falhaGravada.status, 'erro');
 assert.equal(falhaGravada.etapa, 'coleta');
 assert.match(falhaGravada.mensagem, /SES_BROWSER/);
-assert.equal(falhaGravada.iniciadaEm.slice(0, 10), new Date().toISOString().slice(0, 10));
-assert.equal(await lerPublicacaoSesRj(dbConferencia, 2026), publicacaoAntes);
+assert.equal(falhaGravada.publicado, 0);
+assert.ok(Number.isFinite(Date.parse(falhaGravada.finalizada_em)));
+assert.equal(falhaGravada.iniciada_em.slice(0, 10), new Date().toISOString().slice(0, 10));
+assert.equal(await lerPublicacaoSesRj(dbConferencia, 2026), null);
+
+// O payload público não leva o texto do erro: a mensagem fica no banco e o painel publica
+// etapa e resumo fixo — seletor, URL e erro de D1 nunca saem daqui.
+const publica = descreverConferencia(await lerUltimaConferencia(dbConferencia));
+assert.equal(publica.status, 'erro');
+assert.equal(publica.etapa, 'coleta');
+assert.equal(publica.resumo, 'o painel da SES-RJ não abriu ou não desenhou os totais');
+assert.equal(publica.mensagem, undefined);
+assert.ok(!JSON.stringify(publica).includes('SES_BROWSER'));
+
+// Rodada morta pelo runtime: a linha fica aberta, o painel mostra "não terminou" e a
+// rodada conta para o teto da janela mesmo sem desfecho.
+bancoDaConferencia.prepare(
+  `INSERT INTO ses_rj_conferencia (ano, iniciada_em, status, publicado)
+   VALUES (2026, ?, 'em_andamento', 0)`,
+).run(new Date(Date.parse(falhaGravada.iniciada_em) + 60_000).toISOString());
+const aberta = await lerUltimaConferencia(dbConferencia);
+assert.equal(aberta.status, 'em_andamento');
+assert.equal(aberta.finalizadaEm, null);
+assert.equal(descreverConferencia(aberta).resumo, 'a rodada não terminou');
+assert.equal(linhasDaConferencia().length, 2);
 
 // A janela é o minuto 37 das horas múltiplas de 3: a tentativa nova precisa cair dentro
 // dela, e não na janela anterior nem na próxima.
@@ -135,11 +148,17 @@ assert.equal(janelaDaConferencia(new Date('2026-11-27T03:20:00Z')), '2026-11-27T
 assert.equal(janelaDaConferencia(new Date('2026-11-27T06:37:00Z')), '2026-11-27T06:37:00.000Z');
 assert.equal(janelaDaConferencia(new Date('2026-11-27T23:50:00Z')), '2026-11-27T21:37:00.000Z');
 
-// O teto por janela: uma falha só, já passada a espera, pede nova tentativa; a segunda
-// tentativa encerra o orçamento da janela, e janela boa não gasta sessão de Browser Run.
+// O teto por janela: uma rodada que não fechou e já passou a espera pede nova tentativa; a
+// segunda rodada encerra o orçamento, e janela com sucesso não gasta sessão de Browser Run.
 const falhou = [{ status: 'erro', iniciadaEm: '2026-11-27T03:37:51.000Z' }];
 assert.equal(decisaoDeNovaTentativa(new Date('2026-11-27T03:45:00Z'), falhou), false);
 assert.equal(decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), falhou), true);
+assert.equal(
+  decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), [
+    { status: 'em_andamento', iniciadaEm: '2026-11-27T03:37:51.000Z' },
+  ]),
+  true,
+);
 assert.equal(
   decisaoDeNovaTentativa(new Date('2026-11-27T04:15:00Z'), [
     { status: 'erro', iniciadaEm: '2026-11-27T04:00:00.000Z' },

@@ -19,7 +19,9 @@ import {
 import type { Extracao, Fonte, ItemFeed } from './coletor';
 import type { Veredito } from './decisoes';
 import { lerPublicacaoSesRj } from './publicacao-ses-rj';
-import { conferirSesRj, lerUltimaConferencia, retentarSesRj } from './conferencia-ses-rj';
+import {
+  conferirSesRj, descreverConferencia, lerUltimaConferencia, retentarSesRj,
+} from './conferencia-ses-rj';
 import { URL_SES_RJ } from '../src/ses-rj';
 
 export interface Env {
@@ -1079,7 +1081,9 @@ async function painel(
   // A conferência mais recente acompanha o retrato: é o que deixa o `pnpm saude` dizer
   // "a conferência falhou às 03:37 (coleta): ..." em vez de só acusar dado velho. Antes da
   // migração que cria a tabela o campo simplesmente não vai.
-  const conferencia = await lerUltimaConferencia(env.DB).catch(() => null);
+  const conferencia = await lerUltimaConferencia(env.DB)
+    .then(descreverConferencia)
+    .catch(() => null);
 
   // Anos que o seletor oferece: a união do que cada fonte publica. Antes vinha só do
   // agregado do Sinan, e com o Sinan atrasado o seletor escondia 2026 enquanto o painel

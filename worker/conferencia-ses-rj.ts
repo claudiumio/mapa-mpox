@@ -7,9 +7,12 @@ import { coletarSesRj } from './ses-rj';
  *
  * A rodada roda dentro de `ctx.waitUntil`: quando um passo estourava, a rejeição morria ali
  * e sobrava só o sintoma — o painel parado e a checagem 5 do `pnpm saude` acusando dado
- * velho horas depois, sem dizer o que aconteceu. Agora cada rodada deixa uma linha em
- * `ses_rj_conferencia` com ano, horário, etapa e mensagem, e a falha é engolida depois de
- * registrada: quem decide se vale nova tentativa é o cron de 15 min, com teto por janela.
+ * velho horas depois, sem dizer o que aconteceu. Agora a rodada abre uma linha em
+ * `ses_rj_conferencia` antes de coletar e a fecha no fim, com ano, etapa e mensagem. A linha
+ * aberta é o que denuncia a rodada morta pelo runtime, que nunca chega ao fim do `try`.
+ *
+ * O texto do erro fica no banco, para quem tem D1: o `/api/painel` é público e não leva
+ * seletor, URL nem mensagem de D1 — mesma regra que tirou o texto de erro de `execucoes`.
  */
 
 export interface AmbienteSesRj {
@@ -20,18 +23,28 @@ export interface AmbienteSesRj {
 /** Onde a rodada parou. É o que a mensagem do erro, sozinha, não diz. */
 export type EtapaSesRj = 'coleta' | 'oficial' | 'julgamento' | 'publicacao';
 
+export type SituacaoSesRj = 'em_andamento' | 'ok' | 'erro';
+
 export interface ConferenciaSesRj {
-  status: 'ok' | 'erro';
+  status: SituacaoSesRj;
   etapa: EtapaSesRj | null;
   mensagem: string | null;
   iniciadaEm: string;
-  finalizadaEm: string;
+  finalizadaEm: string | null;
+  publicado: boolean;
+}
+
+/** O que vai no payload público: etapa e resumo fixo, nunca o texto do erro. */
+export interface ConferenciaPublicaSesRj {
+  status: SituacaoSesRj;
+  etapa: EtapaSesRj | null;
+  resumo: string | null;
+  iniciadaEm: string;
+  finalizadaEm: string | null;
   publicado: boolean;
 }
 
 interface RegistroDaConferencia {
-  ano: number;
-  iniciadaEm: string;
   status: 'ok' | 'erro';
   etapa: EtapaSesRj | null;
   mensagem: string | null;
@@ -42,11 +55,21 @@ interface RegistroDaConferencia {
 export const TENTATIVAS_POR_JANELA = 2;
 
 /**
- * Espaço mínimo entre a falha e a nova tentativa. O cron de 15 min dá três chances dentro
- * dos 20 min seguintes (aos :00, :15 e :30 da janela), e a espera descarta a primeira —
- * repetir no minuto seguinte repete também a instabilidade que derrubou a rodada.
+ * Uma rodada leva ~30 s, e a pior das três tentativas do extrator fica em minutos. Passados
+ * 10 min sem desfecho, a rodada anterior está morta — seja porque falhou, seja porque o
+ * runtime matou o `waitUntil` e a linha ficou aberta. Nos dois casos a nova tentativa pode
+ * entrar, e é essa mesma espera que impede repetir no tick seguinte a instabilidade que
+ * acabou de derrubar a rodada.
  */
 export const ESPERA_MINIMA_MS = 10 * 60_000;
+
+/** Frase pública por etapa: descreve o que falhou sem nomear seletor, URL ou D1. */
+const RESUMO_POR_ETAPA: Record<EtapaSesRj, string> = {
+  coleta: 'o painel da SES-RJ não abriu ou não desenhou os totais',
+  oficial: 'a consulta oficial do Sinan falhou',
+  julgamento: 'o retrato foi recusado na validação',
+  publicacao: 'a escrita da publicação falhou',
+};
 
 export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<void> {
   const iniciadaEm = new Date().toISOString();
@@ -54,6 +77,9 @@ export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<vo
     new Intl.DateTimeFormat('pt-BR', { year: 'numeric', timeZone: 'America/Sao_Paulo' })
       .format(agora),
   );
+  // A linha nasce antes da coleta: rodada morta pelo runtime nunca chega ao `catch`, e sem
+  // esta linha ela não contaria para o teto da janela nem apareceria para quem olha o painel.
+  const id = await abrirConferencia(env.DB, { ano, iniciadaEm });
   let etapa: EtapaSesRj = 'coleta';
   try {
     if (!env.SES_BROWSER) throw new Error('Binding SES_BROWSER indisponível');
@@ -71,8 +97,8 @@ export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<vo
     const publicacao = julgarRetratoSesRj(retrato, ano, sinan, agora);
     etapa = 'publicacao';
     const publicado = await salvarPublicacaoSesRj(env.DB, publicacao);
-    await registrarConferencia(env.DB, {
-      ano, iniciadaEm, status: 'ok', etapa: null, mensagem: null, publicado,
+    await fecharConferencia(env.DB, id, {
+      status: 'ok', etapa: null, mensagem: null, publicado,
     });
     console.info('[ses-rj] conferência concluída', {
       ano, publicado, atualizadoEm: publicacao.atualizadoEm,
@@ -80,10 +106,10 @@ export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<vo
     });
   } catch (erro) {
     const mensagem = erro instanceof Error ? erro.message : String(erro);
-    await registrarConferencia(env.DB, {
-      ano, iniciadaEm, status: 'erro', etapa, mensagem, publicado: false,
+    await fecharConferencia(env.DB, id, {
+      status: 'erro', etapa, mensagem, publicado: false,
     }).catch((falhaDoRegistro) => {
-      // Banco fora é o único caso em que a rodada não deixa rastro: fica no log do Worker.
+      // Banco fora é o caso em que resta a linha aberta: ela já conta para o teto da janela.
       console.error('[ses-rj] falha ao registrar a conferência', falhaDoRegistro);
     });
     console.error('[ses-rj] conferência falhou', { ano, etapa, mensagem });
@@ -91,9 +117,9 @@ export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<vo
 }
 
 /**
- * Nova tentativa dentro da mesma janela, disparada pelo cron de 15 min. Fora de uma falha
- * registrada e recente o cron não faz nada — sem isso, cada janela custaria duas sessões de
- * Browser Run em vez de uma.
+ * Nova tentativa dentro da mesma janela, disparada pelo cron de 15 min. Fora de uma rodada
+ * falha ou aberta há mais de 10 min, o cron não faz nada — sem isso, cada janela custaria
+ * sessões de Browser Run em vez de uma.
  */
 export async function retentarSesRj(env: AmbienteSesRj, agora: Date): Promise<void> {
   const janela = janelaDaConferencia(agora);
@@ -119,9 +145,9 @@ export function janelaDaConferencia(agora: Date): string {
 }
 
 /**
- * Vale nova tentativa? Só para a última rodada da janela ter falhado, para ainda haver
- * orçamento de tentativas e para a falha ter passado da espera mínima. Janela sem rodada
- * nenhuma fica de fora: quem abre a janela é o cron de 3 h, não o de 15 min.
+ * Vale nova tentativa? Só para a última rodada da janela não ter concluído com sucesso, para
+ * ainda haver orçamento de tentativas e para a rodada anterior ter passado da espera mínima.
+ * Janela sem rodada nenhuma fica de fora: quem abre a janela é o cron de 3 h, não o de 15.
  */
 export function decisaoDeNovaTentativa(
   agora: Date,
@@ -134,21 +160,35 @@ export function decisaoDeNovaTentativa(
   return Number.isFinite(decorrido) && decorrido >= ESPERA_MINIMA_MS;
 }
 
-export async function registrarConferencia(
+async function abrirConferencia(
   db: D1Database,
+  dados: { ano: number; iniciadaEm: string },
+): Promise<number> {
+  const linha = await db.prepare(
+    `INSERT INTO ses_rj_conferencia (ano, iniciada_em, status, publicado)
+     VALUES (?, ?, 'em_andamento', 0)
+     RETURNING id`,
+  ).bind(dados.ano, dados.iniciadaEm).first<{ id: number }>();
+  if (!linha) throw new Error('Registro da conferência SES-RJ não devolveu id.');
+  return linha.id;
+}
+
+async function fecharConferencia(
+  db: D1Database,
+  id: number,
   dados: RegistroDaConferencia,
 ): Promise<void> {
   await db.prepare(
-    `INSERT INTO ses_rj_conferencia (ano, iniciada_em, finalizada_em, status, etapa, mensagem, publicado)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `UPDATE ses_rj_conferencia
+     SET finalizada_em = ?, status = ?, etapa = ?, mensagem = ?, publicado = ?
+     WHERE id = ?`,
   ).bind(
-    dados.ano,
-    dados.iniciadaEm,
     new Date().toISOString(),
     dados.status,
     dados.etapa,
     dados.mensagem,
     dados.publicado ? 1 : 0,
+    id,
   ).run();
 }
 
@@ -156,22 +196,47 @@ export async function lerUltimaConferencia(db: D1Database): Promise<ConferenciaS
   const linha = await db.prepare(
     `SELECT status, etapa, mensagem, iniciada_em AS iniciadaEm, finalizada_em AS finalizadaEm,
             publicado
-     FROM ses_rj_conferencia ORDER BY iniciada_em DESC LIMIT 1`,
+     FROM ses_rj_conferencia ORDER BY iniciada_em DESC, id DESC LIMIT 1`,
   ).first<{
     status: string;
     etapa: EtapaSesRj | null;
     mensagem: string | null;
     iniciadaEm: string;
-    finalizadaEm: string;
+    finalizadaEm: string | null;
     publicado: number;
   }>();
   if (!linha) return null;
   return {
-    status: linha.status === 'ok' ? 'ok' : 'erro',
+    status: situacao(linha.status),
     etapa: linha.etapa,
     mensagem: linha.mensagem,
     iniciadaEm: linha.iniciadaEm,
     finalizadaEm: linha.finalizadaEm,
     publicado: linha.publicado === 1,
   };
+}
+
+/** A versão que o `/api/painel` pode publicar: sem o texto do erro. */
+export function descreverConferencia(ultima: ConferenciaSesRj | null): ConferenciaPublicaSesRj | null {
+  if (!ultima) return null;
+  return {
+    status: ultima.status,
+    etapa: ultima.etapa,
+    resumo: resumoPublico(ultima),
+    iniciadaEm: ultima.iniciadaEm,
+    finalizadaEm: ultima.finalizadaEm,
+    publicado: ultima.publicado,
+  };
+}
+
+function resumoPublico(conferencia: ConferenciaSesRj): string | null {
+  if (conferencia.status === 'ok') return null;
+  if (conferencia.status === 'em_andamento') return 'a rodada não terminou';
+  return conferencia.etapa ? RESUMO_POR_ETAPA[conferencia.etapa] : 'a rodada falhou';
+}
+
+function situacao(valor: string): SituacaoSesRj {
+  if (valor === 'ok') return 'ok';
+  if (valor === 'em_andamento') return 'em_andamento';
+  return 'erro';
 }

@@ -2,7 +2,7 @@ CREATE TABLE ses_rj_conferencia (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ano INTEGER NOT NULL,
   iniciada_em TEXT NOT NULL,
-  finalizada_em TEXT NOT NULL,
+  finalizada_em TEXT,
   status TEXT NOT NULL,
   etapa TEXT,
   mensagem TEXT,

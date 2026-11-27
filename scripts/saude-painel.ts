@@ -61,7 +61,7 @@ interface Painel {
     conferencia?: {
       status?: unknown;
       etapa?: unknown;
-      mensagem?: unknown;
+      resumo?: unknown;
       iniciadaEm?: unknown;
     } | null;
   } | null;
@@ -167,11 +167,13 @@ function conferirSesRj(sesRj: Painel['sesRj']): Checagem {
     partes.push(`retrato da fonte de ${quando}`);
   }
   const falha = sesRj?.conferencia;
-  if (falha?.status === 'erro') {
+  if (falha && falha.status !== 'ok') {
     const hora = typeof falha.iniciadaEm === 'string' ? falha.iniciadaEm.slice(11, 16) : '?';
-    const etapa = String(falha.etapa ?? 'etapa não registrada');
+    const desfecho = falha.status === 'em_andamento'
+      ? 'não terminou desde'
+      : `falhou em ${falha.etapa ? String(falha.etapa) : 'etapa não registrada'}:`;
     partes.push(
-      `rodada das ${hora} UTC falhou em ${etapa}: ${recorte(String(falha.mensagem ?? 'sem mensagem'), 90)}`,
+      `rodada das ${hora} UTC ${desfecho} ${recorte(String(falha.resumo ?? 'sem resumo'), 80)}`,
     );
   }
   return { ...base, medido: partes.join(' · ') };
