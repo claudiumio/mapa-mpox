@@ -55,13 +55,15 @@ interface RegistroDaConferencia {
 export const TENTATIVAS_POR_JANELA = 2;
 
 /**
- * Uma rodada leva ~30 s, e a pior das três tentativas do extrator fica em minutos. Passados
- * 10 min sem desfecho, a rodada anterior está morta — seja porque falhou, seja porque o
- * runtime matou o `waitUntil` e a linha ficou aberta. Nos dois casos a nova tentativa pode
- * entrar, e é essa mesma espera que impede repetir no tick seguinte a instabilidade que
- * acabou de derrubar a rodada.
+ * Tempo sem desfecho a partir do qual a rodada anterior é considerada morta. Uma rodada
+ * normal leva ~30 s, mas o pior caso do extrator é longo: três tentativas de 60 s de
+ * `goto` + 60 s esperando o painel + 30 s de recorte + 20 s de tabela, que somam ~9 min.
+ * Vinte minutos deixam folga sobre esse teto — com espera menor, uma rodada viva seria
+ * dada como morta e o cron de 15 min abriria uma segunda sessão de Browser Run em paralelo.
+ * A mesma espera impede repetir no tick seguinte a instabilidade que acabou de derrubar a
+ * rodada.
  */
-export const ESPERA_MINIMA_MS = 10 * 60_000;
+export const ESPERA_MINIMA_MS = 20 * 60_000;
 
 /** Frase pública por etapa: descreve o que falhou sem nomear seletor, URL ou D1. */
 const RESUMO_POR_ETAPA: Record<EtapaSesRj, string> = {

@@ -135,7 +135,7 @@ Toda rodada abre uma linha em `ses_rj_conferencia` (ano, início, fim, `status`,
 `etapa` em `coleta`, `oficial`, `julgamento` ou `publicacao`. Isso é o que faz a rodada morta pelo
 runtime — que nunca chega ao fim do `try` — deixar rastro e contar para o teto da janela. A falha é
 registrada e engolida: quem decide nova tentativa é o cron de 15 min (`*/15 * * * *`), que só age
-quando a última rodada da janela não terminou em sucesso, ela tem mais de 10 min e a janela ainda
+quando a última rodada da janela não terminou em sucesso, ela tem mais de 20 min e a janela ainda
 tem orçamento — duas rodadas por janela, contadas por `iniciada_em`. Sem essas três condições ele
 não abre sessão de Browser Run. Uma falha isolada, portanto, aparece em `ses_rj_conferencia` e é
 tentada de novo dentro da mesma janela, em vez de esperar 3 h.

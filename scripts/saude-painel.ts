@@ -169,12 +169,14 @@ function conferirSesRj(sesRj: Painel['sesRj']): Checagem {
   const falha = sesRj?.conferencia;
   if (falha && falha.status !== 'ok') {
     const hora = typeof falha.iniciadaEm === 'string' ? falha.iniciadaEm.slice(11, 16) : '?';
-    const desfecho = falha.status === 'em_andamento'
-      ? 'não terminou desde'
-      : `falhou em ${falha.etapa ? String(falha.etapa) : 'etapa não registrada'}:`;
-    partes.push(
-      `rodada das ${hora} UTC ${desfecho} ${recorte(String(falha.resumo ?? 'sem resumo'), 80)}`,
-    );
+    if (falha.status === 'em_andamento') {
+      partes.push(`rodada das ${hora} UTC não terminou`);
+    } else {
+      const etapa = falha.etapa ? String(falha.etapa) : 'etapa não registrada';
+      partes.push(
+        `rodada das ${hora} UTC falhou em ${etapa}: ${recorte(String(falha.resumo ?? 'sem resumo'), 80)}`,
+      );
+    }
   }
   return { ...base, medido: partes.join(' · ') };
 }
