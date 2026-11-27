@@ -420,10 +420,17 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 
 /** Fecha a varredura: publica municípios e estado, reinicia o progresso. */
 /**
- * Uma varredura só substitui a publicação anterior se leu uma quantidade plausível
- * de registros. Sem esta guarda, uma resposta truncada da API — página curta no meio
- * do caminho — encerraria a varredura antes da hora e publicaria totais menores que
- * os já publicados, fazendo o painel perder casos sem nenhum erro visível.
+ * Guarda de integridade da publicação. Uma varredura só substitui a anterior se as
+ * duas contagens que ela publica — registros nacionais lidos e notificações de
+ * residentes do RJ — ficarem a uma distância plausível das que estão no ar.
+ *
+ * A contagem nacional sozinha não basta. Em 27/11/2026 a varredura em curso lia
+ * 84.000 registros (a fonte inteira tem 75.417) porque o CDN da API serve páginas
+ * cheias para offsets além do fim, e ao mesmo tempo acumulava 7.056 notificações do
+ * RJ contra as 7.898 que a fonte tem: páginas repetidas e páginas faltando na mesma
+ * passagem. Pelo critério antigo ela publicaria — 84.000 ≥ 90% de 75.417 — e o painel
+ * perderia 842 notificações e 10% dos confirmados sem nenhum erro visível. Comparar
+ * também o RJ, que é o número que o painel mostra, barra esse retrato.
  *
  * 90% é frouxo de propósito: cobre o crescimento normal da base e barra queda
  * brusca. Se a fonte algum dia encolher de verdade, o número fica alguns ciclos
@@ -431,12 +438,27 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
 
-async function podePublicar(env: { DB: D1Database }, lidos: number): Promise<boolean> {
+export async function podePublicar(
+  env: { DB: D1Database },
+  varredura: { registrosLidos: number; notificacoesRj: number },
+): Promise<boolean> {
   const anterior = await env.DB.prepare(
-    `SELECT registros_nacionais AS lidos FROM sinan_estado WHERE id = 1`,
-  ).first<{ lidos: number }>();
+    `SELECT registros_nacionais AS lidos, notificacoes AS rj FROM sinan_estado WHERE id = 1`,
+  ).first<{ lidos: number; rj: number }>();
   if (!anterior || !anterior.lidos) return true;
-  return lidos >= anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+
+  const minimoLidos = anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+  const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
+  const lidosOk = varredura.registrosLidos >= minimoLidos;
+  const rjOk = varredura.notificacoesRj >= minimoRj;
+  if (!lidosOk || !rjOk) {
+    console.error(
+      `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos ` +
+        `(mínimo ${Math.floor(minimoLidos)}) e ${varredura.notificacoesRj} notificações do RJ ` +
+        `(mínimo ${Math.floor(minimoRj)}); mantida a publicação anterior`,
+    );
+  }
+  return lidosOk && rjOk;
 }
 
 /**
@@ -516,7 +538,7 @@ async function finalizar(
   estado: EstadoSync,
   serie: PontoSerie[],
 ): Promise<boolean> {
-  if (!(await podePublicar(env, estado.registrosLidos))) {
+  if (!(await podePublicar(env, estado))) {
     // Descarta o progresso: a próxima execução recomeça do zero em vez de continuar
     // sobre um acumulado que já nasceu incompleto.
     await env.DB.prepare(`DELETE FROM sinan_sync WHERE id = 1`).run();
@@ -951,7 +973,8 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
       lacunas: estado.lacunas,
       erro: publicado
         ? undefined
-        : `varredura incompleta (${estado.registrosLidos} registros lidos); mantido o último dado publicado`,
+        : `varredura descartada (${estado.registrosLidos} registros lidos, ` +
+          `${estado.notificacoesRj} notificações do RJ); mantido o último dado publicado`,
     };
   }
 

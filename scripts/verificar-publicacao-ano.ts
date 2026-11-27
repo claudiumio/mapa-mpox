@@ -12,7 +12,7 @@
  * substituía o que estava no ar sem nenhuma checagem.
  */
 import { MUNICIPIOS } from '../worker/municipios.ts';
-import { planejarAnual } from '../worker/sinan.ts';
+import { planejarAnual, podePublicar } from '../worker/sinan.ts';
 
 type Contagem = {
   c: number;
@@ -139,6 +139,42 @@ conferir(
 console.log(`anos conferidos: ${plano.anos.length}`);
 console.log(`linhas municipais conferidas: ${plano.municipios.length}`);
 console.log(`notificações no acumulado sintético: ${total.n}`);
+
+// Guarda da publicação: a varredura só substitui a anterior se o que ela viu for
+// compatível com o que está no ar. O caso de 27/11/2026 lia 84.000 registros (a fonte
+// tem 75.417, com páginas cheias servidas além do fim) e ao mesmo tempo acumulava
+// 7.056 notificações do RJ contra 7.898 na fonte: passava pelo critério antigo, que só
+// olhava o total nacional, e publicaria a perda de 842 notificações e 206 confirmados.
+const publicada = { lidos: 75417, rj: 7898 };
+
+const bancoCom = (anterior: { lidos: number; rj: number } | null) =>
+  ({
+    DB: {
+      prepare: () => ({ first: async () => anterior }),
+    },
+  }) as unknown as { DB: D1Database };
+
+const guarda = async (
+  anterior: { lidos: number; rj: number } | null,
+  varredura: { registrosLidos: number; notificacoesRj: number },
+) => podePublicar(bancoCom(anterior), varredura);
+
+conferir(
+  (await guarda(publicada, { registrosLidos: 84000, notificacoesRj: 7056 })) === false,
+  'a varredura de 84.000 registros com 7.056 notificações do RJ foi aceita, e ela perde 842 notificações',
+);
+conferir(
+  (await guarda(publicada, { registrosLidos: 75417, notificacoesRj: 7898 })) === true,
+  'a varredura que reproduz exatamente a fonte foi recusada',
+);
+conferir(
+  (await guarda(publicada, { registrosLidos: 80000, notificacoesRj: 7600 })) === true,
+  'a varredura com crescimento normal (96% das notificações) foi recusada',
+);
+conferir(
+  (await guarda(null, { registrosLidos: 10, notificacoesRj: 1 })) === true,
+  'a primeira publicação, sem dado anterior, foi recusada',
+);
 
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);
