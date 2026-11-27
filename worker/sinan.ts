@@ -439,9 +439,13 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
  * painel mantém o último retrato íntegro, que é sempre melhor do que um número que
  * temos motivo para achar errado.
  *
- * O congelamento é vigiado, não silencioso: `pnpm saude` mede a data da última
- * publicação aceita e grita quando ela passa de 48 h (CLI: check "publicação Sinan").
- * Confirmada a virada real na fonte, quem ajusta é uma pessoa, à mão em `sinan_estado`.
+ * O congelamento não é silencioso: cada passagem recusada deixa uma linha
+ * `[publicacao] varredura descartada` com as duas contagens e a faixa, e a vigilância
+ * da data da última publicação aceita entra na CLA-11 (PR #17), que mede
+ * `oficial.estado.concluidaEm` no `pnpm saude`. Enquanto a virada real da fonte não é
+ * confirmada por alguém, o painel mostra o último retrato íntegro — que é sempre melhor
+ * do que um número que temos motivo para achar errado. Confirmada, quem ajusta é uma
+ * pessoa, à mão em `sinan_estado`.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
 const TETO_PUBLICACAO = 1.1;

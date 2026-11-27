@@ -190,7 +190,9 @@ conferir(
 
 // Nenhum dos dois lados cede sozinho: crescer de uma vez (lote atrasado entrando) ou
 // encolher (duplicados removidos na origem) só se resolve com alguém conferindo a fonte.
-// O congelamento é vigiado por `pnpm saude`, não silencioso.
+// O congelamento não é silencioso: cada passagem recusada deixa uma linha
+// `[publicacao] varredura descartada` no log, e a vigilância da data publicada é a
+// CLA-11 (PR #17).
 conferir(
   (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === false,
   'a varredura acima do teto foi aceita só porque a publicação estava velha',
