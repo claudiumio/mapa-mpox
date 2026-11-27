@@ -420,23 +420,71 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 
 /** Fecha a varredura: publica municípios e estado, reinicia o progresso. */
 /**
- * Uma varredura só substitui a publicação anterior se leu uma quantidade plausível
- * de registros. Sem esta guarda, uma resposta truncada da API — página curta no meio
- * do caminho — encerraria a varredura antes da hora e publicaria totais menores que
- * os já publicados, fazendo o painel perder casos sem nenhum erro visível.
+ * Faixa aceita para a publicação: uma varredura só substitui a anterior se as duas
+ * contagens que ela publica — registros nacionais lidos e notificações de residentes
+ * do RJ — ficarem perto das que estão no ar.
  *
- * 90% é frouxo de propósito: cobre o crescimento normal da base e barra queda
- * brusca. Se a fonte algum dia encolher de verdade, o número fica alguns ciclos
- * parado e o painel segue mostrando o último dado íntegro.
+ * O piso nacional sozinho não bastava. Em 27/11/2026 a varredura em curso lia 84.000
+ * registros (a fonte inteira tem 75.417) porque o CDN da API serve páginas cheias para
+ * offsets além do fim, e ao mesmo tempo acumulava menos notificações do RJ que o
+ * publicado: páginas repetidas e páginas faltando na mesma passagem. Pelo critério
+ * antigo ela publicaria — 84.000 ≥ 90% de 75.417 — e o painel perderia ~10% dos
+ * confirmados sem erro visível.
+ *
+ * A folga é de 10% para cada lado, e nenhum dos dois lados cede sozinho, de propósito.
+ * Abaixo do piso significa caso desaparecendo do painel; acima do teto significa
+ * página repetida inflando o total. Nos dois casos a anomalia é de *entrega* da fonte,
+ * e só uma pessoa consegue distinguir "a fonte mudou de verdade" de "o CDN está
+ * mentindo" — aceitar sozinho depois de um prazo publicaria a mentira. Enquanto isso o
+ * painel mantém o último retrato íntegro, que é sempre melhor do que um número que
+ * temos motivo para achar errado.
+ *
+ * O congelamento não é silencioso: cada passagem recusada deixa uma linha
+ * `[publicacao] varredura descartada` com as duas contagens e a faixa, e a vigilância
+ * da data da última publicação aceita entra na CLA-11 (PR #17), que mede
+ * `oficial.estado.concluidaEm` no `pnpm saude`. Enquanto a virada real da fonte não é
+ * confirmada por alguém, o painel mostra o último retrato íntegro — que é sempre melhor
+ * do que um número que temos motivo para achar errado. Confirmada, quem ajusta é uma
+ * pessoa, à mão em `sinan_estado`.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
+const TETO_PUBLICACAO = 1.1;
 
-async function podePublicar(env: { DB: D1Database }, lidos: number): Promise<boolean> {
+export async function podePublicar(
+  env: { DB: D1Database },
+  varredura: { registrosLidos: number; notificacoesRj: number },
+): Promise<boolean> {
   const anterior = await env.DB.prepare(
-    `SELECT registros_nacionais AS lidos FROM sinan_estado WHERE id = 1`,
-  ).first<{ lidos: number }>();
+    `SELECT registros_nacionais AS lidos, notificacoes AS rj FROM sinan_estado WHERE id = 1`,
+  ).first<{ lidos: number; rj: number }>();
   if (!anterior || !anterior.lidos) return true;
-  return lidos >= anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+
+  const minimoLidos = anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+  const maximoLidos = anterior.lidos * TETO_PUBLICACAO;
+  const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
+  const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
+
+  const desvios = [
+    varredura.registrosLidos < minimoLidos
+      ? `${varredura.registrosLidos} registros abaixo do piso ${Math.ceil(minimoLidos)}`
+      : null,
+    varredura.registrosLidos > maximoLidos
+      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
+      : null,
+    varredura.notificacoesRj < minimoRj
+      ? `${varredura.notificacoesRj} notificações do RJ abaixo do piso ${Math.ceil(minimoRj)}`
+      : null,
+    varredura.notificacoesRj > maximoRj
+      ? `${varredura.notificacoesRj} notificações do RJ acima do teto ${Math.floor(maximoRj)}`
+      : null,
+  ].filter((desvio) => desvio !== null);
+  if (desvios.length === 0) return true;
+
+  console.error(
+    `[publicacao] varredura descartada: ${desvios.join('; ')}; mantida a publicação ` +
+      `anterior (fora da faixa precisa de conferência na fonte)`,
+  );
+  return false;
 }
 
 /**
@@ -516,7 +564,7 @@ async function finalizar(
   estado: EstadoSync,
   serie: PontoSerie[],
 ): Promise<boolean> {
-  if (!(await podePublicar(env, estado.registrosLidos))) {
+  if (!(await podePublicar(env, estado))) {
     // Descarta o progresso: a próxima execução recomeça do zero em vez de continuar
     // sobre um acumulado que já nasceu incompleto.
     await env.DB.prepare(`DELETE FROM sinan_sync WHERE id = 1`).run();
@@ -951,7 +999,8 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
       lacunas: estado.lacunas,
       erro: publicado
         ? undefined
-        : `varredura incompleta (${estado.registrosLidos} registros lidos); mantido o último dado publicado`,
+        : `varredura descartada (${estado.registrosLidos} registros lidos, ` +
+          `${estado.notificacoesRj} notificações do RJ); mantido o último dado publicado`,
     };
   }
 
