@@ -188,16 +188,17 @@ conferir(
   'a primeira publicação, sem dado anterior, foi recusada',
 );
 
-// E a faixa não pode ser eterna: uma correção real da fonte (lote atrasado entrando de
-// uma vez, ou registros duplicados removidos na origem) travaria o painel para sempre se
-// nada a suspendesse. Os dois lados cedem depois de 48h sem publicação aceita.
+// E os dois lados cedem de jeitos diferentes, porque os erros não custam o mesmo:
+// crescer de uma vez (lote atrasado entrando) não esconde caso e o teto cede em 48h;
+// encolher significa caso desaparecendo do painel e o piso não cede nunca — a
+// confirmação é humana, conferindo a fonte.
 conferir(
   (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === true,
   'a varredura acima do teto continuou recusada 60h depois da última publicação aceita',
 );
 conferir(
-  (await guarda(publicadaAntiga, { registrosLidos: 60000, notificacoesRj: 6500 })) === true,
-  'a fonte que encolheu de verdade continuou recusada 60h depois da última publicação aceita',
+  (await guarda(publicadaAntiga, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,
+  'a varredura que perdeu 18% dos registros foi aceita só porque a publicação estava velha',
 );
 conferir(
   (await guarda(publicada, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,

@@ -422,27 +422,29 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 /**
  * Faixa aceita para a publicação: uma varredura só substitui a anterior se as duas
  * contagens que ela publica — registros nacionais lidos e notificações de residentes
- * do RJ — ficarem perto das que estão no ar, nem abaixo nem acima do publicado.
+ * do RJ — ficarem perto das que estão no ar.
  *
- * O piso sozinho não bastava. Em 27/11/2026 a varredura em curso lia 84.000 registros
- * (a fonte inteira tem 75.417) porque o CDN da API serve páginas cheias para offsets
- * além do fim, e ao mesmo tempo acumulava menos notificações do RJ que o publicado:
- * páginas repetidas e páginas faltando na mesma passagem. Pelo critério antigo ela
- * publicaria — 84.000 ≥ 90% de 75.417 — e o painel perderia ~10% dos confirmados sem
- * erro visível. O mesmo CDN pode repetir páginas de municípios que importam e inflar
- * os totais, e por isso o teto existe.
+ * O piso nacional sozinho não bastava. Em 27/11/2026 a varredura em curso lia 84.000
+ * registros (a fonte inteira tem 75.417) porque o CDN da API serve páginas cheias para
+ * offsets além do fim, e ao mesmo tempo acumulava menos notificações do RJ que o
+ * publicado: páginas repetidas e páginas faltando na mesma passagem. Pelo critério
+ * antigo ela publicaria — 84.000 ≥ 90% de 75.417 — e o painel perderia ~10% dos
+ * confirmados sem erro visível.
  *
- * A folga é de 10% para cada lado: cobre o oscilar normal da fonte entre duas passagens
- * e barra salto de qualquer natureza.
+ * A folga é de 10% para cada lado, e cada lado cede de um jeito, porque os dois erros
+ * não custam o mesmo:
  *
- * Nenhum dos dois lados pode ser eterno. O patamar publicado só muda quando uma
- * varredura é aceita, então uma fonte que de fato encolheu — registros duplicados
- * removidos na origem — ou cresceu de uma vez, com um lote de notificações atrasadas,
- * travaria o painel para sempre se a faixa nunca cedesse. Por isso ela cede depois de
- * `HORAS_FAIXA_VENCIDA` sem nenhuma publicação aceita: passado esse tempo, a varredura
- * fora da faixa entra como novo patamar e o log registra o que foi suspenso e com que
- * números. Um soluço do CDN dura um ciclo e é descartado; uma virada real da fonte
- * aparece em no máximo dois dias.
+ * - Acima do teto, a faixa cede depois de `HORAS_FAIXA_VENCIDA` sem publicação aceita.
+ *   O patamar publicado só muda quando uma varredura é aceita, então um lote grande de
+ *   notificações atrasadas entrando de uma vez travaria o painel para sempre se o teto
+ *   fosse eterno. Crescimento não esconde caso nenhum: publicar um número maior e
+ *   verdadeiro é melhor do que ficar dois dias com o antigo.
+ * - Abaixo do piso, não cede nunca. Um número menor que o publicado significa casos
+ *   desaparecendo do painel, e nenhuma espera transforma isso em verdade. Se a fonte
+ *   tiver mesmo encolhido — registros duplicados removidos na origem —, a confirmação é
+ *   humana: alguém confere na fonte e ajusta `sinan_estado` à mão. Enquanto isso não
+ *   acontece, o painel mantém o último retrato íntegro e o log repete, a cada passagem,
+ *   qual contagem ficou abaixo do piso.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
 const TETO_PUBLICACAO = 1.1;
@@ -463,33 +465,43 @@ export async function podePublicar(
   const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
   const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
 
-  const desvios = [
+  const perdas = [
     varredura.registrosLidos < minimoLidos
       ? `${varredura.registrosLidos} registros abaixo do piso ${Math.ceil(minimoLidos)}`
-      : null,
-    varredura.registrosLidos > maximoLidos
-      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
       : null,
     varredura.notificacoesRj < minimoRj
       ? `${varredura.notificacoesRj} notificações do RJ abaixo do piso ${Math.ceil(minimoRj)}`
       : null,
+  ].filter((perda) => perda !== null);
+  if (perdas.length > 0) {
+    console.error(
+      `[publicacao] varredura descartada: ${perdas.join('; ')}; mantida a publicação ` +
+        `anterior (um número menor que o publicado precisa de conferência na fonte)`,
+    );
+    return false;
+  }
+
+  const excessos = [
+    varredura.registrosLidos > maximoLidos
+      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
+      : null,
     varredura.notificacoesRj > maximoRj
       ? `${varredura.notificacoesRj} notificações do RJ acima do teto ${Math.floor(maximoRj)}`
       : null,
-  ].filter((desvio) => desvio !== null);
-  if (desvios.length === 0) return true;
+  ].filter((excesso) => excesso !== null);
+  if (excessos.length === 0) return true;
 
   const desdeUltima = Date.now() - Date.parse(anterior.concluidaEm ?? '');
   const horas = desdeUltima / 3600000;
   if (!(Number.isFinite(desdeUltima) && desdeUltima >= HORAS_FAIXA_VENCIDA * 3600000)) {
     console.error(
-      `[publicacao] varredura descartada: ${desvios.join('; ')}; mantida a publicação anterior`,
+      `[publicacao] varredura descartada: ${excessos.join('; ')}; mantida a publicação anterior`,
     );
     return false;
   }
   console.error(
-    `[publicacao] faixa suspensa após ${Math.floor(horas)}h sem publicação aceita: ` +
-      `${desvios.join('; ')} entram como novo patamar`,
+    `[publicacao] teto suspenso após ${Math.floor(horas)}h sem publicação aceita: ` +
+      `${excessos.join('; ')} entram como novo patamar`,
   );
   return true;
 }
