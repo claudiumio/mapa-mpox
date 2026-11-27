@@ -120,8 +120,8 @@ export async function conferirSesRj(env: AmbienteSesRj, agora: Date): Promise<vo
 
 /**
  * Nova tentativa dentro da mesma janela, disparada pelo cron de 15 min. Fora de uma rodada
- * falha ou aberta há mais de 10 min, o cron não faz nada — sem isso, cada janela custaria
- * sessões de Browser Run em vez de uma.
+ * falha ou aberta há mais de `ESPERA_MINIMA_MS`, o cron não faz nada — sem isso, cada janela
+ * custaria sessões de Browser Run em vez de uma.
  */
 export async function retentarSesRj(env: AmbienteSesRj, agora: Date): Promise<void> {
   const janela = janelaDaConferencia(agora);
