@@ -17,6 +17,11 @@ const MINIMO_HTML_BYTES = 5 * 1024;
 const LIMITE_COLETA_H = 4;
 const LIMITE_SES_RJ_H = 4;
 const LIMITE_SINAN_H = 3;
+// Julgamento operacional, não derivado de um prazo do código: uma varredura completa leva
+// ~19 h, então 48 h dá folga para dois ciclos inteiros (~38 h) mais um atraso de cron. O
+// que ele vigia é a guarda de publicação do Worker, que exige uma passagem dentro de
+// 90%..110% do publicado e recusa indefinidamente fora disso — esta é a campainha dela.
+const LIMITE_PUBLICACAO_SINAN_H = 48;
 const LIMITE_ERRO_FONTES = 0.5;
 const MUNICIPIOS_ESPERADOS = 92;
 
@@ -55,7 +60,10 @@ interface Painel {
     fontes_erro?: unknown;
   } | null;
   sesRj?: { conferidoEm?: unknown; totais?: { confirmados?: unknown } } | null;
-  oficial?: { progresso?: { atualizadoEm?: unknown } | null } | null;
+  oficial?: {
+    progresso?: { atualizadoEm?: unknown } | null;
+    estado?: { concluidaEm?: unknown } | null;
+  } | null;
   fontes?: unknown;
 }
 
@@ -244,7 +252,41 @@ if (painel === null) {
   );
 }
 
-// 7. Proporção de fontes com erro na última rodada.
+// 7. A camada oficial tem publicação *aceita* e recente.
+//
+// O check acima mede `oficial.progresso`, que é a varredura em curso: ela continua fresca
+// mesmo quando a guarda do Worker recusa toda publicação, e aí o painel fica semanas nos
+// mesmos números sem nenhum alarme. O que o painel mostra é `oficial.estado.concluidaEm`,
+// a data da última publicação aceita — e ela vem nula quando o ano corrente não tem
+// camada publicada, que é um estado crítico por si só.
+//
+// Limite conhecido: essa data é a da publicação global (`sinan_estado`), que avança mesmo
+// quando só o recorte por ano é recusado — o recorte anual não carrega data própria no
+// payload. Um ano congelado com a camada ainda presente não é distinguível daqui; esse
+// caso fica no log do Worker (`[publicacao] recorte por ano descartado`) até a tabela
+// anual ganhar um carimbo de tempo.
+const publicadaEm = painel?.oficial?.estado?.concluidaEm;
+const horasPublicacao = horasDesde(publicadaEm);
+if (painel === null) {
+  pular('publicacao-sinan', 'publicação Sinan', semApi);
+} else if (horasPublicacao === null) {
+  anotar(
+    'publicacao-sinan',
+    'publicação Sinan',
+    'critico',
+    'sem camada oficial publicada para o ano corrente',
+  );
+} else {
+  anotar(
+    'publicacao-sinan',
+    'publicação Sinan',
+    horasPublicacao <= LIMITE_PUBLICACAO_SINAN_H ? 'ok' : 'critico',
+    `última publicação aceita ${String(publicadaEm).slice(11, 16)} UTC · ` +
+      `${decimal(horasPublicacao)} h atrás (limite ${LIMITE_PUBLICACAO_SINAN_H} h)`,
+  );
+}
+
+// 8. Proporção de fontes com erro na última rodada.
 if (painel === null) {
   pular('fontes', 'fontes', semApi);
 } else if (execucao === null) {
@@ -270,7 +312,7 @@ if (painel === null) {
   }
 }
 
-// 8. Nenhum título com entidade HTML crua — defeito visível de dado.
+// 9. Nenhum título com entidade HTML crua — defeito visível de dado.
 if (painel === null) {
   pular('titulos', 'títulos', semApi);
 } else {
@@ -289,7 +331,7 @@ if (painel === null) {
   }
 }
 
-// 9. Os números fecham: total positivo e confirmados da SES-RJ presentes.
+// 10. Os números fecham: total positivo e confirmados da SES-RJ presentes.
 if (painel === null) {
   pular('coerencia', 'coerência', semApi);
 } else {

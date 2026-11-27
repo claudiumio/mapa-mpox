@@ -16,7 +16,7 @@
 | `pnpm db:migrate:local` | aplica migrations no D1 local |
 | `pnpm deploy` | build + `wrangler deploy` |
 | `pnpm auditar [url]` | auditoria de invariantes contra produção |
-| `pnpm saude [url] [--json]` | vigília de produção por HTTP: 9 checagens, código 1 se alguma crítica falha |
+| `pnpm saude [url] [--json]` | vigília de produção por HTTP: 10 checagens, código 1 se alguma crítica falha |
 
 Não existe CI: nenhum desses gates roda sozinho. `typecheck`, `build` e os `test:*` são os que
 valem antes de qualquer merge; `auditar` só faz sentido depois de um deploy.
@@ -77,9 +77,10 @@ Com `--json` sai `{ url, verificadoEm, ok, codigoSaida, totais, checagens[] }`, 
 | 4 | coleta | `ultimaExecucao.finalizada_em` — rodada aberta conta pelo `iniciada_em` | mais de 4 h, ou ausente |
 | 5 | ses-rj | `sesRj.conferidoEm` | mais de 4 h, ou ausente |
 | 6 | sinan | `oficial.progresso.atualizadoEm` | mais de 3 h, ou ausente |
-| 7 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0`; não verificado com rodada aberta |
-| 8 | títulos | `ocorrencias[].titulo` com `&#` | qualquer ocorrência — defeito visível de dado |
-| 9 | coerência | `totalCasos`, `sesRj.totais.confirmados` | `totalCasos` zerado, ou confirmados ausentes com `sesRj` presente |
+| 7 | publicação Sinan | `oficial.estado.concluidaEm` — data da última publicação **aceita** | sem camada oficial para o ano corrente, ou mais de 48 h |
+| 8 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0`; não verificado com rodada aberta |
+| 9 | títulos | `ocorrencias[].titulo` com `&#` | qualquer ocorrência — defeito visível de dado |
+| 10 | coerência | `totalCasos`, `sesRj.totais.confirmados` | `totalCasos` zerado, ou confirmados ausentes com `sesRj` presente |
 
 Código de saída **0** quando tudo passa ou só há aviso; **1** quando qualquer checagem crítica
 falha — inclusive quando a rede cai ou o site não responde, que é o pior caso: aí as checagens que
@@ -106,7 +107,7 @@ em diante é uma linha por rodada.
 A última linha de `execucoes` pode ser uma rodada **aberta**: `/api/painel` pega a mais recente por
 `iniciada_em` sem filtrar status, e a linha nasce com `status='em_andamento'` e `finalizada_em`
 nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em andamento desde") e a
-checagem 7 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
+checagem 8 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
 fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
 
 **5. ses-rj.** O cron é `37 */3`. Dois erros, dois significados: `Painel SES-RJ não desenhou …` é
@@ -119,17 +120,26 @@ continua no D1. Veja `sesRj.decisao` no payload.
 3 h sem atualização é cron parado ou `sinan_trava` segurando (expira em 240 s). A API de Dados
 Abertos do Ministério também cai sozinha de vez em quando.
 
-**7. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
+**7. publicação Sinan.** A checagem 6 vigia a varredura em curso, que continua fresca mesmo quando
+a guarda do Worker recusa toda publicação; esta vigia o que o painel mostra de fato. `sem camada
+oficial publicada para o ano corrente` é a camada anual do Sinan ausente — o recorte padrão é o ano
+corrente e, sem ela, o mapa usa a SES-RJ. Mais de 48 h desde a última publicação aceita é a guarda
+de publicação do Worker recusando passagem atrás de passagem: procure `[publicacao] varredura
+descartada` no log do Worker, que traz as contagens medidas e a faixa aceita (90%..110% do
+publicado), e confira a fonte antes de mexer em `sinan_estado`. O limite é julgamento operacional —
+uma varredura completa leva ~19 h, então 48 h cobre dois ciclos inteiros com folga.
+
+**8. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
 fim da rodada, e a checagem 4 vigia o relógio. Google News devolvendo 503 para IPs da Cloudflare é
 conhecido e não é bug de código.
 Acima de 50% de erro, veja quais fontes falharam em `execucoes.erro` (o texto do erro é interno e
 não vai na resposta pública). Zero fonte ok é rede ou DNS do lado da Cloudflare.
 
-**8. títulos.** Entidade HTML crua (`&#231;`) no título é defeito de dado, não de exibição: a
+**9. títulos.** Entidade HTML crua (`&#231;`) no título é defeito de dado, não de exibição: a
 decodificação pertence ao parser, no ponto em que o título é gravado. O comando só acusa; corrigir
 exige mexer no coletor e reprocessar as ocorrências antigas.
 
-**9. coerência.** `totalCasos` é a soma da camada de notícias por município — zerado quer dizer que
+**10. coerência.** `totalCasos` é a soma da camada de notícias por município — zerado quer dizer que
 a consolidação não rodou. `sesRj` sem `totais.confirmados` é publicação incompleta: compare com a
 última linha válida de `ses_rj_publicacao`.
 
