@@ -420,23 +420,25 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
 
 /** Fecha a varredura: publica municípios e estado, reinicia o progresso. */
 /**
- * Guarda de integridade da publicação. Uma varredura só substitui a anterior se as
- * duas contagens que ela publica — registros nacionais lidos e notificações de
- * residentes do RJ — ficarem a uma distância plausível das que estão no ar.
+ * Faixa aceita para a publicação: uma varredura só substitui a anterior se as duas
+ * contagens que ela publica — registros nacionais lidos e notificações de residentes
+ * do RJ — ficarem perto das que estão no ar, nem muito abaixo nem muito acima.
  *
- * A contagem nacional sozinha não basta. Em 27/11/2026 a varredura em curso lia
- * 84.000 registros (a fonte inteira tem 75.417) porque o CDN da API serve páginas
- * cheias para offsets além do fim, e ao mesmo tempo acumulava 7.056 notificações do
- * RJ contra as 7.898 que a fonte tem: páginas repetidas e páginas faltando na mesma
- * passagem. Pelo critério antigo ela publicaria — 84.000 ≥ 90% de 75.417 — e o painel
- * perderia 842 notificações e 10% dos confirmados sem nenhum erro visível. Comparar
- * também o RJ, que é o número que o painel mostra, barra esse retrato.
+ * O piso sozinho não basta. Em 27/11/2026 a varredura em curso lia 84.000 registros (a
+ * fonte inteira tem 75.417) porque o CDN da API serve páginas cheias para offsets além
+ * do fim, e ao mesmo tempo acumulava menos notificações do RJ que o publicado: páginas
+ * repetidas e páginas faltando na mesma passagem. Pelo critério antigo ela publicaria —
+ * 84.000 ≥ 90% de 75.417 — e o painel perderia ~10% dos confirmados sem erro visível.
+ * O mesmo CDN pode repetir páginas de municípios que importam e inflar os totais; com
+ * o teto, uma passagem que leu mais registros do que a fonte tem também é descartada.
  *
- * 90% é frouxo de propósito: cobre o crescimento normal da base e barra queda
- * brusca. Se a fonte algum dia encolher de verdade, o número fica alguns ciclos
- * parado e o painel segue mostrando o último dado íntegro.
+ * A faixa é frouxa de propósito (10% para cada lado): cobre o crescimento normal da
+ * fonte entre duas passagens e barra salto de qualquer natureza. Se a fonte encolher ou
+ * crescer de verdade, o número fica alguns ciclos parado e o painel segue mostrando o
+ * último dado íntegro, com o motivo no log.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
+const TETO_PUBLICACAO = 1.1;
 
 export async function podePublicar(
   env: { DB: D1Database },
@@ -448,14 +450,17 @@ export async function podePublicar(
   if (!anterior || !anterior.lidos) return true;
 
   const minimoLidos = anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
+  const maximoLidos = anterior.lidos * TETO_PUBLICACAO;
   const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
-  const lidosOk = varredura.registrosLidos >= minimoLidos;
-  const rjOk = varredura.notificacoesRj >= minimoRj;
+  const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
+  const lidosOk = varredura.registrosLidos >= minimoLidos && varredura.registrosLidos <= maximoLidos;
+  const rjOk = varredura.notificacoesRj >= minimoRj && varredura.notificacoesRj <= maximoRj;
   if (!lidosOk || !rjOk) {
     console.error(
-      `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos ` +
-        `(mínimo ${Math.floor(minimoLidos)}) e ${varredura.notificacoesRj} notificações do RJ ` +
-        `(mínimo ${Math.floor(minimoRj)}); mantida a publicação anterior`,
+      `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos e ` +
+        `${varredura.notificacoesRj} notificações do RJ, fora da faixa aceita ` +
+        `(${Math.ceil(minimoLidos)}..${Math.floor(maximoLidos)} registros, ` +
+        `${Math.ceil(minimoRj)}..${Math.floor(maximoRj)} notificações); mantida a publicação anterior`,
     );
   }
   return lidosOk && rjOk;

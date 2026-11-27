@@ -163,6 +163,16 @@ conferir(
   (await guarda(publicada, { registrosLidos: 84000, notificacoesRj: 7056 })) === false,
   'a varredura de 84.000 registros com 7.056 notificações do RJ foi aceita, e ela perde 842 notificações',
 );
+// O mesmo CDN que apaga páginas pode repeti-las: 84.000 registros contra uma base de
+// 75.417 é leitura além do fim, e também não pode substituir o que está no ar.
+conferir(
+  (await guarda(publicada, { registrosLidos: 84000, notificacoesRj: 7898 })) === false,
+  'a varredura que leu 84.000 registros de uma base de 75.417 foi aceita',
+);
+conferir(
+  (await guarda(publicada, { registrosLidos: 75417, notificacoesRj: 9200 })) === false,
+  'a varredura com 9.200 notificações do RJ contra 7.898 publicadas foi aceita',
+);
 conferir(
   (await guarda(publicada, { registrosLidos: 75417, notificacoesRj: 7898 })) === true,
   'a varredura que reproduz exatamente a fonte foi recusada',
