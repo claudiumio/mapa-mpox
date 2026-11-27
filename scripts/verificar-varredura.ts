@@ -77,6 +77,7 @@ const registro = (municipio: string, notificacao: string) => ({
 
 /** Página cheia: a varredura avança e o progresso é gravado com a série. */
 let paginaServida = 0;
+const urlsPedidas: string[] = [];
 const paginaCheia = Array.from({ length: 1000 }, () => registro('330455', '2026-05-06'));
 
 const meio = bancoFalso({
@@ -91,12 +92,19 @@ const meio = bancoFalso({
   lacunas: 0,
 });
 
-globalThis.fetch = (async () => {
+globalThis.fetch = (async (entrada: RequestInfo | URL) => {
   paginaServida += 1;
+  urlsPedidas.push(String(entrada));
   return new Response(JSON.stringify({ mpox: paginaCheia }), { status: 200 });
 }) as typeof fetch;
 
 const resultadoMeio = await sincronizarPagina({ DB: meio.db });
+
+const offsetPedido = new URL(urlsPedidas[0] ?? 'http://x').searchParams.get('offset');
+conferir(
+  offsetPedido === '3000',
+  `a página 3 devia pedir offset=3000 (offset da API é linha, não página), pediu ${offsetPedido}`,
+);
 
 conferir(resultadoMeio.acao === 'processada', `página cheia devia processar, veio ${resultadoMeio.acao}`);
 conferir(meio.batches.length === 1, `esperado 1 batch na página do meio, veio ${meio.batches.length}`);
