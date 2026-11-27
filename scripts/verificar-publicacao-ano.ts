@@ -188,13 +188,12 @@ conferir(
   'a primeira publicação, sem dado anterior, foi recusada',
 );
 
-// E os dois lados cedem de jeitos diferentes, porque os erros não custam o mesmo:
-// crescer de uma vez (lote atrasado entrando) não esconde caso e o teto cede em 48h;
-// encolher significa caso desaparecendo do painel e o piso não cede nunca — a
-// confirmação é humana, conferindo a fonte.
+// Nenhum dos dois lados cede sozinho: crescer de uma vez (lote atrasado entrando) ou
+// encolher (duplicados removidos na origem) só se resolve com alguém conferindo a fonte.
+// O congelamento é vigiado por `pnpm saude`, não silencioso.
 conferir(
-  (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === true,
-  'a varredura acima do teto continuou recusada 60h depois da última publicação aceita',
+  (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === false,
+  'a varredura acima do teto foi aceita só porque a publicação estava velha',
 );
 conferir(
   (await guarda(publicadaAntiga, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,

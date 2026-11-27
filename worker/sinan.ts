@@ -431,33 +431,28 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
  * antigo ela publicaria — 84.000 ≥ 90% de 75.417 — e o painel perderia ~10% dos
  * confirmados sem erro visível.
  *
- * A folga é de 10% para cada lado, e cada lado cede de um jeito, porque os dois erros
- * não custam o mesmo:
+ * A folga é de 10% para cada lado, e nenhum dos dois lados cede sozinho, de propósito.
+ * Abaixo do piso significa caso desaparecendo do painel; acima do teto significa
+ * página repetida inflando o total. Nos dois casos a anomalia é de *entrega* da fonte,
+ * e só uma pessoa consegue distinguir "a fonte mudou de verdade" de "o CDN está
+ * mentindo" — aceitar sozinho depois de um prazo publicaria a mentira. Enquanto isso o
+ * painel mantém o último retrato íntegro, que é sempre melhor do que um número que
+ * temos motivo para achar errado.
  *
- * - Acima do teto, a faixa cede depois de `HORAS_FAIXA_VENCIDA` sem publicação aceita.
- *   O patamar publicado só muda quando uma varredura é aceita, então um lote grande de
- *   notificações atrasadas entrando de uma vez travaria o painel para sempre se o teto
- *   fosse eterno. Crescimento não esconde caso nenhum: publicar um número maior e
- *   verdadeiro é melhor do que ficar dois dias com o antigo.
- * - Abaixo do piso, não cede nunca. Um número menor que o publicado significa casos
- *   desaparecendo do painel, e nenhuma espera transforma isso em verdade. Se a fonte
- *   tiver mesmo encolhido — registros duplicados removidos na origem —, a confirmação é
- *   humana: alguém confere na fonte e ajusta `sinan_estado` à mão. Enquanto isso não
- *   acontece, o painel mantém o último retrato íntegro e o log repete, a cada passagem,
- *   qual contagem ficou abaixo do piso.
+ * O congelamento é vigiado, não silencioso: `pnpm saude` mede a data da última
+ * publicação aceita e grita quando ela passa de 48 h (CLI: check "publicação Sinan").
+ * Confirmada a virada real na fonte, quem ajusta é uma pessoa, à mão em `sinan_estado`.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
 const TETO_PUBLICACAO = 1.1;
-const HORAS_FAIXA_VENCIDA = 48;
 
 export async function podePublicar(
   env: { DB: D1Database },
   varredura: { registrosLidos: number; notificacoesRj: number },
 ): Promise<boolean> {
   const anterior = await env.DB.prepare(
-    `SELECT registros_nacionais AS lidos, notificacoes AS rj, concluida_em AS concluidaEm
-     FROM sinan_estado WHERE id = 1`,
-  ).first<{ lidos: number; rj: number; concluidaEm: string }>();
+    `SELECT registros_nacionais AS lidos, notificacoes AS rj FROM sinan_estado WHERE id = 1`,
+  ).first<{ lidos: number; rj: number }>();
   if (!anterior || !anterior.lidos) return true;
 
   const minimoLidos = anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
@@ -465,45 +460,27 @@ export async function podePublicar(
   const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
   const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
 
-  const perdas = [
+  const desvios = [
     varredura.registrosLidos < minimoLidos
       ? `${varredura.registrosLidos} registros abaixo do piso ${Math.ceil(minimoLidos)}`
+      : null,
+    varredura.registrosLidos > maximoLidos
+      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
       : null,
     varredura.notificacoesRj < minimoRj
       ? `${varredura.notificacoesRj} notificações do RJ abaixo do piso ${Math.ceil(minimoRj)}`
       : null,
-  ].filter((perda) => perda !== null);
-  if (perdas.length > 0) {
-    console.error(
-      `[publicacao] varredura descartada: ${perdas.join('; ')}; mantida a publicação ` +
-        `anterior (um número menor que o publicado precisa de conferência na fonte)`,
-    );
-    return false;
-  }
-
-  const excessos = [
-    varredura.registrosLidos > maximoLidos
-      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
-      : null,
     varredura.notificacoesRj > maximoRj
       ? `${varredura.notificacoesRj} notificações do RJ acima do teto ${Math.floor(maximoRj)}`
       : null,
-  ].filter((excesso) => excesso !== null);
-  if (excessos.length === 0) return true;
+  ].filter((desvio) => desvio !== null);
+  if (desvios.length === 0) return true;
 
-  const desdeUltima = Date.now() - Date.parse(anterior.concluidaEm ?? '');
-  const horas = desdeUltima / 3600000;
-  if (!(Number.isFinite(desdeUltima) && desdeUltima >= HORAS_FAIXA_VENCIDA * 3600000)) {
-    console.error(
-      `[publicacao] varredura descartada: ${excessos.join('; ')}; mantida a publicação anterior`,
-    );
-    return false;
-  }
   console.error(
-    `[publicacao] teto suspenso após ${Math.floor(horas)}h sem publicação aceita: ` +
-      `${excessos.join('; ')} entram como novo patamar`,
+    `[publicacao] varredura descartada: ${desvios.join('; ')}; mantida a publicação ` +
+      `anterior (fora da faixa precisa de conferência na fonte)`,
   );
-  return true;
+  return false;
 }
 
 /**
