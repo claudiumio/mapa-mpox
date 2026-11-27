@@ -5,6 +5,9 @@ import {
   julgarRetratoSesRj, lerPublicacaoSesRj, salvarPublicacaoSesRj,
 } from '../worker/publicacao-ses-rj.ts';
 import { serieDeSemanas } from '../worker/ses-rj.ts';
+import {
+  conferirSesRj, decisaoDeNovaTentativa, janelaDaConferencia, lerUltimaConferencia, registrarConferencia,
+} from '../worker/conferencia-ses-rj.ts';
 
 const agora = new Date('2026-11-25T18:00:00Z');
 const sinan = { confirmados: 112, notificacoes: 508, atualizadoEm: '2026-11-24T03:53:50Z' };
@@ -80,4 +83,75 @@ assert.deepEqual(
 );
 assert.deepEqual(serieDeSemanas(grafico([[7, '2025/47']], [[11, '2025/47']]), 2026), []);
 
-console.log('OK: seleção da fonte, validação, recorte, série e retenção da publicação SES-RJ');
+console.log('OK: seleção da fonte, validação, recorte, série, retenção da publicação SES-RJ e registro da falha com janela e teto da nova tentativa');
+
+// A conferência que estoura precisa deixar rastro. Antes de 27/11 ela morria dentro do
+// `waitUntil` e sobrava só o painel parado, sem dizer qual passo falhou nem por quê.
+const bancoDaConferencia = new DatabaseSync(':memory:');
+bancoDaConferencia.exec(readFileSync(new URL('../migrations/0012_ses_rj.sql', import.meta.url), 'utf8'));
+bancoDaConferencia.exec(readFileSync(new URL('../migrations/0013_ses_rj_conferencia.sql', import.meta.url), 'utf8'));
+const dbConferencia = {
+  prepare: (sql) => {
+    const comArgumentos = (args) => ({
+      run: async () => ({ meta: bancoDaConferencia.prepare(sql).run(...args) }),
+      first: async () => bancoDaConferencia.prepare(sql).get(...args) ?? null,
+    });
+    return { ...comArgumentos([]), bind: (...args) => comArgumentos(args) };
+  },
+};
+
+assert.equal(await lerUltimaConferencia(dbConferencia), null);
+await registrarConferencia(dbConferencia, {
+  ano: 2026,
+  iniciadaEm: '2026-11-27T03:37:00.000Z',
+  status: 'erro',
+  etapa: 'coleta',
+  mensagem: 'Painel SES-RJ não abriu em 60 s: Navigation timeout',
+  publicado: false,
+});
+const primeira = await lerUltimaConferencia(dbConferencia);
+assert.equal(primeira.status, 'erro');
+assert.equal(primeira.etapa, 'coleta');
+assert.equal(primeira.mensagem, 'Painel SES-RJ não abriu em 60 s: Navigation timeout');
+assert.equal(primeira.iniciadaEm, '2026-11-27T03:37:00.000Z');
+assert.equal(primeira.publicado, false);
+assert.ok(Number.isFinite(Date.parse(primeira.finalizadaEm)));
+// Sem binding do navegador a rodada morre no primeiro passo: a linha do registro aponta a
+// etapa e a mensagem, e nada é publicado no lugar do retrato vigente.
+const publicacaoAntes = await lerPublicacaoSesRj(dbConferencia, 2026);
+await conferirSesRj({ DB: dbConferencia }, new Date('2026-11-27T03:37:00.000Z'));
+const falhaGravada = await lerUltimaConferencia(dbConferencia);
+assert.equal(falhaGravada.status, 'erro');
+assert.equal(falhaGravada.etapa, 'coleta');
+assert.match(falhaGravada.mensagem, /SES_BROWSER/);
+assert.equal(falhaGravada.iniciadaEm.slice(0, 10), new Date().toISOString().slice(0, 10));
+assert.equal(await lerPublicacaoSesRj(dbConferencia, 2026), publicacaoAntes);
+
+// A janela é o minuto 37 das horas múltiplas de 3: a tentativa nova precisa cair dentro
+// dela, e não na janela anterior nem na próxima.
+assert.equal(janelaDaConferencia(new Date('2026-11-27T04:00:00Z')), '2026-11-27T03:37:00.000Z');
+assert.equal(janelaDaConferencia(new Date('2026-11-27T03:52:00Z')), '2026-11-27T03:37:00.000Z');
+assert.equal(janelaDaConferencia(new Date('2026-11-27T03:20:00Z')), '2026-11-27T00:37:00.000Z');
+assert.equal(janelaDaConferencia(new Date('2026-11-27T06:37:00Z')), '2026-11-27T06:37:00.000Z');
+assert.equal(janelaDaConferencia(new Date('2026-11-27T23:50:00Z')), '2026-11-27T21:37:00.000Z');
+
+// O teto por janela: uma falha só, já passada a espera, pede nova tentativa; a segunda
+// tentativa encerra o orçamento da janela, e janela boa não gasta sessão de Browser Run.
+const falhou = [{ status: 'erro', iniciadaEm: '2026-11-27T03:37:51.000Z' }];
+assert.equal(decisaoDeNovaTentativa(new Date('2026-11-27T03:45:00Z'), falhou), false);
+assert.equal(decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), falhou), true);
+assert.equal(
+  decisaoDeNovaTentativa(new Date('2026-11-27T04:15:00Z'), [
+    { status: 'erro', iniciadaEm: '2026-11-27T04:00:00.000Z' },
+    ...falhou,
+  ]),
+  false,
+);
+assert.equal(
+  decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), [
+    { status: 'ok', iniciadaEm: '2026-11-27T03:37:51.000Z' },
+  ]),
+  false,
+);
+assert.deepEqual(decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), []), false);
+bancoDaConferencia.close();
