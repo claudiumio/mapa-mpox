@@ -18,8 +18,10 @@ import {
 } from './coletor';
 import type { Extracao, Fonte, ItemFeed } from './coletor';
 import type { Veredito } from './decisoes';
-import { coletarSesRj } from './ses-rj';
-import { julgarRetratoSesRj, lerPublicacaoSesRj, salvarPublicacaoSesRj } from './publicacao-ses-rj';
+import { lerPublicacaoSesRj } from './publicacao-ses-rj';
+import {
+  conferirSesRj, descreverConferencia, lerUltimaConferencia, retentarSesRj,
+} from './conferencia-ses-rj';
 import { URL_SES_RJ } from '../src/ses-rj';
 
 export interface Env {
@@ -33,29 +35,6 @@ export interface Env {
   /** Chave do catálogo externo, usada pelo juiz e pela extração por HTTP. */
   JUIZ_API_KEY?: string;
   EXTRACAO_URL?: string;
-}
-
-async function atualizarSesRj(env: Env, agora: Date) {
-  if (!env.SES_BROWSER) throw new Error('Binding SES_BROWSER indisponível');
-  const ano = Number(new Intl.DateTimeFormat('pt-BR', {
-    year: 'numeric',
-    timeZone: 'America/Sao_Paulo',
-  }).format(agora));
-  const retrato = await coletarSesRj(env.SES_BROWSER, ano);
-  const { estado } = await consultarOficial(env, ano, null);
-  const sinan = estado?.concluidaEm && estado.comLacunas === 0
-    ? {
-        confirmados: estado.confirmados,
-        notificacoes: estado.notificacoes,
-        atualizadoEm: estado.concluidaEm,
-      }
-    : null;
-  const publicacao = julgarRetratoSesRj(retrato, ano, sinan, agora);
-  const publicado = await salvarPublicacaoSesRj(env.DB, publicacao);
-  console.info('[ses-rj] conferência concluída', {
-    ano, publicado, atualizadoEm: publicacao.atualizadoEm,
-    diferencaMunicipios: publicacao.decisao.diferencaMunicipios,
-  });
 }
 
 const LIMITE_OCORRENCIAS = 400;
@@ -1099,6 +1078,13 @@ async function painel(
 
   const oficial = await consultarOficial(env, ano, municipioFoco);
 
+  // A conferência mais recente acompanha o retrato: é o que deixa o `pnpm saude` dizer
+  // "a conferência falhou às 03:37 (coleta): ..." em vez de só acusar dado velho. Antes da
+  // migração que cria a tabela o campo simplesmente não vai.
+  const conferencia = await lerUltimaConferencia(env.DB)
+    .then(descreverConferencia)
+    .catch(() => null);
+
   // Anos que o seletor oferece: a união do que cada fonte publica. Antes vinha só do
   // agregado do Sinan, e com o Sinan atrasado o seletor escondia 2026 enquanto o painel
   // inteiro mostrava o retrato de 2026 da SES-RJ — sem nenhum botão aceso, porque o
@@ -1170,7 +1156,7 @@ async function painel(
 
   return {
     geradoEm: new Date().toISOString(),
-    sesRj,
+    sesRj: sesRj ? { ...sesRj, conferencia } : null,
     municipioFoco,
     ano,
     anos,
@@ -1433,10 +1419,13 @@ export default {
     // Horária: algumas páginas da API oficial do e-SUS Sinan por invocação
     // (varredura completa em cerca de um dia, poupando créditos do Workers).
     // A cada 3h: coleta de notícias e boletins.
+    // A cada 15 min: nova tentativa da SES-RJ, e só quando a rodada da janela falhou.
     if (controller.cron === '5 * * * *') {
       ctx.waitUntil(sincronizarVarias(env, 4));
     } else if (controller.cron === '37 */3 * * *') {
-      ctx.waitUntil(atualizarSesRj(env, new Date(controller.scheduledTime)));
+      ctx.waitUntil(conferirSesRj(env, new Date(controller.scheduledTime)));
+    } else if (controller.cron === '*/15 * * * *') {
+      ctx.waitUntil(retentarSesRj(env, new Date(controller.scheduledTime)));
     } else {
       ctx.waitUntil(executarColeta(env));
     }

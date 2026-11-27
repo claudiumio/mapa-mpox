@@ -30,7 +30,7 @@
     "binding": "SES_BROWSER"
   },
   "triggers": {
-    "crons": ["17 */3 * * *", "5 * * * *", "37 */3 * * *"]
+    "crons": ["17 */3 * * *", "5 * * * *", "37 */3 * * *", "*/15 * * * *"]
   },
   "vars": {
     "MODELO_EXTRACAO": "llama-4-scout",

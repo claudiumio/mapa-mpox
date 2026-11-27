@@ -59,7 +59,17 @@ interface Painel {
     fontes_ok?: unknown;
     fontes_erro?: unknown;
   } | null;
-  sesRj?: { conferidoEm?: unknown; totais?: { confirmados?: unknown } } | null;
+  sesRj?: {
+    conferidoEm?: unknown;
+    atualizadoEm?: unknown;
+    totais?: { confirmados?: unknown };
+    conferencia?: {
+      status?: unknown;
+      etapa?: unknown;
+      resumo?: unknown;
+      iniciadaEm?: unknown;
+    } | null;
+  } | null;
   oficial?: {
     progresso?: { atualizadoEm?: unknown } | null;
     estado?: { concluidaEm?: unknown } | null;
@@ -135,6 +145,48 @@ const kilobytes = (bytes: number) => `${decimal(bytes / 1024)} kB`;
 
 function recorte(texto: string, limite = 70): string {
   return texto.length <= limite ? texto : `${texto.slice(0, limite)}…`;
+}
+
+/**
+ * A checagem 5 mede uma coisa e o rótulo dizia outra: "SES-RJ conferida há X h" se lê como
+ * "o dado está velho" quando a fonte é que não publicou nada novo — em 27/11 o painel
+ * publicava 26/11 11:00 e o retrato no banco era o mesmo das 00:37. A linha passa a mostrar
+ * a data do retrato da fonte e, quando a última rodada falhou, a etapa e a mensagem do erro:
+ * é a diferença entre "não conferimos" e "o número envelheceu".
+ */
+function conferirSesRj(sesRj: Painel['sesRj']): Checagem {
+  const base = conferirFrescor(
+    'ses-rj',
+    'ses-rj',
+    sesRj?.conferidoEm,
+    LIMITE_SES_RJ_H,
+    'SES-RJ conferida',
+  );
+  const partes = [base.medido];
+  const retrato = typeof sesRj?.atualizadoEm === 'string' ? Date.parse(sesRj.atualizadoEm) : NaN;
+  if (Number.isFinite(retrato)) {
+    const quando = new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'America/Sao_Paulo',
+    }).format(retrato);
+    partes.push(`retrato da fonte de ${quando}`);
+  }
+  const falha = sesRj?.conferencia;
+  if (falha && falha.status !== 'ok') {
+    const hora = typeof falha.iniciadaEm === 'string' ? falha.iniciadaEm.slice(11, 16) : '?';
+    if (falha.status === 'em_andamento') {
+      partes.push(`rodada das ${hora} UTC não terminou`);
+    } else {
+      const etapa = falha.etapa ? String(falha.etapa) : 'etapa não registrada';
+      partes.push(
+        `rodada das ${hora} UTC falhou em ${etapa}: ${recorte(String(falha.resumo ?? 'sem resumo'), 80)}`,
+      );
+    }
+  }
+  return { ...base, medido: partes.join(' · ') };
 }
 
 function conferirFrescor(
@@ -241,7 +293,7 @@ if (painel === null) {
       LIMITE_COLETA_H,
       rodadaAberta ? 'rodada em andamento desde' : 'coleta finalizada',
     ),
-    conferirFrescor('ses-rj', 'ses-rj', painel.sesRj?.conferidoEm, LIMITE_SES_RJ_H, 'SES-RJ conferida'),
+    conferirSesRj(painel.sesRj),
     conferirFrescor(
       'sinan',
       'sinan',
@@ -374,7 +426,7 @@ if (emJson) {
   console.log(`verificado em ${emSaoPaulo(relatorio.verificadoEm)} (America/Sao_Paulo)`);
   console.log('');
   checagens.forEach((c, i) => {
-    const titulo = `${i + 1}. ${c.nome}`.padEnd(16);
+    const titulo = `${i + 1}. ${c.nome}`.padEnd(21);
     console.log(`  ${rotulo[c.nivel].padEnd(8)} ${titulo}${c.medido}`);
   });
   console.log('');
