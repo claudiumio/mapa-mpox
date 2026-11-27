@@ -432,38 +432,71 @@ function absorverPagina(registros: Registro[], estado: EstadoSync): { rjNaPagina
  * O mesmo CDN pode repetir páginas de municípios que importam e inflar os totais; com
  * o teto, uma passagem que leu mais registros do que a fonte tem também é descartada.
  *
- * A faixa é frouxa de propósito (10% para cada lado): cobre o crescimento normal da
- * fonte entre duas passagens e barra salto de qualquer natureza. Se a fonte encolher ou
- * crescer de verdade, o número fica alguns ciclos parado e o painel segue mostrando o
- * último dado íntegro, com o motivo no log.
+ * A folga é de 10% para cada lado: cobre o oscilar normal da fonte entre duas passagens
+ * e barra salto de qualquer natureza.
+ *
+ * O teto não pode ser eterno, ou uma correção real da fonte — um lote de notificações
+ * atrasadas entrando de uma vez — travaria o painel para sempre, porque o patamar
+ * publicado só muda quando uma varredura é aceita. Por isso ele cede depois de
+ * `HORAS_TETO_VENCIDO` sem nenhuma publicação aceita: passado esse tempo, a varredura
+ * acima da faixa entra como novo patamar e o log registra que o teto foi suspenso. Um
+ * soluço do CDN é descartado; uma virada real da fonte aparece em no máximo dois dias.
  */
 const FRACAO_MINIMA_PUBLICACAO = 0.9;
 const TETO_PUBLICACAO = 1.1;
+const HORAS_TETO_VENCIDO = 48;
 
 export async function podePublicar(
   env: { DB: D1Database },
   varredura: { registrosLidos: number; notificacoesRj: number },
 ): Promise<boolean> {
   const anterior = await env.DB.prepare(
-    `SELECT registros_nacionais AS lidos, notificacoes AS rj FROM sinan_estado WHERE id = 1`,
-  ).first<{ lidos: number; rj: number }>();
+    `SELECT registros_nacionais AS lidos, notificacoes AS rj, concluida_em AS concluidaEm
+     FROM sinan_estado WHERE id = 1`,
+  ).first<{ lidos: number; rj: number; concluidaEm: string }>();
   if (!anterior || !anterior.lidos) return true;
 
   const minimoLidos = anterior.lidos * FRACAO_MINIMA_PUBLICACAO;
   const maximoLidos = anterior.lidos * TETO_PUBLICACAO;
   const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
   const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
-  const lidosOk = varredura.registrosLidos >= minimoLidos && varredura.registrosLidos <= maximoLidos;
-  const rjOk = varredura.notificacoesRj >= minimoRj && varredura.notificacoesRj <= maximoRj;
+  const abaixo = (valor: number, minimo: number) => valor < minimo;
+  const acima = (valor: number, maximo: number) => valor > maximo;
+
+  const lidosOk = !abaixo(varredura.registrosLidos, minimoLidos);
+  const rjOk = !abaixo(varredura.notificacoesRj, minimoRj);
+  const estourouTeto =
+    acima(varredura.registrosLidos, maximoLidos) || acima(varredura.notificacoesRj, maximoRj);
+
+  const desdeUltima = Date.now() - Date.parse(anterior.concluidaEm ?? '');
+  const tetoVencido = Number.isFinite(desdeUltima) && desdeUltima >= HORAS_TETO_VENCIDO * 3600000;
+
   if (!lidosOk || !rjOk) {
     console.error(
       `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos e ` +
-        `${varredura.notificacoesRj} notificações do RJ, fora da faixa aceita ` +
-        `(${Math.ceil(minimoLidos)}..${Math.floor(maximoLidos)} registros, ` +
-        `${Math.ceil(minimoRj)}..${Math.floor(maximoRj)} notificações); mantida a publicação anterior`,
+        `${varredura.notificacoesRj} notificações do RJ, abaixo do piso ` +
+        `(${Math.ceil(minimoLidos)} registros, ${Math.ceil(minimoRj)} notificações); ` +
+        `mantida a publicação anterior`,
+    );
+    return false;
+  }
+  if (estourouTeto && !tetoVencido) {
+    console.error(
+      `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos e ` +
+        `${varredura.notificacoesRj} notificações do RJ, acima do teto ` +
+        `(${Math.floor(maximoLidos)} registros, ${Math.floor(maximoRj)} notificações); ` +
+        `mantida a publicação anterior`,
+    );
+    return false;
+  }
+  if (estourouTeto) {
+    console.error(
+      `[publicacao] teto suspenso após ${Math.floor(desdeUltima / 3600000)}h sem publicação aceita: ` +
+        `${varredura.registrosLidos} registros lidos e ${varredura.notificacoesRj} notificações do RJ ` +
+        `entram como novo patamar`,
     );
   }
-  return lidosOk && rjOk;
+  return true;
 }
 
 /**

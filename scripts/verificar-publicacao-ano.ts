@@ -145,9 +145,11 @@ console.log(`notificações no acumulado sintético: ${total.n}`);
 // tem 75.417, com páginas cheias servidas além do fim) e ao mesmo tempo acumulava
 // 7.056 notificações do RJ contra 7.898 na fonte: passava pelo critério antigo, que só
 // olhava o total nacional, e publicaria a perda de 842 notificações e 206 confirmados.
-const publicada = { lidos: 75417, rj: 7898 };
+const publicada = { lidos: 75417, rj: 7898, concluidaEm: new Date(Date.now() - 3600000).toISOString() };
+/** Mesmo patamar, publicado há dois dias e meio: o teto já cedeu. */
+const publicadaAntiga = { ...publicada, concluidaEm: new Date(Date.now() - 60 * 3600000).toISOString() };
 
-const bancoCom = (anterior: { lidos: number; rj: number } | null) =>
+const bancoCom = (anterior: { lidos: number; rj: number; concluidaEm: string } | null) =>
   ({
     DB: {
       prepare: () => ({ first: async () => anterior }),
@@ -155,7 +157,7 @@ const bancoCom = (anterior: { lidos: number; rj: number } | null) =>
   }) as unknown as { DB: D1Database };
 
 const guarda = async (
-  anterior: { lidos: number; rj: number } | null,
+  anterior: { lidos: number; rj: number; concluidaEm: string } | null,
   varredura: { registrosLidos: number; notificacoesRj: number },
 ) => podePublicar(bancoCom(anterior), varredura);
 
@@ -184,6 +186,13 @@ conferir(
 conferir(
   (await guarda(null, { registrosLidos: 10, notificacoesRj: 1 })) === true,
   'a primeira publicação, sem dado anterior, foi recusada',
+);
+
+// E o teto não pode ser eterno: uma correção real da fonte (lote atrasado entrando de
+// uma vez) travaria o painel para sempre se nada o suspendesse.
+conferir(
+  (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === true,
+  'a varredura acima do teto continuou recusada 60h depois da última publicação aceita',
 );
 
 if (falhas.length > 0) {
