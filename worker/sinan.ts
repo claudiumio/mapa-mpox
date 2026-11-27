@@ -464,25 +464,18 @@ export async function podePublicar(
   const minimoRj = (anterior.rj ?? 0) * FRACAO_MINIMA_PUBLICACAO;
   const maximoRj = (anterior.rj ?? 0) * TETO_PUBLICACAO;
 
-  const desvios = [
-    varredura.registrosLidos < minimoLidos
-      ? `${varredura.registrosLidos} registros abaixo do piso ${Math.ceil(minimoLidos)}`
-      : null,
-    varredura.registrosLidos > maximoLidos
-      ? `${varredura.registrosLidos} registros acima do teto ${Math.floor(maximoLidos)}`
-      : null,
-    varredura.notificacoesRj < minimoRj
-      ? `${varredura.notificacoesRj} notificações do RJ abaixo do piso ${Math.ceil(minimoRj)}`
-      : null,
-    varredura.notificacoesRj > maximoRj
-      ? `${varredura.notificacoesRj} notificações do RJ acima do teto ${Math.floor(maximoRj)}`
-      : null,
-  ].filter((desvio) => desvio !== null);
-  if (desvios.length === 0) return true;
+  // As duas contagens saem no log com a faixa de cada uma, mesmo quando só uma delas
+  // furou a faixa: quem lê precisa saber o que foi medido, não só o que falhou.
+  const foraDaLidos = varredura.registrosLidos < minimoLidos || varredura.registrosLidos > maximoLidos;
+  const foraDoRj = varredura.notificacoesRj < minimoRj || varredura.notificacoesRj > maximoRj;
+  if (!foraDaLidos && !foraDoRj) return true;
 
   console.error(
-    `[publicacao] varredura descartada: ${desvios.join('; ')}; mantida a publicação ` +
-      `anterior (fora da faixa precisa de conferência na fonte)`,
+    `[publicacao] varredura descartada: ${varredura.registrosLidos} registros lidos ` +
+      `(faixa ${Math.ceil(minimoLidos)}..${Math.floor(maximoLidos)})` +
+      `${foraDaLidos ? ' fora' : ''}; ${varredura.notificacoesRj} notificações do RJ ` +
+      `(faixa ${Math.ceil(minimoRj)}..${Math.floor(maximoRj)})` +
+      `${foraDoRj ? ' fora' : ''}; mantida a publicação anterior`,
   );
   return false;
 }
