@@ -145,11 +145,9 @@ console.log(`notificações no acumulado sintético: ${total.n}`);
 // tem 75.417, com páginas cheias servidas além do fim) e ao mesmo tempo acumulava
 // 7.056 notificações do RJ contra 7.898 na fonte: passava pelo critério antigo, que só
 // olhava o total nacional, e publicaria a perda de 842 notificações e 206 confirmados.
-const publicada = { lidos: 75417, rj: 7898, concluidaEm: new Date(Date.now() - 3600000).toISOString() };
-/** Mesmo patamar, publicado há dois dias e meio: o teto já cedeu. */
-const publicadaAntiga = { ...publicada, concluidaEm: new Date(Date.now() - 60 * 3600000).toISOString() };
+const publicada = { lidos: 75417, rj: 7898 };
 
-const bancoCom = (anterior: { lidos: number; rj: number; concluidaEm: string } | null) =>
+const bancoCom = (anterior: { lidos: number; rj: number } | null) =>
   ({
     DB: {
       prepare: () => ({ first: async () => anterior }),
@@ -157,7 +155,7 @@ const bancoCom = (anterior: { lidos: number; rj: number; concluidaEm: string } |
   }) as unknown as { DB: D1Database };
 
 const guarda = async (
-  anterior: { lidos: number; rj: number; concluidaEm: string } | null,
+  anterior: { lidos: number; rj: number } | null,
   varredura: { registrosLidos: number; notificacoesRj: number },
 ) => podePublicar(bancoCom(anterior), varredura);
 
@@ -188,22 +186,23 @@ conferir(
   'a primeira publicação, sem dado anterior, foi recusada',
 );
 
-// Nenhum dos dois lados cede sozinho: crescer de uma vez (lote atrasado entrando) ou
-// encolher (duplicados removidos na origem) só se resolve com alguém conferindo a fonte.
-// O congelamento não é silencioso: cada passagem recusada deixa uma linha
-// `[publicacao] varredura descartada` no log, e a vigilância da data publicada é a
-// CLA-11 (PR #17).
+// A guarda olha só as duas contagens, nunca a idade da publicação: os casos abaixo valem
+// igual com o retrato de ontem ou de dois dias atrás no ar. Crescer de uma vez (lote
+// atrasado entrando) ou encolher (duplicados removidos na origem) só se resolve com
+// alguém conferindo a fonte. O congelamento não é silencioso: cada passagem recusada deixa
+// uma linha `[publicacao] varredura descartada` no log, e a vigilância da data publicada é
+// a CLA-11 (PR #17).
 conferir(
-  (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === false,
-  'a varredura acima do teto foi aceita só porque a publicação estava velha',
+  (await guarda(publicada, { registrosLidos: 90000, notificacoesRj: 9200 })) === false,
+  'a varredura que leu 90.000 registros de uma base de 75.417 foi aceita',
 );
 conferir(
-  (await guarda(publicadaAntiga, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,
-  'a varredura que perdeu 18% dos registros foi aceita só porque a publicação estava velha',
+  (await guarda(publicada, { registrosLidos: 75417, notificacoesRj: 6500 })) === false,
+  'a varredura que perdeu 18% das notificações foi aceita',
 );
 conferir(
   (await guarda(publicada, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,
-  'a varredura que perdeu 18% dos registros foi aceita com a publicação de ontem no ar',
+  'a varredura que perdeu 18% dos registros foi aceita',
 );
 
 if (falhas.length > 0) {
