@@ -124,10 +124,10 @@ Abertos do Ministério também cai sozinha de vez em quando.
 a guarda do Worker recusa toda publicação; esta vigia o que o painel mostra de fato. `sem camada
 oficial publicada para o ano corrente` é a camada anual do Sinan ausente — o recorte padrão é o ano
 corrente e, sem ela, o mapa usa a SES-RJ. Mais de 48 h desde a última publicação aceita é a guarda
-recusando passagem atrás de passagem: procure `[publicacao] varredura descartada` no log do Worker,
-que traz as contagens medidas e a faixa aceita, e confira a fonte antes de mexer em `sinan_estado`.
-O limite é 48 h porque uma varredura completa leva ~19 h: dois ciclos sem publicar já é estado que
-precisa de gente.
+de publicação do Worker recusando passagem atrás de passagem: procure `[publicacao] varredura
+descartada` no log do Worker, que traz as contagens medidas e a faixa aceita (90%..110% do
+publicado), e confira a fonte antes de mexer em `sinan_estado`. O limite é julgamento operacional —
+uma varredura completa leva ~19 h, então 48 h cobre dois ciclos inteiros com folga.
 
 **8. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
 fim da rodada, e a checagem 4 vigia o relógio. Google News devolvendo 503 para IPs da Cloudflare é

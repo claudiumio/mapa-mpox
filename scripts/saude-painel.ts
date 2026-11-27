@@ -17,10 +17,10 @@ const MINIMO_HTML_BYTES = 5 * 1024;
 const LIMITE_COLETA_H = 4;
 const LIMITE_SES_RJ_H = 4;
 const LIMITE_SINAN_H = 3;
-// Quarenta e oito horas porque uma varredura completa leva ~19 h: dois ciclos inteiros
-// sem publicação aceita já não é soluço de rede, é um estado que precisa de gente. A
-// guarda do Worker não aceita passagem fora de 90%..110% do publicado, e essa recusa
-// pode se repetir indefinidamente — este é o alarme dela.
+// Julgamento operacional, não derivado de um prazo do código: uma varredura completa leva
+// ~19 h, então 48 h dá folga para dois ciclos inteiros (~38 h) mais um atraso de cron. O
+// que ele vigia é a guarda de publicação do Worker, que exige uma passagem dentro de
+// 90%..110% do publicado e recusa indefinidamente fora disso — esta é a campainha dela.
 const LIMITE_PUBLICACAO_SINAN_H = 48;
 const LIMITE_ERRO_FONTES = 0.5;
 const MUNICIPIOS_ESPERADOS = 92;
