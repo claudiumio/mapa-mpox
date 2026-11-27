@@ -941,10 +941,19 @@ export async function sincronizarPagina(env: { DB: D1Database }): Promise<Result
     // cacheada de outro offset: numa auditoria, duas páginas consecutivas vieram
     // com 890 de 1.000 registros em comum, e a varredura perdeu 46 registros do RJ.
     // O no-cache custa uma ida à origem a mais por página, uma vez por hora.
-    const resposta = await fetch(`${API_MPOX}?limit=${LIMITE_PAGINA}&offset=${estado.pagina}`, {
-      headers: { Accept: 'application/json', 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    // `offset` da API é LINHA, não página: medido em 27/11/2026, offset=1 devolveu
+    // 999 dos 1.000 registros de offset=0 e offset=2 devolveu 998, e a varredura em
+    // blocos de 1.000 termina na página 75 com 417 registros (75.417 no total).
+    // Usar o contador de páginas como offset deslizava a janela de mil linhas por uma
+    // linha a cada passagem: a varredura nunca achava página curta (parou na 91 com
+    // 91.000 registros absorvidos) e o acumulado virava uma fatia sobreposta da fonte.
+    const resposta = await fetch(
+      `${API_MPOX}?limit=${LIMITE_PAGINA}&offset=${estado.pagina * LIMITE_PAGINA}`,
+      {
+        headers: { Accept: 'application/json', 'Cache-Control': 'no-cache', Pragma: 'no-cache' },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
     if (!resposta.ok) {
       erro = `HTTP ${resposta.status}`;
     } else {
