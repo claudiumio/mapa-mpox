@@ -188,11 +188,20 @@ conferir(
   'a primeira publicação, sem dado anterior, foi recusada',
 );
 
-// E o teto não pode ser eterno: uma correção real da fonte (lote atrasado entrando de
-// uma vez) travaria o painel para sempre se nada o suspendesse.
+// E a faixa não pode ser eterna: uma correção real da fonte (lote atrasado entrando de
+// uma vez, ou registros duplicados removidos na origem) travaria o painel para sempre se
+// nada a suspendesse. Os dois lados cedem depois de 48h sem publicação aceita.
 conferir(
   (await guarda(publicadaAntiga, { registrosLidos: 90000, notificacoesRj: 9200 })) === true,
   'a varredura acima do teto continuou recusada 60h depois da última publicação aceita',
+);
+conferir(
+  (await guarda(publicadaAntiga, { registrosLidos: 60000, notificacoesRj: 6500 })) === true,
+  'a fonte que encolheu de verdade continuou recusada 60h depois da última publicação aceita',
+);
+conferir(
+  (await guarda(publicada, { registrosLidos: 60000, notificacoesRj: 6500 })) === false,
+  'a varredura que perdeu 18% dos registros foi aceita com a publicação de ontem no ar',
 );
 
 if (falhas.length > 0) {
