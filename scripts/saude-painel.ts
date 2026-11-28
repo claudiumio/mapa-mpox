@@ -189,6 +189,45 @@ function conferirSesRj(sesRj: Painel['sesRj']): Checagem {
   return { ...base, medido: partes.join(' · ') };
 }
 
+/**
+ * Checagem 6: a varredura em curso (`oficial.progresso`) fica ausente logo depois de toda
+ * publicação aceita — `finalizar` apaga `sinan_sync` e a passagem nova só grava a primeira
+ * linha no tick seguinte, cerca de uma hora. Ausência sozinha, portanto, não é sintoma: só é
+ * crítica quando a publicação aceita também está velha (ou não existe), que é o congelamento
+ * que a checagem 7 vigia pelo mesmo carimbo.
+ */
+function conferirAndamentoSinan(progresso: unknown, horasPublicacao: number | null): Checagem {
+  const horas = horasDesde(progresso);
+  if (horas !== null) {
+    return {
+      id: 'sinan',
+      nome: 'sinan',
+      nivel: horas <= LIMITE_SINAN_H ? 'ok' : 'critico',
+      medido:
+        `Sinan atualizado ${String(progresso).slice(11, 16)} UTC · ` +
+        `${decimal(horas)} h atrás (limite ${LIMITE_SINAN_H} h)`,
+    };
+  }
+  if (horasPublicacao !== null && horasPublicacao <= LIMITE_PUBLICACAO_SINAN_H) {
+    return {
+      id: 'sinan',
+      nome: 'sinan',
+      nivel: 'ok',
+      medido:
+        `passagem nova ainda sem página · publicação aceita há ` +
+        `${decimal(horasPublicacao)} h (limite ${LIMITE_PUBLICACAO_SINAN_H} h)`,
+    };
+  }
+  const lido =
+    progresso === null || progresso === undefined ? 'ausente' : `data inválida (${String(progresso)})`;
+  return {
+    id: 'sinan',
+    nome: 'sinan',
+    nivel: 'critico',
+    medido: `Sinan atualizado: ${lido} e sem publicação aceita dentro de ${LIMITE_PUBLICACAO_SINAN_H} h`,
+  };
+}
+
 function conferirFrescor(
   id: string,
   nome: string,
@@ -277,6 +316,10 @@ if (painel === null) {
 
 // 4, 5 e 6. Frescor das três coletas.
 const execucao = painel?.ultimaExecucao ?? null;
+// A data da publicação aceita serve a duas checagens: a 6 tolera progresso ausente quando
+// ela é recente, e a 7 mede a idade dela. Por isso ela é lida aqui em cima.
+const publicadaEm = painel?.oficial?.estado?.concluidaEm;
+const horasPublicacao = horasDesde(publicadaEm);
 // A última linha de `execucoes` pode ser uma rodada ainda aberta: aí o frescor se mede pelo
 // início dela, e a rodada fica crítico sozinha se passar do limite sem fechar.
 const rodadaAberta = execucao?.status === 'em_andamento';
@@ -294,13 +337,7 @@ if (painel === null) {
       rodadaAberta ? 'rodada em andamento desde' : 'coleta finalizada',
     ),
     conferirSesRj(painel.sesRj),
-    conferirFrescor(
-      'sinan',
-      'sinan',
-      painel.oficial?.progresso?.atualizadoEm,
-      LIMITE_SINAN_H,
-      'Sinan atualizado',
-    ),
+    conferirAndamentoSinan(painel.oficial?.progresso?.atualizadoEm, horasPublicacao),
   );
 }
 
@@ -317,8 +354,6 @@ if (painel === null) {
 // payload. Um ano congelado com a camada ainda presente não é distinguível daqui; esse
 // caso fica no log do Worker (`[publicacao] recorte por ano descartado`) até a tabela
 // anual ganhar um carimbo de tempo.
-const publicadaEm = painel?.oficial?.estado?.concluidaEm;
-const horasPublicacao = horasDesde(publicadaEm);
 if (painel === null) {
   pular('publicacao-sinan', 'publicação Sinan', semApi);
 } else if (horasPublicacao === null) {
