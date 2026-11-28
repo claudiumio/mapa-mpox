@@ -13,6 +13,7 @@
 | `pnpm test:fallback` | prova que o painel serve a cópia de 24 h quando o D1 falha |
 | `pnpm test:entidades` | prova que entidade HTML de feed sai decodificada do parser até a tela |
 | `pnpm test:extracao` | prova, com títulos reais, que a extração lê a contagem e devolve zero sem contagem |
+| `pnpm test:saude` | roda o `pnpm saude` contra um painel falso e prova que progresso ausente logo após publicação aceita não é alarme |
 | `pnpm db:migrate:local` | aplica migrations no D1 local |
 | `pnpm deploy` | build + `wrangler deploy` |
 | `pnpm auditar [url]` | auditoria de invariantes contra produção |
@@ -76,7 +77,7 @@ Com `--json` sai `{ url, verificadoEm, ok, codigoSaida, totais, checagens[] }`, 
 | 3 | municípios | `listaMunicipios.length` | diferente de 92 |
 | 4 | coleta | `ultimaExecucao.finalizada_em` — rodada aberta conta pelo `iniciada_em` | mais de 4 h, ou ausente |
 | 5 | ses-rj | `sesRj.conferidoEm` | mais de 4 h, ou ausente |
-| 6 | sinan | `oficial.progresso.atualizadoEm` | mais de 3 h, ou ausente |
+| 6 | sinan | `oficial.progresso.atualizadoEm`, com `oficial.estado.concluidaEm` como respaldo | mais de 3 h, data ilegível, ou ausente com a última publicação aceita há mais de 48 h |
 | 7 | publicação Sinan | `oficial.estado.concluidaEm` — data da última publicação **aceita** | sem camada oficial para o ano corrente, ou mais de 48 h |
 | 8 | fontes | `fontes_erro / (fontes_ok + fontes_erro)` da última rodada | aviso acima de 50%; crítico se `fontes_ok === 0`; não verificado com rodada aberta |
 | 9 | títulos | `ocorrencias[].titulo` com `&#` | qualquer ocorrência — defeito visível de dado |

@@ -130,6 +130,13 @@ conferir(
   `progresso de 9 h devia ser crítico, veio ${sinan(parado.relatorio)?.nivel}`,
 );
 
+console.log('saúde: progresso ilegível com publicação recente');
+const lixo = await rodarSaude(painelFalso('garbage', horasAtras(0.2)));
+conferir(
+  sinan(lixo.relatorio)?.nivel === 'critico',
+  `data ilegível devia ser crítico mesmo com publicação recente, veio ${sinan(lixo.relatorio)?.nivel}`,
+);
+
 if (falhas > 0) {
   console.error(`\nFALHOU em ${falhas} verificação(ões).`);
   process.exit(1);

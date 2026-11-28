@@ -208,7 +208,8 @@ function conferirAndamentoSinan(progresso: unknown, horasPublicacao: number | nu
         `${decimal(horas)} h atrás (limite ${LIMITE_SINAN_H} h)`,
     };
   }
-  if (horasPublicacao !== null && horasPublicacao <= LIMITE_PUBLICACAO_SINAN_H) {
+  const semLinha = progresso === null || progresso === undefined;
+  if (semLinha && horasPublicacao !== null && horasPublicacao <= LIMITE_PUBLICACAO_SINAN_H) {
     return {
       id: 'sinan',
       nome: 'sinan',
@@ -218,14 +219,12 @@ function conferirAndamentoSinan(progresso: unknown, horasPublicacao: number | nu
         `${decimal(horasPublicacao)} h (limite ${LIMITE_PUBLICACAO_SINAN_H} h)`,
     };
   }
-  const lido =
-    progresso === null || progresso === undefined ? 'ausente' : `data inválida (${String(progresso)})`;
-  return {
-    id: 'sinan',
-    nome: 'sinan',
-    nivel: 'critico',
-    medido: `Sinan atualizado: ${lido} e sem publicação aceita dentro de ${LIMITE_PUBLICACAO_SINAN_H} h`,
-  };
+  // Data ilegível não é ausência: quem escreveu a linha gravou lixo, e tolerar isso com
+  // publicação recente esconderia a corrupção durante a janela inteira de 48 h.
+  const medido = semLinha
+    ? `Sinan atualizado: ausente e sem publicação aceita dentro de ${LIMITE_PUBLICACAO_SINAN_H} h`
+    : `Sinan atualizado: data inválida (${String(progresso)})`;
+  return { id: 'sinan', nome: 'sinan', nivel: 'critico', medido };
 }
 
 function conferirFrescor(
