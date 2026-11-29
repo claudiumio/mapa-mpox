@@ -209,7 +209,10 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
-@media (max-width: 420px) {
+/* Marca, quatro links, a pílula de atualização e o seletor de idioma somam 842px
+   em linha. Abaixo disso a pílula sai: ela é a única peça da linha que não é
+   navegação, e o mesmo dado está em "Fontes e data" três linhas adiante. */
+@media (max-width: 899px) {
   .site-topo .pill-status { display: none; }
   .site-idioma { margin-left: auto; }
 }
@@ -1338,7 +1341,9 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
     flex-wrap: wrap;
     gap: 8px 14px;
   }
-  .site-nav { order: 3; flex-basis: 100%; gap: 16px; }
+  /* Quatro links em caixa alta não têm onde encolher. Com gap zero e o espaço
+     distribuído entre eles, a linha cabe a 360px sem cortar o último item. */
+  .site-nav { order: 3; flex-basis: 100%; gap: 0; justify-content: space-between; }
   /* Alvo de toque: 4 px de folga em volta de um texto de 12,5 px dá uns 26 px, metade
      do que um dedo acerta sem errar. Aqui cada link vira uma faixa de ~36 px. */
   .site-nav a { padding: 8px 0; }
