@@ -397,7 +397,7 @@ export default function Metodologia() {
           />
 
           <Evento cx={124} cy={170} tipo="timer" rotulo={t('a cada hora', 'hourly')} />
-          <Tarefa x={206} y={143} linhas={[t('Ler 1 página', 'Read 1 page'), t('(1.000 registros)', '(1,000 records)')]} tipo="servico" />
+          <Tarefa x={206} y={143} w={156} linhas={[t('Ler 1 página', 'Read 1 page'), t('(1.000 registros)', '(1,000 records)')]} tipo="servico" />
           <Gateway cx={424} cy={170} rotulo={t('Residente no RJ?', 'Resides in RJ?')} rotuloAbaixo={false} />
           <Tarefa
             x={506}
@@ -419,7 +419,7 @@ export default function Metodologia() {
 
           <Fluxo pontos={[[274, 72], [274, 143]]} tracejado />
           <Fluxo pontos={[[141, 170], [206, 170]]} />
-          <Fluxo pontos={[[342, 170], [403, 170]]} />
+          <Fluxo pontos={[[362, 170], [403, 170]]} />
           <Fluxo pontos={[[445, 170], [506, 170]]} rotulo={t('sim', 'yes')} rotuloEm={[475, 160]} />
           <Fluxo pontos={[[424, 191], [424, 235]]} rotulo={t('não', 'no')} rotuloEm={[447, 232]} />
           <Evento cx={424} cy={252} tipo="fim" rotulo={t('descartar', 'discard')} />
@@ -563,8 +563,9 @@ export default function Metodologia() {
           />
           <Tarefa
             x={806}
+            w={160}
             y={155}
-            linhas={[t('Deduplicar por', 'Deduplicate'), t('título e URL', 'by URL and title')]}
+            linhas={[t('Deduplicar por', 'Deduplicate by'), t('título e URL', 'URL and title')]}
             tipo="dados"
           />
 
