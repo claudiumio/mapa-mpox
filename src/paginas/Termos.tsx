@@ -105,8 +105,8 @@ export default function Termos() {
       id: 'correcao',
       titulo: t('Correção de erro', 'Error correction'),
       corpo: t(
-        'Divergência entre o painel e a fonte oficial deve ser apontada no e-mail do art. 14, com número, município e período. O recebimento é confirmado em até 5 dias úteis e a resposta conclusiva sai em até 30 dias corridos, com a correção publicada ou a razão técnica que sustenta o número do painel.',
-        'A discrepancy between the dashboard and the official source should be reported to the e-mail in art. 14, with the figure, the municipality and the period. Receipt is confirmed within 5 business days and a conclusive answer follows within 30 calendar days, with either the published correction or the technical reason why the dashboard figure is supported.',
+        'Divergência entre o painel e a fonte oficial deve ser apontada no e-mail do art. 14, com número, município e período. O recebimento é confirmado em até 5 dias úteis e a resposta completa sai em até 15 dias, prazo do art. 19 da Lei nº 13.709, de 2018, com a correção publicada ou a razão técnica que sustenta o número.',
+        'A discrepancy with the official source should be reported to the e-mail in art. 14, with the figure, the municipality and the period. Receipt is confirmed within 5 business days and the full answer within 15 days, art. 19 of Law No. 13,709 of 2018, with the correction or the technical reason.',
       ),
     },
     {
