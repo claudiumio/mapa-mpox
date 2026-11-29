@@ -129,3 +129,29 @@ export function piramideDasLinhas(linhas: { grupo: string; valor: number }[]): P
 
   return { series: [series[0], series[1]], faixas };
 }
+
+/**
+ * Estado do bloco de indicadores. O bloco não pode sumir quando falta o retrato
+ * oficial do estado: o gestor perde incidência, letalidade e oportunidade de
+ * encerramento e a página não avisa. Ele aparece sempre, e diz por que está vazio.
+ */
+export type EstadoBlocoIndicadores =
+  | { tipo: 'dados' }
+  | { tipo: 'varredura'; pagina: number; paginas: number }
+  | { tipo: 'sem-publicacao' };
+
+export const PAGINAS_DA_VARREDURA = 76;
+
+export function estadoBlocoIndicadores(
+  estado: import('./types').OficialEstado | null | undefined,
+  progresso: import('./types').SinanProgresso | null | undefined,
+  temMunicipioEmFoco: boolean,
+): EstadoBlocoIndicadores {
+  // Com município em foco há número municipal para mostrar, mesmo sem retrato do estado.
+  if (estado || temMunicipioEmFoco) return { tipo: 'dados' };
+  if (!progresso) return { tipo: 'sem-publicacao' };
+  // A varredura conta páginas de zero; `paginasAprox` pode ficar abaixo do que já foi
+  // lido, e o contador nunca deve passar do total que ele mesmo anuncia.
+  const paginas = progresso.paginasAprox || PAGINAS_DA_VARREDURA;
+  return { tipo: 'varredura', pagina: Math.min(progresso.pagina + 1, paginas), paginas };
+}

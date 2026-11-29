@@ -716,6 +716,10 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .indicadores-nota { margin-top: 14px; }
 
+/* A linha que explica o bloco vazio é o texto mais importante desse estado, então
+   usa tinta-2: 8,75:1 no papel, contra os 4,18:1 do cinza de apoio. */
+.indicadores-espera { margin-top: 14px; max-width: 68ch; color: var(--tinta-2); }
+
 /* ---------- Ranking ---------- */
 
 .ranking {

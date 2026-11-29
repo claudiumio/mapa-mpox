@@ -1,5 +1,6 @@
 import type { OficialEstado, OficialMunicipio, Painel } from '../types';
 import { useIdioma } from '../idioma';
+import { estadoBlocoIndicadores } from '../ses';
 
 /**
  * Indicadores de vigilância, na ordem em que um gestor decide: quanto está
@@ -159,24 +160,26 @@ export default function Indicadores({ painel }: Props) {
     ? municipios.find((m) => m.codigo === painel.municipioFoco)
     : null;
 
-  if (!estado && !foco) return null;
+  // O bloco aparece sempre. Sem retrato oficial do estado ele não some: mostra os
+  // seis indicadores sem número e diz em que pé está a varredura. Sumir levava o
+  // gestor a ler uma página plausível sem saber que a seção existia.
+  const situacao = estadoBlocoIndicadores(estado, painel?.oficial?.progresso, Boolean(foco));
 
-  const base: Base =
-    foco && estado
-      ? baseDoMunicipio(foco)
-      : estado
-        ? baseDoEstado(estado, municipios)
-        : baseDoMunicipio(municipios[0]);
+  const base: Base | null = foco
+    ? baseDoMunicipio(foco)
+    : estado
+      ? baseDoEstado(estado, municipios)
+      : null;
 
   const referencia: Base | null = foco && estado ? baseDoEstado(estado, municipios) : null;
 
-  const incidencia = por100mil(base.confirmados, base.populacao);
-  const mortalidade = por100mil(base.obitos, base.populacao);
-  const letalidade = percentual(base.obitos, base.confirmados);
-  const semClassificacao = percentual(base.semClassificacao, base.notificacoes);
-  const confirmacao = percentual(base.confirmados, base.notificacoes);
-  const oportunidade = percentual(base.encerrados60d, base.encerrados);
-  const internacao = percentual(base.hospitalizados, base.confirmados);
+  const incidencia = base ? por100mil(base.confirmados, base.populacao) : null;
+  const mortalidade = base ? por100mil(base.obitos, base.populacao) : null;
+  const letalidade = base ? percentual(base.obitos, base.confirmados) : null;
+  const semClassificacao = base ? percentual(base.semClassificacao, base.notificacoes) : null;
+  const confirmacao = base ? percentual(base.confirmados, base.notificacoes) : null;
+  const oportunidade = base ? percentual(base.encerrados60d, base.encerrados) : null;
+  const internacao = base ? percentual(base.hospitalizados, base.confirmados) : null;
 
   const incidenciaRef = referencia ? por100mil(referencia.confirmados, referencia.populacao) : null;
   const letalidadeRef = referencia ? percentual(referencia.obitos, referencia.confirmados) : null;
@@ -202,7 +205,7 @@ export default function Indicadores({ painel }: Props) {
             {numero(incidencia, 1, idioma)}
             <small>{t('/100 mil', '/100,000')}</small>
           </span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={incidencia}
               referencia={incidenciaRef}
@@ -220,7 +223,7 @@ export default function Indicadores({ painel }: Props) {
             {numero(letalidade, 2, idioma)}
             <small>%</small>
           </span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={letalidade}
               referencia={letalidadeRef}
@@ -238,7 +241,7 @@ export default function Indicadores({ painel }: Props) {
             {numero(mortalidade, 2, idioma)}
             <small>{t('/100 mil', '/100,000')}</small>
           </span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={mortalidade}
               referencia={mortalidadeRef}
@@ -250,13 +253,13 @@ export default function Indicadores({ painel }: Props) {
           )}
         </div>
 
-        <div className={`indicador tom-${tomSemClassificacao(semClassificacao)}`}>
+        <div className={base ? `indicador tom-${tomSemClassificacao(semClassificacao)}` : 'indicador'}>
           <span className="indicador-rotulo">
             <i className="marcador" />
             {t('Sem classificação', 'Unclassified')}
           </span>
           <span className="indicador-valor">{numero(semClassificacao, 1, idioma)}<small>%</small></span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={semClassificacao}
               referencia={semClassificacaoRef}
@@ -268,13 +271,13 @@ export default function Indicadores({ painel }: Props) {
           )}
         </div>
 
-        <div className={`indicador tom-${tomOportunidade(oportunidade)}`}>
+        <div className={base ? `indicador tom-${tomOportunidade(oportunidade)}` : 'indicador'}>
           <span className="indicador-rotulo">
             <i className="marcador" />
             {t('Encerrados em 60 d', 'Closed within 60 days')}
           </span>
           <span className="indicador-valor">{numero(oportunidade, 1, idioma)}<small>%</small></span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={oportunidade}
               referencia={oportunidadeRef}
@@ -292,7 +295,7 @@ export default function Indicadores({ painel }: Props) {
             {numero(internacao, 1, idioma)}
             <small>%</small>
           </span>
-          {referencia && (
+          {referencia && base && (
             <Referencia
               valor={internacao}
               referencia={internacaoRef}
@@ -305,7 +308,22 @@ export default function Indicadores({ painel }: Props) {
         </div>
       </div>
 
-      <p className="nota indicadores-nota">
+      {situacao.tipo !== 'dados' && (
+        <p className="nota indicadores-espera" role="status">
+          {situacao.tipo === 'varredura'
+            ? t(
+                `O retrato oficial do estado ainda não foi publicado. A varredura da base nacional está na página ${situacao.pagina} de ~${situacao.paginas} e publica quando fecha a passagem.`,
+                `The official state snapshot has not been published yet. The national database scan is on page ${situacao.pagina} of ~${situacao.paginas} and publishes when it finishes the pass.`,
+              )
+            : t(
+                'O retrato oficial do estado ainda não foi publicado. A varredura da base nacional avança 4 páginas por hora e leva cerca de 19 horas por passagem; estes indicadores aparecem aqui quando ela fecha.',
+                'The official state snapshot has not been published yet. The national database scan advances 4 pages per hour and takes about 19 hours per pass; these indicators appear here when it finishes.',
+              )}
+        </p>
+      )}
+
+      {base && (
+        <p className="nota indicadores-nota">
         {t(
           'Indicadores que só o e-SUS Sinan publica no recorte: a SES-RJ não traz desfechos, classificação e oportunidade de encerramento. Incidência e mortalidade por 100 mil habitantes (população IBGE 2021); letalidade sobre casos confirmados;',
           'Only e-SUS Sinan publishes these indicators for this selection: SES-RJ does not report outcomes, classification, or how promptly cases were closed. Incidence and mortality are per 100,000 residents (2021 IBGE population); case fatality is based on confirmed cases;',
@@ -314,8 +332,9 @@ export default function Indicadores({ painel }: Props) {
         {base.obitos === 1 ? t('óbito', 'death') : t('óbitos', 'deaths')} {t('e', 'and')}{' '}
         {base.hospitalizados.toLocaleString(idioma)} {t('internações', base.hospitalizados === 1 ? 'hospitalization' : 'hospitalizations')}{' '}
         ({base.emUti.toLocaleString(idioma)} {t('em UTI', 'in intensive care')}); {numero(confirmacao, 1, idioma)}%{' '}
-        {t('das notificações se confirmam. Município de residência, não de notificação.', 'of reported cases are confirmed. Figures are based on municipality of residence, not municipality of reporting.')}
-      </p>
+          {t('das notificações se confirmam. Município de residência, não de notificação.', 'of reported cases are confirmed. Figures are based on municipality of residence, not municipality of reporting.')}
+        </p>
+      )}
     </section>
   );
 }
