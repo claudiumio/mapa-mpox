@@ -88,7 +88,7 @@ body {
   background: var(--papel);
   color: var(--tinta);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 16px;
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
@@ -188,7 +188,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--tinta-3);
@@ -327,7 +327,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .abertura-fontes { display: flex; flex-direction: column; gap: 5px; }
 
 .selo-fonte {
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--tinta-3);
@@ -352,7 +352,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .faixa-foco-texto { display: flex; align-items: baseline; gap: 10px; min-width: 0; flex-wrap: wrap; }
 
 .faixa-foco-rotulo {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -368,7 +368,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   min-height: 32px;
   padding: 6px 12px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -421,11 +421,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   letter-spacing: -0.01em;
 }
 
-.dica { font-size: 11.5px; color: var(--tinta-3); }
+.dica { font-size: 12px; color: var(--tinta-3); }
 
 .nota {
   margin: 12px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--tinta-3);
   max-width: 82ch;
@@ -453,7 +453,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .estatistica:first-child { border-left: 0; padding-left: 0; }
 
 .rotulo {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -471,7 +471,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .estatistica.principal .valor { color: var(--acento); }
 
-.detalhe { font-size: 11.5px; line-height: 1.45; color: var(--tinta-3); }
+.detalhe { font-size: 12px; line-height: 1.45; color: var(--tinta-3); }
 
 /* ---------- Grade do mapa ---------- */
 
@@ -557,7 +557,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   flex-wrap: wrap;
   gap: 4px 16px;
   margin-top: 12px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--tinta-2);
 }
 
@@ -592,7 +592,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   display: inline-block;
   padding: 1px 5px;
   font-family: var(--sans);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: 0.01em;
@@ -606,7 +606,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 .rotulo-municipio.rotulo-ativo {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: #fff;
   background: var(--acento);
@@ -656,7 +656,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -684,7 +684,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .indicador-valor small {
   margin-left: 2px;
   font-family: var(--sans);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
   letter-spacing: 0;
   color: var(--tinta-3);
@@ -704,7 +704,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .referencia {
   display: inline-block;
   margin-top: 3px;
-  font-size: 10.5px;
+  font-size: 12px;
   line-height: 1.3;
   font-weight: 500;
 }
@@ -744,6 +744,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .ranking-nome { font-family: var(--serif); font-size: 14.5px; }
 .ranking-valor { font-size: 12.5px; color: var(--tinta-2); }
+.ranking-valor small { font-size: 12px; }
 
 .ranking-barra {
   display: block;
@@ -757,7 +758,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   margin: 14px 0 0;
   padding-top: 8px;
   border-top: 1px solid var(--fio);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--tinta-3);
 }
 
@@ -798,7 +799,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .confianca-numero.erro { color: var(--vermelho); }
 
 .confianca-rotulo {
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -838,7 +839,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .confianca-item-topo { display: flex; align-items: baseline; gap: 9px; font-size: 12.5px; }
 
 .confianca-selo {
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -857,7 +858,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .confianca-fonte {
   display: block;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--tinta-3);
@@ -889,7 +890,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .bloco-conteudo { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 
 .bloco-titulo { font-family: var(--serif); font-size: 15px; font-weight: 600; }
-.bloco-sub { font-size: 11.5px; line-height: 1.5; color: var(--tinta-3); }
+.bloco-sub { font-size: 12px; line-height: 1.5; color: var(--tinta-3); }
 
 .selo-parcial {
   display: inline-block;
@@ -897,7 +898,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   padding: 1px 6px;
   border: 1px solid currentColor;
   border-radius: 2px;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -911,7 +912,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border-top: 1px solid var(--fio);
 }
 
-.barra-progresso small { display: block; margin-top: 5px; font-size: 10.5px; color: var(--tinta-3); }
+.barra-progresso small { display: block; margin-top: 5px; font-size: 12px; color: var(--tinta-3); }
 
 .barra-preenchida {
   display: block;
@@ -925,7 +926,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .fontes summary {
   cursor: pointer;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -941,7 +942,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 5px 18px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--tinta-2);
 }
 
@@ -969,7 +970,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .campo { flex: 0 1 190px; }
 
 .campo-rotulo {
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -1009,7 +1010,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   align-items: baseline;
   gap: 6px;
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--tinta-3);
   white-space: nowrap;
 }
@@ -1020,7 +1021,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   margin-left: 8px;
   padding: 4px 9px;
   font: inherit;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1074,7 +1075,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--tinta-3);
@@ -1091,7 +1092,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   color: var(--tinta);
 }
 
-.noticia-rodape { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--tinta-3); }
+.noticia-rodape { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--tinta-3); }
 .noticia-rodape em { font-style: italic; }
 
 .noticia-casos {
@@ -1120,7 +1121,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .fechar-detalhe {
   padding: 3px 8px;
   font: inherit;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1155,7 +1156,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .noticia-ficha dt {
   margin: 0 0 1px;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1183,7 +1184,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   align-self: flex-start;
   min-height: 34px;
   padding: 0 13px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1197,7 +1198,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .botao-fonte:active { transform: scale(0.98); }
 .botao-fonte svg { width: 13px; height: 13px; }
 
-.noticia-aviso { margin: 0; font-size: 10.5px; line-height: 1.5; color: var(--tinta-3); max-width: 52ch; }
+.noticia-aviso { margin: 0; font-size: 12px; line-height: 1.5; color: var(--tinta-3); max-width: 52ch; }
 
 /* ---------- Utilidades ---------- */
 
@@ -1208,7 +1209,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   padding: 1px 6px;
   border: 1px solid var(--fio);
   border-radius: 2px;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1253,7 +1254,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .vazio button, .botao-vermais {
   padding: 7px 12px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1278,7 +1279,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   margin-top: 10px;
   padding-top: 18px;
   border-top: 3px double var(--fio-forte);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--tinta-3);
 }
 
@@ -1312,7 +1313,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   flex-wrap: wrap;
   padding-top: 10px;
   border-top: 1px solid var(--fio);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--tinta-3);
 }
@@ -1450,7 +1451,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .indice-pagina a span {
   font-family: var(--serif);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   color: var(--acento);
 }
@@ -1494,7 +1495,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .doc-secao .doc-subtitulo {
   margin-top: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -1550,7 +1551,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border: 1px solid var(--fio);
   border-radius: 50%;
   font-family: var(--serif);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--acento);
 }
 
@@ -1614,7 +1615,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .doc-ficha-rotulo {
   display: block;
   margin-bottom: 5px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.11em;
   text-transform: uppercase;
@@ -1628,7 +1629,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   max-width: 68ch;
   padding-top: 9px;
   border-top: 1px dotted var(--fio);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--tinta-3);
 }
@@ -1668,11 +1669,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 .doc-fontes li a { color: var(--tinta); text-decoration-color: var(--fio); text-underline-offset: 3px; }
-.doc-fontes li span { font-size: 11.5px; color: var(--tinta-3); }
+.doc-fontes li span { font-size: 12px; color: var(--tinta-3); }
 
 .doc-rodape {
   margin: 18px 0 0;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.55;
   color: var(--tinta-3);
 }
@@ -1717,7 +1718,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 .met-resumo span {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.4;
   color: var(--tinta-3);
 }
@@ -1736,7 +1737,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .met-tabela thead th {
   padding: 0 14px 8px 0;
   border-bottom: 1px solid var(--fio-forte);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -1775,7 +1776,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .met-denominador {
   display: block;
   margin-top: 3px;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--tinta-3);
 }
 
@@ -1794,7 +1795,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .bpmn figcaption {
   margin-top: 10px;
   max-width: 72ch;
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--tinta-3);
 }
@@ -1804,7 +1805,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .bpmn-raia-titulo {
   font-family: var(--sans);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -1819,7 +1820,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .bpmn-tarefa text {
   font-family: var(--sans);
-  font-size: 10.5px;
+  font-size: 12px;
   fill: var(--tinta);
 }
 
@@ -1836,7 +1837,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .bpmn-rotulo {
   font-family: var(--sans);
-  font-size: 9.5px;
+  font-size: 12px;
   fill: var(--tinta-3);
 }
 
@@ -1878,7 +1879,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .bpmn-nota text {
   font-family: var(--sans);
-  font-size: 9.5px;
+  font-size: 12px;
   fill: var(--tinta-3);
 }
 
@@ -1892,10 +1893,10 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
     content: 'role o diagrama para o lado →';
     display: block;
     margin-top: 7px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--tinta-3);
   }
-  .met-tabela { font-size: 11.5px; }
+  .met-tabela { font-size: 12px; }
   .met-tabela tbody th { width: 26%; }
   .bpmn { margin: 18px 0 8px; }
 }
@@ -1920,7 +1921,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   border: 0;
   background: var(--papel-3);
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   color: var(--tinta-3);
@@ -1961,7 +1962,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .perfil-grupos h3 {
   margin: 0 0 10px;
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -2006,7 +2007,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .perfil-valor small {
   font-family: var(--sans);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   color: var(--tinta-3);
 }
@@ -2028,7 +2029,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .fontes-titulo {
   margin: 0 0 2px;
   font-family: var(--sans);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -2042,13 +2043,13 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .fonte-nome { font-size: 12.5px; font-weight: 600; color: var(--tinta); }
 .fonte-nome a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--fio); }
 
-.fonte-detalhe { font-size: 11.5px; color: var(--tinta-3); }
+.fonte-detalhe { font-size: 12px; color: var(--tinta-3); }
 
 .selo-defasagem {
   justify-self: start;
   margin-top: 3px;
   padding: 1px 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2116,7 +2117,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
    a faixa etária fecha 100% dentro de cada sexo, não no total. */
 .ses-grupo-meta {
   font-family: var(--sans);
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2159,7 +2160,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   white-space: nowrap;
 }
 
-.ses-valor small { font-size: 10.5px; font-weight: 400; color: var(--tinta-3); }
+.ses-valor small { font-size: 12px; font-weight: 400; color: var(--tinta-3); }
 
 /* Faixa etária vem em duas séries (um sexo de cada lado). A lista crua tinha 24 rótulos
    repetindo o sexo e era o que esticava a seção; com as séries lado a lado são 12 linhas,
@@ -2169,7 +2170,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   margin: 0 0 2px;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
