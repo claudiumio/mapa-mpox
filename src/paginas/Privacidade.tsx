@@ -1,5 +1,4 @@
 import { useEffect, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import { useIdioma } from '../idioma';
 
 /**
@@ -85,8 +84,8 @@ export default function Privacidade() {
       id: 'ip',
       titulo: t('Endereço IP no servidor do painel', 'IP address on the dashboard server'),
       corpo: t(
-        'Para conter abuso e preservar a cota do serviço, cada chamada à API grava o IP de quem chama, com a rota e a janela de tempo. Sem esse limite, um script trivial derruba o painel.',
-        'To contain abuse and preserve the service quota, every API call stores the caller’s IP address together with the route and the time window. Without that limit, a trivial script takes the dashboard down.',
+        'Para conter abuso e preservar a cota do serviço, as chamadas que não são atendidas pelo cache da borda gravam o IP de quem chama, com a rota e a janela de tempo. A consulta de execuções, uma rota de diagnóstico, não passa por esse limite e exige token de coleta. Sem o limite, um script trivial derruba o painel.',
+        'To contain abuse and preserve the service quota, calls that the edge cache does not answer store the caller’s IP address together with the route and the time window. The executions query, a diagnostic route, does not go through that limit and requires a collection token. Without the limit, a trivial script takes the dashboard down.',
       ),
     },
     {
@@ -246,10 +245,10 @@ export default function Privacidade() {
         return (
           <section className="doc-secao" id={artigo.id} key={artigo.id} aria-labelledby={`${artigo.id}-titulo`}>
             <header className="doc-secao-topo">
-              <span className="doc-numero" aria-hidden="true">
-                {`Art. ${numero}${numero < 10 ? 'º' : ''}`}
-              </span>
-              <h2 id={`${artigo.id}-titulo`}>{artigo.titulo}</h2>
+              <h2 id={`${artigo.id}-titulo`}>
+                <span className="doc-numero">{`Art. ${numero}${numero < 10 ? 'º' : ''}`}</span>{' — '}
+                {artigo.titulo}
+              </h2>
             </header>
             <p>{artigo.corpo}</p>
             {artigo.lista && (

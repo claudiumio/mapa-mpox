@@ -105,8 +105,8 @@ export default function Termos() {
       id: 'correcao',
       titulo: t('Correção de erro', 'Error correction'),
       corpo: t(
-        'Divergência entre o painel e a fonte oficial deve ser apontada no e-mail do art. 14, com número, município e período. O recebimento é confirmado em até 5 dias úteis e a resposta completa sai em até 15 dias, prazo do art. 19 da Lei nº 13.709, de 2018, com a correção publicada ou a razão técnica que sustenta o número.',
-        'A discrepancy with the official source should be reported to the e-mail in art. 14, with the figure, the municipality and the period. Receipt is confirmed within 5 business days and the full answer within 15 days, art. 19 of Law No. 13,709 of 2018, with the correction or the technical reason.',
+        'Divergência entre o painel e a fonte oficial deve ser apontada no e-mail do art. 14, com número, município e período. O recebimento é confirmado em até 5 dias úteis e a resposta completa sai em até 15 dias, com a correção publicada ou a razão técnica que sustenta o número. Esse prazo é compromisso do próprio painel.',
+        'A discrepancy with the official source should be reported to the e-mail in art. 14, with the figure, the municipality and the period. Receipt is confirmed within 5 business days and the full answer within 15 days, with the correction published or the technical reason that supports the figure. That deadline is the dashboard’s own commitment.',
       ),
     },
     {
@@ -162,10 +162,10 @@ export default function Termos() {
         return (
           <section className="doc-secao" id={artigo.id} key={artigo.id} aria-labelledby={`${artigo.id}-titulo`}>
             <header className="doc-secao-topo">
-              <span className="doc-numero" aria-hidden="true">
-                {`Art. ${numero}${numero < 10 ? 'º' : ''}`}
-              </span>
-              <h2 id={`${artigo.id}-titulo`}>{artigo.titulo}</h2>
+              <h2 id={`${artigo.id}-titulo`}>
+                <span className="doc-numero">{`Art. ${numero}${numero < 10 ? 'º' : ''}`}</span>{' — '}
+                {artigo.titulo}
+              </h2>
             </header>
             <p>{artigo.corpo}</p>
           </section>
