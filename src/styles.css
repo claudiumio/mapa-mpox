@@ -1475,6 +1475,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .doc-numero {
   font-family: var(--serif);
   font-size: 12px;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   color: var(--acento);
   letter-spacing: 0.04em;
