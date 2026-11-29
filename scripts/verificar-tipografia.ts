@@ -67,8 +67,6 @@ const EXCECOES: Record<string, string> = {
   '.mapa-container .leaflet-control-attribution': '10px',
 };
 
-const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /**
  * Regras do CSS com o seletor e o corpo. Um bloco dentro de `@media` também casa,
  * porque o corpo de um at-rule contém chaves e não entra no padrão: o que sobra
@@ -120,17 +118,27 @@ for (const valor of CORPOS) {
  * A conferência reversa: cada exceção tem de continuar existindo no bloco dela.
  * Sem isso, tirar a regra do CSS deixaria uma exceção fantasma autorizando o
  * valor em outro lugar.
+ *
+ * Contam só os blocos daquele seletor que declaram corpo. O CSS divide o mesmo
+ * seletor em mais de um bloco o tempo todo, e um bloco sem `font-size` não diz
+ * nada sobre o corpo. Mas todo bloco que declara corpo tem de carregar o valor
+ * da exceção: um segundo bloco com outro corpo vence a cascata e reprova.
  */
 for (const [seletor, valor] of Object.entries(EXCECOES)) {
   assert.ok(parseFloat(valor) < PISO, `${seletor} está em ${valor}, que não é exceção ao piso`);
-  const blocos = regras.filter((r) => seletores(r.seletor).includes(seletor));
-  assert.ok(blocos.length > 0, `a exceção ${seletor} desapareceu do CSS`);
-  for (const bloco of blocos) {
-    assert.match(
-      bloco.corpo,
-      new RegExp(`font-size:\\s*${escapar(valor)};`),
-      `${seletor} deixou de ser ${valor}; se a exceção acabou, tire-a de EXCECOES`,
-    );
+  const declarantes = regras
+    .filter((r) => seletores(r.seletor).includes(seletor))
+    .map((r) => [...r.corpo.matchAll(/font-size:\s*([^;}]+)/g)].map((m) => m[1].trim()))
+    .filter((valores) => valores.length > 0);
+  assert.ok(declarantes.length > 0, `a exceção ${seletor} desapareceu do CSS`);
+  for (const valores of declarantes) {
+    for (const corpo of valores) {
+      assert.equal(
+        corpo,
+        valor,
+        `${seletor} declara ${corpo} onde a exceção é ${valor}; se a exceção acabou, tire-a de EXCECOES`,
+      );
+    }
   }
 }
 
