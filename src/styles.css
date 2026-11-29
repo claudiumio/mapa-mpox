@@ -11,7 +11,7 @@
   --papel-3: #fbf9f5;
   --tinta: #17150f;
   --tinta-2: #4a453a;
-  --tinta-3: #7d7566;
+  --tinta-3: #6d6656;
   --fio: #d9d2c2;
   --fio-forte: #17150f;
   --acento: #8c2f24;
@@ -717,7 +717,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .indicadores-nota { margin-top: 14px; }
 
 /* A linha que explica o bloco vazio é o texto mais importante desse estado, então
-   usa tinta-2: 8,75:1 no papel, contra os 4,18:1 do cinza de apoio. */
+   usa tinta-2: 8,75:1 no papel, contra os 5,23:1 do cinza de apoio. */
 .indicadores-espera { margin-top: 14px; max-width: 68ch; color: var(--tinta-2); }
 
 /* ---------- Ranking ---------- */
@@ -1288,7 +1288,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .rodape-nota { color: var(--tinta-3); }
 
 /* Identificação legal. Tinta-2 e não tinta-3: dá 8,75:1 sobre o papel, contra os
-   4,18:1 do cinza de apoio. Razão social e CNPJ são texto de leitura, não ornamento. */
+   5,23:1 do cinza de apoio. Razão social e CNPJ são texto de leitura, não ornamento. */
 .rodape-legal {
   display: flex;
   flex-wrap: wrap;
@@ -2113,15 +2113,14 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 }
 
 /* Recorte e unidade num só fio de texto: "28,6" sozinho não diz se é caso ou fração, e
-   a faixa etária fecha 100% dentro de cada sexo, não no total. Tinta-2 e não tinta-3:
-   tinta-3 dá 4,18:1 sobre o papel, abaixo do 4,5:1 que texto pequeno precisa. */
+   a faixa etária fecha 100% dentro de cada sexo, não no total. */
 .ses-grupo-meta {
   font-family: var(--sans);
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--tinta-2);
+  color: var(--tinta-3);
   white-space: nowrap;
 }
 
