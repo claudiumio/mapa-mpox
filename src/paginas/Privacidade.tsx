@@ -93,8 +93,8 @@ export default function Privacidade() {
       id: 'infraestrutura',
       titulo: t('Registros da infraestrutura', 'Infrastructure logs'),
       corpo: t(
-        'O painel roda na Cloudflare, que processa metadados de requisição — endereço IP, hora e caminho pedido — para entregar a página, executar a API e proteger o serviço contra ataque. Essa retenção segue a política da própria Cloudflare.',
-        'The dashboard runs on Cloudflare, which processes request metadata — IP address, time and requested path — to deliver the page, run the API and protect the service against attacks. That retention follows Cloudflare’s own policy.',
+        'O painel roda na Cloudflare, que processa metadados de requisição para entregar a página, executar a API e proteger o serviço contra ataque. Esses metadados incluem endereço IP, hora e caminho pedido, e a retenção segue a política da própria Cloudflare.',
+        'The dashboard runs on Cloudflare, which processes request metadata to deliver the page, run the API and protect the service against attacks. That metadata includes IP address, time and requested path, and retention follows Cloudflare’s own policy.',
       ),
     },
     {
@@ -109,8 +109,8 @@ export default function Privacidade() {
       id: 'audiencia',
       titulo: t('Medição de audiência', 'Audience measurement'),
       corpo: t(
-        'A Cloudflare injeta no HTML entregue o beacon do Cloudflare Web Analytics, em toda página do domínio. O painel não escreve esse código: quem mede é a Cloudflare. A medição é agregada — página, país e tipo de aparelho — e o painel recebe contagem, não visitante individual. O beacon não usa cookie nem impressão digital do navegador.',
-        'Cloudflare injects the Web Analytics beacon into the HTML it delivers, on every page of the domain. The dashboard does not write that code: Cloudflare does the measuring. Measurement is aggregate — page, country, device type — and the dashboard gets counts, not individual visitors. The beacon uses neither cookies nor fingerprinting.',
+        'A Cloudflare injeta no HTML entregue o beacon do Cloudflare Web Analytics, em toda página do domínio. O painel não escreve esse código: quem mede é a Cloudflare. A medição é agregada e cobre página, país e tipo de aparelho, e o painel recebe contagem, não visitante individual. O beacon não usa cookie nem impressão digital do navegador.',
+        'Cloudflare injects the Web Analytics beacon into the HTML it delivers, on every page of the domain. The dashboard does not write that code: Cloudflare does the measuring. Measurement is aggregate and covers page, country and device type, and the dashboard gets counts, not individual visitors. The beacon uses neither cookies nor fingerprinting.',
       ),
     },
     {

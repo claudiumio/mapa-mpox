@@ -5,8 +5,8 @@ import { useIdioma } from '../idioma';
 /**
  * Termos de uso do painel, escritos sob a LC 95 e o Manual de Redação da
  * Presidência: um assunto por artigo, remissão em "art. X" e nenhum artigo
- * acima de quatro linhas de prosa. A página descreve o que o painel faz hoje —
- * se a coleta, o limite de taxa ou o rodapé mudarem, este texto muda na mesma
+ * acima de quatro linhas de prosa. A página descreve o que o painel faz hoje. Se
+ * a coleta, o limite de taxa ou o rodapé mudarem, este texto muda na mesma
  * alteração, como a página de metodologia.
  */
 
