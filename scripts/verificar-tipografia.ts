@@ -8,8 +8,15 @@ import { fileURLToPath } from 'node:url';
  * O 12px já esteve repetido em cada regra que precisava dele, e uma regra nova
  * nascia com 11px sem ninguém notar. Aqui a lista de corpos é fechada: cada
  * `font-size` do styles.css é um dos dois tokens, um valor declarado em CORPOS,
- * ou uma das três exceções presas ao seletor delas. Um valor novo, para cima ou
- * para baixo, reprova e obriga quem mexeu a declarar o corpo na lista.
+ * ou uma das três exceções, e a exceção só vale no bloco dela. Um valor novo,
+ * para cima ou para baixo, reprova e obriga quem mexeu a declarar o corpo aqui.
+ *
+ * Onde este portão termina: ele lê o styles.css e mais nada. `fontSize` inline
+ * em componente TSX fica fora do alcance, e não se cobre isso varrendo pixel no
+ * TSX. Dentro do SVG o texto é medido em unidade do viewBox, não em pixel, e uma
+ * varredura de `12px` ali reprovaria o bpmn.tsx com razão de ser: os 16,7
+ * unidades dele são os 12px do piso na tela, o que este arquivo confere pelo
+ * `--bpmn-texto` e pela escala do diagrama.
  */
 const ler = (caminho: string) => readFileSync(fileURLToPath(new URL(caminho, import.meta.url)), 'utf8');
 
@@ -46,7 +53,9 @@ const CORPOS = new Set([
 ]);
 
 /**
- * As três únicas regras que podem ficar abaixo do piso, presas ao seletor.
+ * As três únicas regras que podem ficar abaixo do piso, cada uma presa ao
+ * seletor e ao valor dela. O par é o que vale: o mesmo 10px numa regra de prosa
+ * reprova.
  *
  * A marca e a etiqueta de abertura são texto de ornamento, lido depois do
  * título. A atribuição do Leaflet é controle de terceiro, e o texto dela não é
@@ -60,37 +69,65 @@ const EXCECOES: Record<string, string> = {
 
 const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const blocos = (seletor: string) =>
-  [...css.matchAll(new RegExp(`(?:^|\\n)\\s*${escapar(seletor)}\\s*\\{([^}]*)\\}`, 'g'))].map((m) => m[1]);
+/**
+ * Regras do CSS com o seletor e o corpo. Um bloco dentro de `@media` também casa,
+ * porque o corpo de um at-rule contém chaves e não entra no padrão: o que sobra
+ * é a regra interna com o seletor dela.
+ */
+const semComentario = css.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const regras = [...semComentario.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+  seletor: m[1].trim(),
+  corpo: m[2],
+}));
+
+const seletores = (regra: string) => regra.split(',').map((s) => s.trim());
 
 const definicoes = css.match(/--texto-min:\s*([^;]+);/g) ?? [];
 assert.equal(definicoes.length, 1, 'o --texto-min tem de ser definido uma vez só');
 assert.match(definicoes[0], /--texto-min:\s*12px;/, 'o piso declarado é 12px');
 
-const declaracoes = [...css.matchAll(/font-size:\s*([^;}]+)[;}]/g)].map((m) => m[1].trim());
+let declaracoes = 0;
 const fora: string[] = [];
-for (const valor of declaracoes) {
-  const derivadoDeToken = /var\(--(texto-min|bpmn-texto)\)/.test(valor);
-  const excecao = Object.values(EXCECOES).includes(valor);
-  if (!derivadoDeToken && !excecao && !CORPOS.has(valor)) fora.push(valor);
+for (const { seletor, corpo } of regras) {
+  for (const encontrada of corpo.matchAll(/font-size:\s*([^;}]+)/g)) {
+    const valor = encontrada[1].trim();
+    declaracoes += 1;
+    if (/var\(--(texto-min|bpmn-texto)\)/.test(valor)) continue;
+    if (CORPOS.has(valor)) continue;
+    const excecaoDoPar = Object.entries(EXCECOES).some(
+      ([nome, esperado]) => esperado === valor && seletores(seletor).includes(nome),
+    );
+    if (excecaoDoPar) continue;
+    fora.push(`${seletor} { font-size: ${valor} }`);
+  }
 }
+
+const globais = (css.match(/font-size:\s*[^;}]+/g) ?? []).length;
+assert.equal(declaracoes, globais, `a varredura por bloco achou ${declaracoes} declarações e o CSS tem ${globais}`);
+
 assert.deepEqual(
   fora,
   [],
-  `corpo fora da lista fechada: ${[...new Set(fora)].join(', ')} — use um token ou declare o valor em CORPOS`,
+  `corpo fora da lista fechada: ${fora.join(' | ')} — use um token ou declare o valor em CORPOS`,
 );
 
 for (const valor of CORPOS) {
   assert.ok(parseFloat(valor) >= PISO, `CORPOS não pode listar ${valor}, abaixo do piso de ${PISO}px`);
 }
 
+/**
+ * A conferência reversa: cada exceção tem de continuar existindo no bloco dela.
+ * Sem isso, tirar a regra do CSS deixaria uma exceção fantasma autorizando o
+ * valor em outro lugar.
+ */
 for (const [seletor, valor] of Object.entries(EXCECOES)) {
   assert.ok(parseFloat(valor) < PISO, `${seletor} está em ${valor}, que não é exceção ao piso`);
-  const encontrados = blocos(seletor);
-  assert.ok(encontrados.length > 0, `a exceção ${seletor} desapareceu do CSS`);
-  for (const bloco of encontrados) {
+  const blocos = regras.filter((r) => seletores(r.seletor).includes(seletor));
+  assert.ok(blocos.length > 0, `a exceção ${seletor} desapareceu do CSS`);
+  for (const bloco of blocos) {
     assert.match(
-      bloco,
+      bloco.corpo,
       new RegExp(`font-size:\\s*${escapar(valor)};`),
       `${seletor} deixou de ser ${valor}; se a exceção acabou, tire-a de EXCECOES`,
     );
@@ -111,9 +148,9 @@ const corpoBpmn = css.match(/--bpmn-texto:\s*([\d.]+)px;/);
 assert.ok(corpoBpmn, 'o corpo do texto do BPMN precisa de token próprio');
 const corpo = Number(corpoBpmn[1]);
 
-const rolagem = /\.bpmn-rolagem svg\s*\{([^}]*)\}/.exec(css);
+const rolagem = regras.find((r) => r.seletor === '.bpmn-rolagem svg');
 assert.ok(rolagem, '.bpmn-rolagem svg é quem garante a largura mínima do diagrama');
-const minWidth = /min-width:\s*(\d+)px/.exec(rolagem[1]);
+const minWidth = /min-width:\s*(\d+)px/.exec(rolagem.corpo);
 assert.ok(minWidth, '.bpmn-rolagem svg precisa declarar min-width em px');
 
 const viewBox = /viewBox=\{`0 0 (\d+) \$\{altura\}`\}/.exec(fonteBpmn);
