@@ -383,7 +383,7 @@ export default function Metodologia() {
             y={20}
             w={136}
             h={52}
-            linhas={[t('API de dados abertos', 'Open data API'), 'e-SUS Sinan']}
+            linhas={[t('API de dados', 'Open data API'), 'e-SUS Sinan']}
             tipo="servico"
           />
           <Nota
@@ -397,12 +397,12 @@ export default function Metodologia() {
           />
 
           <Evento cx={124} cy={170} tipo="timer" rotulo={t('a cada hora', 'hourly')} />
-          <Tarefa x={206} y={143} linhas={[t('Ler 1 página', 'Read 1 page'), t('(1.000 registros)', '(1,000 records)')]} tipo="servico" />
+          <Tarefa x={206} y={143} w={156} linhas={[t('Ler 1 página', 'Read 1 page'), t('(1.000 registros)', '(1,000 records)')]} tipo="servico" />
           <Gateway cx={424} cy={170} rotulo={t('Residente no RJ?', 'Resides in RJ?')} rotuloAbaixo={false} />
           <Tarefa
             x={506}
             y={143}
-            linhas={[t('Agregar ao acumulado', 'Add to municipal'), t('do município', 'running total')]}
+            linhas={[t('Acumular no', 'Add to the'), t('município', 'municipal total')]}
             tipo="regra"
           />
           <Tarefa x={656} y={143} linhas={[t('Gravar série', 'Save series'), t('e progresso', 'and progress')]} tipo="dados" />
@@ -419,7 +419,7 @@ export default function Metodologia() {
 
           <Fluxo pontos={[[274, 72], [274, 143]]} tracejado />
           <Fluxo pontos={[[141, 170], [206, 170]]} />
-          <Fluxo pontos={[[342, 170], [403, 170]]} />
+          <Fluxo pontos={[[362, 170], [403, 170]]} />
           <Fluxo pontos={[[445, 170], [506, 170]]} rotulo={t('sim', 'yes')} rotuloEm={[475, 160]} />
           <Fluxo pontos={[[424, 191], [424, 235]]} rotulo={t('não', 'no')} rotuloEm={[447, 232]} />
           <Evento cx={424} cy={252} tipo="fim" rotulo={t('descartar', 'discard')} />
@@ -558,13 +558,14 @@ export default function Metodologia() {
             y={234}
             w={136}
             h={52}
-            linhas={[t('Modelo de linguagem', 'Language model'), t('devolve JSON', 'returns JSON')]}
+            linhas={[t('Modelo de IA', 'AI model'), t('devolve JSON', 'returns JSON')]}
             tipo="servico"
           />
           <Tarefa
             x={806}
+            w={160}
             y={155}
-            linhas={[t('Deduplicar por', 'Remove duplicates'), t('título e URL', 'by headline and URL')]}
+            linhas={[t('Deduplicar por', 'Deduplicate by'), t('título e URL', 'URL and title')]}
             tipo="dados"
           />
 
@@ -572,7 +573,7 @@ export default function Metodologia() {
             x={56}
             y={358}
             w={176}
-            linhas={[t('Regras determinísticas', 'Deterministic rules'), t('9 verificações', '9 checks')]}
+            linhas={[t('Regras fixas', 'Fixed rules'), t('9 verificações', '9 checks')]}
             tipo="regra"
           />
           <Gateway cx={302} cy={385} rotulo={t('Reprovada?', 'Rejected?')} rotuloAbaixo={false} />

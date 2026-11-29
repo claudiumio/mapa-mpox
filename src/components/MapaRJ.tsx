@@ -125,10 +125,56 @@ interface Caixa {
   y2: number;
 }
 
-/** Largura aproximada do texto em 11px/600, para reservar espaço antes de desenhar. */
-function larguraEstimada(texto: string, ativo: boolean): number {
-  const porCaractere = ativo ? 6.9 : 6.1;
-  return texto.length * porCaractere + (ativo ? 22 : 12);
+/**
+ * Medida real do rótulo, com a fonte e o preenchimento que o CSS aplica.
+ *
+ * A conta por caractere era calibrada para o texto de 11px e deixou de valer quando
+ * o rótulo subiu para os 12px do piso: nome que desenha mais largo que a caixa
+ * reservada encosta no vizinho. Uma sonda invisível dá a fonte, o espaçamento e o
+ * preenchimento uma vez por estado; o resto é measureText no canvas, que não força
+ * layout a cada nome.
+ */
+interface MedidaRotulo {
+  fonte: string;
+  espacamento: number;
+  preenchimento: number;
+  altura: number;
+}
+
+const medidasDoRotulo = new Map<boolean, MedidaRotulo>();
+let medidor: CanvasRenderingContext2D | null | undefined;
+
+function medirRotulo(ativo: boolean): MedidaRotulo {
+  const guardada = medidasDoRotulo.get(ativo);
+  if (guardada) return guardada;
+
+  const sonda = document.createElement('span');
+  sonda.className = ativo ? 'rotulo-municipio rotulo-ativo' : 'rotulo-municipio';
+  sonda.textContent = 'M';
+  sonda.style.position = 'absolute';
+  sonda.style.visibility = 'hidden';
+  sonda.style.pointerEvents = 'none';
+  document.body.appendChild(sonda);
+  const estilo = getComputedStyle(sonda);
+  const medida: MedidaRotulo = {
+    fonte: `${estilo.fontStyle} ${estilo.fontWeight} ${estilo.fontSize} ${estilo.fontFamily}`,
+    espacamento: estilo.letterSpacing === 'normal' ? 0 : parseFloat(estilo.letterSpacing),
+    preenchimento: parseFloat(estilo.paddingLeft) + parseFloat(estilo.paddingRight),
+    altura: Math.ceil(
+      parseFloat(estilo.lineHeight) + parseFloat(estilo.paddingTop) + parseFloat(estilo.paddingBottom),
+    ),
+  };
+  sonda.remove();
+  medidasDoRotulo.set(ativo, medida);
+  return medida;
+}
+
+function larguraDoRotulo(texto: string, ativo: boolean): number {
+  const medida = medirRotulo(ativo);
+  if (medidor === undefined) medidor = document.createElement('canvas').getContext('2d');
+  if (!medidor) return Math.ceil(texto.length * 7.2 + medida.preenchimento);
+  medidor.font = medida.fonte;
+  return Math.ceil(medidor.measureText(texto).width + medida.espacamento * texto.length + medida.preenchimento);
 }
 
 function colide(a: Caixa, b: Caixa): boolean {
@@ -179,6 +225,7 @@ function Rotulos({ pontos, zoom, selecionado, onSelect }: RotulosProps) {
       ? [...pontos.filter((p) => p.codigo === selecionado), ...base.slice(0, limite)]
       : base.slice(0, limite);
 
+    const tamanho = mapa.getSize();
     const aceitas: Caixa[] = [];
     const vistos = new Set<string>();
 
@@ -186,9 +233,17 @@ function Rotulos({ pontos, zoom, selecionado, onSelect }: RotulosProps) {
       if (vistos.has(ponto.codigo)) continue;
       const ativo = ponto.codigo === selecionado;
 
-      const largura = larguraEstimada(ponto.nome, ativo);
-      const altura = ativo ? 22 : 16;
-      const centro = mapa.project([ponto.lat, ponto.lng], zoom);
+      const largura = larguraDoRotulo(ponto.nome, ativo);
+      const altura = medirRotulo(ativo).altura;
+      const centro = mapa.latLngToContainerPoint(L.latLng(ponto.lat, ponto.lng));
+
+      // Rótulo que sai do container não é desenhado: meio nome na borda lê pior que
+      // nome nenhum, e o deslocamento lateral empurrava a caixa para fora do mapa.
+      const dentroDoMapa = (caixa: Caixa): boolean =>
+        caixa.x1 >= 0 &&
+        caixa.y1 >= 0 &&
+        caixa.x2 <= tamanho.x &&
+        caixa.y2 <= tamanho.y;
 
       let escolhido: { caixa: Caixa; dx: number; dy: number } | null = null;
       for (const [dx, dy] of DESLOCAMENTOS) {
@@ -198,22 +253,31 @@ function Rotulos({ pontos, zoom, selecionado, onSelect }: RotulosProps) {
           x2: centro.x + dx + largura / 2,
           y2: centro.y + dy + altura / 2,
         };
-        if (!aceitas.some((outra) => colide(caixa, outra))) {
+        if (dentroDoMapa(caixa) && !aceitas.some((outra) => colide(caixa, outra))) {
           escolhido = { caixa, dx, dy };
           break;
         }
       }
 
-      // O município em foco mantém o nome mesmo que encoste em outro.
+      // O município em foco mantém o nome mesmo que encoste em outro, mas a caixa
+      // é puxada para dentro do container em vez de vazar pela borda.
       if (!escolhido) {
         if (!ativo) continue;
-        const caixa: Caixa = {
-          x1: centro.x - largura / 2,
-          y1: centro.y - altura / 2,
-          x2: centro.x + largura / 2,
-          y2: centro.y + altura / 2,
+        const deslocar = (centroEixo: number, minimo: number, maximo: number, metade: number) => {
+          const menor = minimo + metade;
+          const maior = maximo - metade;
+          if (menor > maior) return minimo - centroEixo + metade;
+          return Math.min(Math.max(centroEixo, menor), maior) - centroEixo;
         };
-        escolhido = { caixa, dx: 0, dy: 0 };
+        const dx = deslocar(centro.x, 0, tamanho.x, largura / 2);
+        const dy = deslocar(centro.y, 0, tamanho.y, altura / 2);
+        const caixa: Caixa = {
+          x1: centro.x + dx - largura / 2,
+          y1: centro.y + dy - altura / 2,
+          x2: centro.x + dx + largura / 2,
+          y2: centro.y + dy + altura / 2,
+        };
+        escolhido = { caixa, dx, dy };
       }
 
       vistos.add(ponto.codigo);
