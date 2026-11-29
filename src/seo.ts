@@ -43,6 +43,16 @@ const POR_ROTA: Record<string, Meta> = {
     descricao:
       'Como o painel de mpox do Rio de Janeiro é feito: coleta dos microdados do e-SUS Sinan, processamento, fórmulas dos seis indicadores, controle de qualidade, modelos de IA e limitações.',
   },
+  '/termos': {
+    titulo: 'Termos de uso do Painel Mpox RJ',
+    descricao:
+      'Regras de uso do painel de mpox do Rio de Janeiro: de onde vem o número, o que o painel não é, o que pode ser feito com o dado, como apontar erro e como falar com o responsável.',
+  },
+  '/privacidade': {
+    titulo: 'Política de privacidade do Painel Mpox RJ',
+    descricao:
+      'O que o painel de mpox registra de quem visita, com que finalidade, por quanto tempo e como exercer seus direitos sob a LGPD.',
+  },
 };
 
 const POR_ROTA_EN: Record<string, Meta> = {
@@ -62,6 +72,16 @@ const POR_ROTA_EN: Record<string, Meta> = {
     titulo: 'Mpox dashboard methodology — data collection, calculations and auditing',
     descricao: 'How Rio de Janeiro’s mpox dashboard collects and processes e-SUS Sinan data, calculates indicators, and checks data quality.',
   },
+  '/termos': {
+    titulo: 'Mpox RJ Dashboard — terms of use',
+    descricao:
+      'Rules for using Rio de Janeiro’s mpox dashboard: where each figure comes from, what the dashboard is not, what may be done with the data, and how to report an error.',
+  },
+  '/privacidade': {
+    titulo: 'Mpox RJ Dashboard — privacy policy',
+    descricao:
+      'What Rio de Janeiro’s mpox dashboard records about visitors, for which purpose, for how long, and how to exercise your rights under the LGPD.',
+  },
 };
 
 function definirMeta(seletor: string, atributo: 'name' | 'property', chave: string, valor: string) {
@@ -76,12 +96,15 @@ function definirMeta(seletor: string, atributo: 'name' | 'property', chave: stri
 
 export function useMetaRota() {
   const { pathname } = useLocation();
+  // A barra final é opcional na URL, e /termos/ precisa cair na mesma entrada
+  // de /termos: sem normalizar, o título e o canonical viravam os da raiz.
+  const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, '') : '/';
   const { idioma } = useIdioma();
 
   useEffect(() => {
     const rotas = idioma === 'en' ? POR_ROTA_EN : POR_ROTA;
-    const meta = rotas[pathname] ?? rotas['/'];
-    const url = `${SITE}${pathname === '/' ? '/' : pathname}`;
+    const meta = rotas[caminho] ?? rotas['/'];
+    const url = `${SITE}${caminho}`;
 
     document.title = `${meta.titulo} | Aegle Labs`;
 

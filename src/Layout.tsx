@@ -8,10 +8,6 @@ interface Props {
   painel: Painel | null;
 }
 
-/** Endereços dos documentos legais, que moram no site institucional. */
-const TERMOS = 'https://aeglelabs.dev/termos/';
-const PRIVACIDADE = 'https://aeglelabs.dev/privacidade/';
-
 /**
  * Casca do site: cabeçalho com navegação, conteúdo da rota e rodapé institucional.
  * A navegação fica no topo porque o painel e as notícias são duas leituras do
@@ -104,12 +100,8 @@ export default function Layout({ painel }: Props) {
           <span>CNPJ 65.288.633/0001-92</span>
           <a href="mailto:claudioorjunior@gmail.com">claudioorjunior@gmail.com</a>
           <span className="rodape-legal-docs">
-            <a href={TERMOS} target="_blank" rel="noopener">
-              {t('Termos de uso', 'Terms of use')}
-            </a>
-            <a href={PRIVACIDADE} target="_blank" rel="noopener">
-              {t('Política de privacidade', 'Privacy policy')}
-            </a>
+            <NavLink to="/termos">{t('Termos de uso', 'Terms of use')}</NavLink>
+            <NavLink to="/privacidade">{t('Política de privacidade', 'Privacy policy')}</NavLink>
           </span>
         </p>
         <div className="creditos">
