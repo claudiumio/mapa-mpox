@@ -221,10 +221,10 @@ function EticoSemana({ x, y, payload }: { x?: number; y?: number; payload?: { va
   const [rotulo, ano] = String(payload?.value ?? '').split('\n');
   return (
     <g transform={`translate(${Number(x) || 0},${Number(y) || 0})`}>
-      <text x={0} y={0} dy={11} textAnchor="middle" fill="var(--tinta-2)" fontSize={11}>
+      <text x={0} y={0} dy={11} textAnchor="middle" fill="var(--tinta-2)" fontSize={12}>
         {rotulo}
       </text>
-      <text x={0} y={0} dy={24} textAnchor="middle" fill="var(--tinta-2)" fontSize={10}>
+      <text x={0} y={0} dy={24} textAnchor="middle" fill="var(--tinta-2)" fontSize={12}>
         {ano}
       </text>
     </g>
@@ -315,7 +315,7 @@ export function SerieTemporal({ painel, territorio }: { painel: Painel; territor
                   axisLine={{ stroke: '#eef0f2' }}
                 />
                 <YAxis
-                  tick={{ fill: 'var(--tinta-2)', fontSize: 11 }}
+                  tick={{ fill: 'var(--tinta-2)', fontSize: 12 }}
                   tickLine={false}
                   axisLine={false}
                   allowDecimals={false}

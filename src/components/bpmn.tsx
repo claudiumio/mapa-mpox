@@ -10,6 +10,17 @@
 
 import { createContext, useContext, useId } from 'react';
 
+/**
+ * Avanço de linha e corpo do texto dentro do viewBox de 1000 unidades.
+ *
+ * O diagrama nunca renderiza abaixo de 720px de largura, então a escala mínima
+ * é 0,72. O corpo de 16,7 unidades (--bpmn-texto em styles.css) dá os 12px do
+ * piso tipográfico na tela, e este avanço, 1,25 vez o corpo, mantém a entrelinha
+ * na mesma proporção — em 13 unidades o glifo de 12px encostava no da linha de
+ * baixo. Mudar um exige mudar o outro.
+ */
+const AVANCO = 21;
+
 const Marcador = createContext('ponta-fluxo');
 
 interface DiagramaProps {
@@ -89,7 +100,7 @@ export function Tarefa({
         <text
           key={i}
           x={x + w / 2}
-          y={centroY + (i - (linhas.length - 1) / 2) * 13 + 4}
+          y={centroY + (i - (linhas.length - 1) / 2) * AVANCO + 6}
           textAnchor="middle"
         >
           {linha}
@@ -200,9 +211,9 @@ export function Fluxo({
 export function Nota({ x, y, linhas }: { x: number; y: number; linhas: string[] }) {
   return (
     <g className="bpmn-nota">
-      <path d={`M ${x} ${y - 11} h -14 v ${linhas.length * 13 + 6} h 14`} />
+      <path d={`M ${x} ${y - AVANCO * 0.75} h -14 v ${(linhas.length - 1) * AVANCO + AVANCO * 1.15} h 14`} />
       {linhas.map((linha, i) => (
-        <text key={i} x={x} y={y + i * 13}>
+        <text key={i} x={x} y={y + i * AVANCO}>
           {linha}
         </text>
       ))}
