@@ -5,6 +5,8 @@ import Noticias from './paginas/Noticias';
 import PainelRJ from './paginas/PainelRJ';
 import Metodologia from './paginas/Metodologia';
 import Prevencao from './paginas/Prevencao';
+import Privacidade from './paginas/Privacidade';
+import Termos from './paginas/Termos';
 import { ProvedorPainel, usePainelStore } from './store';
 
 function Conteudo() {
@@ -32,6 +34,8 @@ function Conteudo() {
         />
         <Route path="/prevencao" element={<Prevencao />} />
         <Route path="/metodologia" element={<Metodologia />} />
+        <Route path="/termos" element={<Termos />} />
+        <Route path="/privacidade" element={<Privacidade />} />
       </Route>
     </Routes>
   );
