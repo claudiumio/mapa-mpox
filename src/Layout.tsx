@@ -8,6 +8,10 @@ interface Props {
   painel: Painel | null;
 }
 
+/** Endereços dos documentos legais, que moram no site institucional. */
+const TERMOS = 'https://aeglelabs.dev/termos/';
+const PRIVACIDADE = 'https://aeglelabs.dev/privacidade/';
+
 /**
  * Casca do site: cabeçalho com navegação, conteúdo da rota e rodapé institucional.
  * A navegação fica no topo porque o painel e as notícias são duas leituras do
@@ -95,6 +99,19 @@ export default function Layout({ painel }: Props) {
             )}
           </p>
         </div>
+        <p className="rodape-legal">
+          <span>65.288.633 CLAUDIO DE OLIVEIRA ROCHA JUNIOR</span>
+          <span>CNPJ 65.288.633/0001-92</span>
+          <a href="mailto:claudioorjunior@gmail.com">claudioorjunior@gmail.com</a>
+          <span className="rodape-legal-docs">
+            <a href={TERMOS} target="_blank" rel="noopener">
+              {t('Termos de uso', 'Terms of use')}
+            </a>
+            <a href={PRIVACIDADE} target="_blank" rel="noopener">
+              {t('Política de privacidade', 'Privacy policy')}
+            </a>
+          </span>
+        </p>
         <div className="creditos">
           <span>{t('Malha municipal: IBGE · Mapa base: OpenStreetMap', 'Municipal boundaries: IBGE · Base map: OpenStreetMap')}</span>
           <span className="desenvolvido">
