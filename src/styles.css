@@ -231,12 +231,13 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
 /* Marca, quatro links, o Apoie, a pílula de atualização e o seletor de idioma
-   somam 951px em linha. Abaixo disso a pílula sai: ela é a única peça da linha
-   que não é navegação, e o mesmo dado está em "Fontes e data" três linhas
-   adiante. Sem a pílula a linha ainda pede cerca de 811px, e o espaço que
-   sobra no tablet é menor que isso, então abaixo de 900px sai também o "e
-   boletins" do link de Notícias: cada rótulo volta a caber numa linha. */
-@media (max-width: 960px) {
+   não cabem numa linha abaixo de 980px: medido em passos de 10px, o rótulo de
+   Notícias quebra a partir de 979. Abaixo disso a pílula sai primeiro, porque é
+   a única peça da linha que não é navegação, e o mesmo dado está em "Fontes e
+   data" três linhas adiante. Sem a pílula o cabeçalho pede cerca de 810px, mais
+   do que sobra em parte do tablet, então abaixo de 900px sai também o "e
+   boletins" do link de Notícias e cada rótulo volta a caber numa linha. */
+@media (max-width: 979px) {
   .site-topo .pill-status { display: none; }
   .site-idioma { margin-left: auto; }
 }
