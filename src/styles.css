@@ -230,12 +230,19 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
-/* Marca, quatro links, a pílula de atualização e o seletor de idioma somam 842px
-   em linha. Abaixo disso a pílula sai: ela é a única peça da linha que não é
-   navegação, e o mesmo dado está em "Fontes e data" três linhas adiante. */
-@media (max-width: 899px) {
+/* Marca, quatro links, o Apoie, a pílula de atualização e o seletor de idioma
+   somam 951px em linha. Abaixo disso a pílula sai: ela é a única peça da linha
+   que não é navegação, e o mesmo dado está em "Fontes e data" três linhas
+   adiante. Sem a pílula a linha ainda pede cerca de 811px, e o espaço que
+   sobra no tablet é menor que isso, então abaixo de 900px sai também o "e
+   boletins" do link de Notícias: cada rótulo volta a caber numa linha. */
+@media (max-width: 960px) {
   .site-topo .pill-status { display: none; }
   .site-idioma { margin-left: auto; }
+}
+
+@media (max-width: 899px) {
+  .site-nav .nav-extra { display: none; }
 }
 
 .ponto {
@@ -1391,7 +1398,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
      do que um dedo acerta sem errar. Aqui cada link vira uma faixa de ~36 px. */
   .site-nav a { padding: 8px 0; }
   .site-marca { padding: 4px 0; }
-  .site-nav .nav-extra { display: none; }
   /* O cabecalho cresce em duas linhas no mobile; as ancoras precisam do valor real. */
   :root { --altura-topo: calc(104px + env(safe-area-inset-top, 0px)); }
   .pill-status { margin-left: auto; }
