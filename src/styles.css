@@ -127,7 +127,10 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   z-index: 100;
   display: flex;
   align-items: center;
-  gap: 26px;
+  /* O Apoie é o quinto item da linha e a casca trava em 1080px, então com 26px
+     de respiro a linha ficava 1px acima do limite em português e 6px em inglês,
+     e o rótulo de Notícias quebrava. A 20px sobram 23px e 18px. */
+  gap: 20px;
   min-height: var(--altura-topo);
   /* A margem negativa cancela o padding do .app inteiro — inclusive os insets —,
      então o cabeçalho pinta de borda a borda e a fita inferior não para antes do
@@ -189,7 +192,21 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   background: var(--acento);
 }
 
-.site-nav a:focus-visible, .site-marca:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+/* Fora da navegação de propósito: apoiar não é uma seção do painel, e um quinto
+   item em caixa alta não cabe na linha do mobile. */
+.site-apoie {
+  flex-shrink: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--acento);
+  text-decoration: none;
+}
+
+.site-nav a:focus-visible, .site-marca:focus-visible, .site-apoie:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
 .pill-status {
   display: inline-flex;
@@ -216,12 +233,38 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
-/* Marca, quatro links, a pílula de atualização e o seletor de idioma somam 842px
-   em linha. Abaixo disso a pílula sai: ela é a única peça da linha que não é
-   navegação, e o mesmo dado está em "Fontes e data" três linhas adiante. */
-@media (max-width: 899px) {
+/* Marca, quatro links, o Apoie, a pílula de atualização e o seletor de idioma
+   não cabem numa linha abaixo de 1023px. A pílula cresce com o tempo desde a
+   última atualização, e o texto mais comprido que ela produz é "atualizado
+   agora mesmo", logo depois de uma coleta (196px; "atualizado há 23 h" tem
+   151px), com a barra de rolagem comendo uns 15px de clientWidth: com a pílula
+   na linha, os rótulos quebram em 1022 e cabem em 1023. A pílula é a única peça
+   da linha que não é navegação, e o mesmo dado está em "Fontes e data" três
+   linhas adiante. Sem a pílula o cabeçalho pede cerca de 810px, mais do que
+   sobra em parte do tablet, então abaixo de 900px sai também o "e boletins" do
+   link de Notícias e cada rótulo volta a caber numa linha. */
+@media (max-width: 1022px) {
   .site-topo .pill-status { display: none; }
   .site-idioma { margin-left: auto; }
+}
+
+@media (max-width: 899px) {
+  .site-nav .nav-extra { display: none; }
+}
+
+/* O inglês escreve os mesmos rótulos mais compridos, e o texto mais comprido da
+   pílula é "updated 12 minutes ago" (188px; "updated 23 hours ago" tem 174px).
+   A casca trava em 1080px, então o corte tem de ser medido com esse texto: os
+   rótulos quebram em 1088 e cabem em 1089. E de 721 a 736 a linha do topo
+   estoura mesmo sem pílula, porque "Dashboard" e "News and bulletins" são mais
+   largos que "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa
+   e permanece no rodapé. */
+@media (max-width: 1088px) {
+  html:lang(en) .site-topo .pill-status { display: none; }
+}
+
+@media (min-width: 721px) and (max-width: 736px) {
+  html:lang(en) .site-topo .site-apoie { display: none; }
 }
 
 .ponto {
@@ -1377,7 +1420,6 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
      do que um dedo acerta sem errar. Aqui cada link vira uma faixa de ~36 px. */
   .site-nav a { padding: 8px 0; }
   .site-marca { padding: 4px 0; }
-  .site-nav .nav-extra { display: none; }
   /* O cabecalho cresce em duas linhas no mobile; as ancoras precisam do valor real. */
   :root { --altura-topo: calc(104px + env(safe-area-inset-top, 0px)); }
   .pill-status { margin-left: auto; }
@@ -2224,6 +2266,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 @media (hover: hover) and (pointer: fine) {
   .site-nav a:hover { color: var(--tinta); }
+  .site-apoie:hover { color: #6f241b; }
   .faixa-foco button:hover { background: var(--acento); color: #fff; }
   .mapa-container .leaflet-bar a:hover { background: #fff; }
   .filtros-resultado button:hover { background: var(--acento); color: #fff; }
