@@ -127,7 +127,10 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   z-index: 100;
   display: flex;
   align-items: center;
-  gap: 26px;
+  /* O Apoie é o quinto item da linha e a casca trava em 1080px, então com 26px
+     de respiro a linha ficava 1px acima do limite em português e 6px em inglês,
+     e o rótulo de Notícias quebrava. A 20px sobram 23px e 18px. */
+  gap: 20px;
   min-height: var(--altura-topo);
   /* A margem negativa cancela o padding do .app inteiro — inclusive os insets —,
      então o cabeçalho pinta de borda a borda e a fita inferior não para antes do
@@ -231,9 +234,11 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
 /* Marca, quatro links, o Apoie, a pílula de atualização e o seletor de idioma
-   não cabem numa linha abaixo de 980px: medido em passos de 10px, o rótulo de
-   Notícias quebra a partir de 979. Abaixo disso a pílula sai primeiro, porque é
-   a única peça da linha que não é navegação, e o mesmo dado está em "Fontes e
+   não cabem numa linha abaixo de 980px. A pílula cresce com o tempo desde a
+   última atualização ("atualizado há 23 h" é o pior caso) e a barra de rolagem
+   come uns 15px de clientWidth, então o corte vale para a janela inteira: com
+   a pílula na linha, os rótulos quebram em 975 e cabem em 980. A pílula é a
+   única peça da linha que não é navegação, e o mesmo dado está em "Fontes e
    data" três linhas adiante. Sem a pílula o cabeçalho pede cerca de 810px, mais
    do que sobra em parte do tablet, então abaixo de 900px sai também o "e
    boletins" do link de Notícias e cada rótulo volta a caber numa linha. */
@@ -246,19 +251,18 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .site-nav .nav-extra { display: none; }
 }
 
-/* O inglês escreve os mesmos rótulos mais compridos. Os cortes são medidos com
-   e sem barra de rolagem: o @media casa com innerWidth e a barra come uns 15px
-   de clientWidth, então o corte tem de valer para a janela inteira. Com a
-   pílula na linha, "News and bulletins" quebra antes de 1086, então a pílula
-   sai em inglês até 1085. E de 721 a 753 a linha do topo estoura mesmo sem
-   pílula, porque "Dashboard" e "News and bulletins" são mais largos que
-   "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa e
-   permanece no rodapé. */
-@media (max-width: 1085px) {
+/* O inglês escreve os mesmos rótulos mais compridos. A casca trava em 1080px e
+   a linha pede 6px a mais que isso com a pílula na linha ("updated 23 hours
+   ago"), então nenhum corte largo resolveria: os rótulos quebram em 1075 e
+   cabem em 1076, e o corte medido é esse. E de 721 a 736 a linha do topo
+   estoura mesmo sem pílula, porque "Dashboard" e "News and bulletins" são mais
+   largos que "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa
+   e permanece no rodapé. */
+@media (max-width: 1075px) {
   html:lang(en) .site-topo .pill-status { display: none; }
 }
 
-@media (min-width: 721px) and (max-width: 753px) {
+@media (min-width: 721px) and (max-width: 736px) {
   html:lang(en) .site-topo .site-apoie { display: none; }
 }
 
