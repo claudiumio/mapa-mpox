@@ -234,15 +234,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .site-idioma:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
 /* Marca, quatro links, o Apoie, a pílula de atualização e o seletor de idioma
-   não cabem numa linha abaixo de 980px. A pílula cresce com o tempo desde a
-   última atualização ("atualizado há 23 h" é o pior caso) e a barra de rolagem
-   come uns 15px de clientWidth, então o corte vale para a janela inteira: com
-   a pílula na linha, os rótulos quebram em 975 e cabem em 980. A pílula é a
-   única peça da linha que não é navegação, e o mesmo dado está em "Fontes e
-   data" três linhas adiante. Sem a pílula o cabeçalho pede cerca de 810px, mais
-   do que sobra em parte do tablet, então abaixo de 900px sai também o "e
-   boletins" do link de Notícias e cada rótulo volta a caber numa linha. */
-@media (max-width: 979px) {
+   não cabem numa linha abaixo de 1023px. A pílula cresce com o tempo desde a
+   última atualização, e o texto mais comprido que ela produz é "atualizado
+   agora mesmo", logo depois de uma coleta (196px; "atualizado há 23 h" tem
+   151px), com a barra de rolagem comendo uns 15px de clientWidth: com a pílula
+   na linha, os rótulos quebram em 1022 e cabem em 1023. A pílula é a única peça
+   da linha que não é navegação, e o mesmo dado está em "Fontes e data" três
+   linhas adiante. Sem a pílula o cabeçalho pede cerca de 810px, mais do que
+   sobra em parte do tablet, então abaixo de 900px sai também o "e boletins" do
+   link de Notícias e cada rótulo volta a caber numa linha. */
+@media (max-width: 1022px) {
   .site-topo .pill-status { display: none; }
   .site-idioma { margin-left: auto; }
 }
@@ -251,14 +252,14 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .site-nav .nav-extra { display: none; }
 }
 
-/* O inglês escreve os mesmos rótulos mais compridos. A casca trava em 1080px e
-   a linha pede 6px a mais que isso com a pílula na linha ("updated 23 hours
-   ago"), então nenhum corte largo resolveria: os rótulos quebram em 1075 e
-   cabem em 1076, e o corte medido é esse. E de 721 a 736 a linha do topo
+/* O inglês escreve os mesmos rótulos mais compridos, e o texto mais comprido da
+   pílula é "updated 12 minutes ago" (188px; "updated 23 hours ago" tem 174px).
+   A casca trava em 1080px, então o corte tem de ser medido com esse texto: os
+   rótulos quebram em 1088 e cabem em 1089. E de 721 a 736 a linha do topo
    estoura mesmo sem pílula, porque "Dashboard" e "News and bulletins" são mais
    largos que "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa
    e permanece no rodapé. */
-@media (max-width: 1075px) {
+@media (max-width: 1088px) {
   html:lang(en) .site-topo .pill-status { display: none; }
 }
 
