@@ -246,17 +246,19 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   .site-nav .nav-extra { display: none; }
 }
 
-/* O inglês escreve os mesmos rótulos mais compridos. Medido em passos de 10px:
-   com a pílula na linha, "News and bulletins" quebra a partir de 1039, então a
-   pílula sai antes em inglês. E entre 721 e 739 a linha do topo estoura 18px
-   mesmo sem pílula, porque "Dashboard" e "News and bulletins" são mais largos
-   que "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa e
+/* O inglês escreve os mesmos rótulos mais compridos. Os cortes são medidos com
+   e sem barra de rolagem: o @media casa com innerWidth e a barra come uns 15px
+   de clientWidth, então o corte tem de valer para a janela inteira. Com a
+   pílula na linha, "News and bulletins" quebra antes de 1086, então a pílula
+   sai em inglês até 1085. E de 721 a 753 a linha do topo estoura mesmo sem
+   pílula, porque "Dashboard" e "News and bulletins" são mais largos que
+   "Painel" e "Notícias e boletins": o Apoie sai do topo nessa faixa e
    permanece no rodapé. */
-@media (max-width: 1039px) {
+@media (max-width: 1085px) {
   html:lang(en) .site-topo .pill-status { display: none; }
 }
 
-@media (min-width: 721px) and (max-width: 739px) {
+@media (min-width: 721px) and (max-width: 753px) {
   html:lang(en) .site-topo .site-apoie { display: none; }
 }
 
