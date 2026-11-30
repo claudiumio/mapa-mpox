@@ -189,7 +189,21 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   background: var(--acento);
 }
 
-.site-nav a:focus-visible, .site-marca:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
+/* Fora da navegação de propósito: apoiar não é uma seção do painel, e um quinto
+   item em caixa alta não cabe na linha do mobile. */
+.site-apoie {
+  flex-shrink: 0;
+  padding: 4px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--acento);
+  text-decoration: none;
+}
+
+.site-nav a:focus-visible, .site-marca:focus-visible, .site-apoie:focus-visible { outline: 2px solid var(--acento); outline-offset: 3px; }
 
 .pill-status {
   display: inline-flex;
@@ -2224,6 +2238,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 
 @media (hover: hover) and (pointer: fine) {
   .site-nav a:hover { color: var(--tinta); }
+  .site-apoie:hover { color: #6f241b; }
   .faixa-foco button:hover { background: var(--acento); color: #fff; }
   .mapa-container .leaflet-bar a:hover { background: #fff; }
   .filtros-resultado button:hover { background: var(--acento); color: #fff; }

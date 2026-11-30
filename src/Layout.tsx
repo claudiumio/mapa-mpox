@@ -56,6 +56,16 @@ export default function Layout({ painel }: Props) {
           </NavLink>
         </nav>
 
+        <a
+          className="site-apoie"
+          href="https://aeglelabs.dev/#apoiar"
+          target="_blank"
+          rel="noopener"
+          aria-label={t('Apoie o projeto, no site da Aegle Labs', 'Support the project on the Aegle Labs site')}
+        >
+          {t('Apoie', 'Support')}
+        </a>
+
         <div className="pill-status" title={t('Última atualização dos dados', 'Last data update')}>
           <span className="ponto" />
           <span>
