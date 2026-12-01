@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { formatarData } from '../format';
 import { useIdioma } from '../idioma';
-import { limparTituloAgregador, trechoUtil } from '../texto';
+import { limparTituloAgregador, trechoUtil, urlExterna } from '../texto';
 import type { Ocorrencia, Painel } from '../types';
 
 interface Props {
@@ -46,6 +46,9 @@ export default function Noticias({ painel, carregando, erro }: Props) {
   }, [ocorrencias, tipo, municipio, busca]);
 
   const selecionada = filtradas.find((o) => o.id === selecionadaId) ?? null;
+  // Sem link http(s) a matéria fica sem o botão de fonte, em vez de levar um
+  // esquema arbitrário do feed para dentro da página.
+  const fonte = urlExterna(selecionada?.url);
 
   // No layout estreito o detalhe aparece acima da lista. Sem rolar até ele, quem
   // clica num item lá embaixo não vê nada acontecer.
@@ -244,12 +247,14 @@ export default function Noticias({ painel, carregando, erro }: Props) {
                 </p>
               )}
 
-              <a className="botao-fonte" href={selecionada.url} target="_blank" rel="noreferrer">
-                {t('Abrir na fonte', 'Open original source')}
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M7 17 17 7M9 7h8v8" />
-                </svg>
-              </a>
+              {fonte && (
+                <a className="botao-fonte" href={fonte} target="_blank" rel="noreferrer">
+                  {t('Abrir na fonte', 'Open original source')}
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                    <path d="M7 17 17 7M9 7h8v8" />
+                  </svg>
+                </a>
+              )}
 
               <p className="noticia-aviso">
                 {t(
