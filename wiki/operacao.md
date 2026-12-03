@@ -111,11 +111,14 @@ nulo. Nesse caso a checagem 4 mede o frescor pelo `iniciada_em` ("rodada em anda
 checagem 8 sai como `PULADO`, porque os contadores de fonte só são gravados no fim. Uma rodada que
 fica aberta além do limite continua crítica: é aí que ela está travada de verdade.
 
-**5. ses-rj.** O cron é `37 */3`. Dois erros, dois significados: `Painel SES-RJ não desenhou …` é
-render incompleto (o Shiny desenha por socket), já repetido três vezes em sessão nova antes de sair;
-`Layout do painel SES-RJ sem #…` é elemento que não existe mais, e aí o HTML mudou de verdade — o
-extrator recusa a leitura em vez de adivinhar o número. Nos dois casos a última publicação válida
-continua no D1. Veja `sesRj.decisao` no payload.
+**5. ses-rj.** O cron é `37 */3`. Três erros, três significados. `Painel SES-RJ não desenhou …` é
+render incompleto (o Shiny desenha por socket), já repetido três vezes em sessão nova antes de sair.
+`Sessão do painel SES-RJ caiu antes de desenhar e o socket do Shiny não voltou` é a queda do socket:
+`$allowReconnect` é falso neste painel, então o cliente zera `$socket` no `onclose` e não recria
+sozinho — a rodada chama `reconnect()` até três vezes antes de desistir, e cada queda recuperada
+custa segundos em vez do prazo inteiro. `Layout do painel SES-RJ sem #…` é elemento que não existe
+mais, e aí o HTML mudou de verdade — o extrator recusa a leitura em vez de adivinhar o número. Nos
+três casos a última publicação válida continua no D1. Veja `sesRj.decisao` no payload.
 
 A linha mede **duas** idades, e a diferença importa: `SES-RJ conferida … h atrás` é a última
 conferência bem-sucedida (`ses_rj_publicacao.conferido_em`), e `retrato da fonte de …` é a data que
