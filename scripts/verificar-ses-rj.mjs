@@ -332,6 +332,11 @@ console.log('OK: sessão do Shiny caída antes de desenhar é reconectada, e lay
 
 const { sondagemSesRj } = await import('../worker/ses-rj.ts');
 
+// O erro de transporte é reconhecido pelo nome e pelo texto, e o de conteúdo não é.
+const quedaDoTransporte = Object.assign(new Error('Connection closed.'), {
+  name: 'ConnectionClosedError',
+});
+
 // Espelho 1: probe que falha não vira pronto. Nenhuma das formas de não-leitura
 // pode resultar em estado lido, e portanto nenhuma pode chegar a `pronto`.
 for (const semLeitura of [null, undefined, '', false, 0, '{"semElemento":', '"texto"', '[]', '{}', '{"semValor":[]}']) {
@@ -351,14 +356,29 @@ assert.equal(leituraBoa.tipo, 'lido', 'o retrato completo é leitura');
 assert.equal(etapaDoPainel(leituraBoa.estado), 'pronto', 'o retrato completo é pronto');
 
 // Ponta a ponta: a página que não responde faz a rodada falhar, em vez de passar em
-// branco. Este é o caminho que o Revisor pediu para fechar.
-const semResposta = { evaluate: async () => { throw new Error('Execution context was destroyed.'); } };
+// branco. Este é o caminho que o Revisor pediu para fechar. A página devolve texto
+// sem retrato, sem erro nenhum — é o caso que ainda espera o prazo.
+const semResposta = { evaluate: async () => null };
 const comecoMudo = Date.now();
 await assert.rejects(
   () => esperarPainel(semResposta, 1_200),
   /não respondeu à sondagem em 1\.2 s; sem leitura não há como afirmar/,
 );
 assert.ok(Date.now() - comecoMudo < 5_000, 'falhou depressa, sem esperar o prazo de 30 s de produção');
+
+// O outro lado da leitura vazia: quando a sondagem falha porque o transporte fechou,
+// não há o que esperar — a sessão se foi. Medido antes: essa página queimava 60 s de
+// prazo e só então falhava, e a nova tentativa abria em cima de sessão morta.
+const comTransporteMorto = { evaluate: async () => { throw quedaDoTransporte; } };
+const comecoMorto = Date.now();
+await assert.rejects(
+  () => esperarPainel(comTransporteMorto, 30_000),
+  /Sessão do navegador caiu antes de desenhar o painel SES-RJ: Connection closed\./,
+);
+assert.ok(
+  Date.now() - comecoMorto < 5_000,
+  `falhou em ${Date.now() - comecoMorto}ms, sem gastar o prazo de 30 s numa sessão morta`,
+);
 
 // Ponta a ponta do outro lado: a mesma página, com o retrato certo, sai pronta na
 // primeira sondagem. Sem isso, o conserto poderia passar o espelho 1 e quebrar o caso bom.
@@ -384,3 +404,78 @@ await assert.rejects(
 );
 
 console.log('OK: probe que falha não vira pronto, probe com o retrato certo vira pronto, treemap ausente não passa, e caido com retry segue preservado');
+
+// A sessão do navegador que morre não pode matar a nova tentativa.
+//
+// Em 03:37 e 04:00 UTC as linhas de `execucoes` gravaram `etapa: coleta`,
+// `mensagem: Connection closed.`, 71 s. Medido: `navegador.newPage` num transporte
+// fechado devolve `ConnectionClosedError` com exatamente esse texto, e o navegador
+// nascia uma vez só, fora do laço. A tentativa 1 queimava os 60 s de espera, a
+// pausa de 4 s corria e a tentativa 2 estourava no `newPage` da sessão morta — 71 s
+// contados, nenhuma segunda chance. Agora cada tentativa abre a própria sessão.
+
+const { sessaoMorreu, coletarSesRj } = await import('../worker/ses-rj.ts');
+
+assert.equal(sessaoMorreu(quedaDoTransporte), true, 'ConnectionClosedError é sessão morta');
+assert.equal(sessaoMorreu(new Error('Connection closed.')), true, 'o texto cru também é');
+assert.equal(sessaoMorreu(new Error('Target closed')), true, 'alvo fechado também é');
+assert.equal(sessaoMorreu(new Error('Layout do painel SES-RJ sem #gg1; a coleta recusa')), false);
+assert.equal(sessaoMorreu(new Error('Painel SES-RJ não publica o ano 2027')), false);
+assert.equal(sessaoMorreu('Connection closed.'), false, 'texto solto não é erro');
+
+function navegadorFalso({ aoAbrirPagina }) {
+  return {
+    async newPage() {
+      return aoAbrirPagina();
+    },
+    async close() {},
+  };
+}
+
+function paginaDeLayout() {
+  return {
+    ...paginaShiny({ elementos: false }),
+    async goto() {},
+    async close() {},
+    async waitForFunction() {
+      return true;
+    },
+  };
+}
+
+// Sessão morta na primeira tentativa, página viva na segunda: a rodada repete numa
+// sessão nova em vez de estourar. O layout ausente da segunda tentativa sobe na
+// hora, que é a regra que não pode afrouxar.
+const aberturas = [];
+const duasSessoes = async () => {
+  aberturas.push(aberturas.length + 1);
+  if (aberturas.length === 1) {
+    return navegadorFalso({
+      aoAbrirPagina: () => {
+        throw quedaDoTransporte;
+      },
+    });
+  }
+  return navegadorFalso({ aoAbrirPagina: paginaDeLayout });
+};
+await assert.rejects(() => coletarSesRj(null, 2026, duasSessoes), /Layout do painel SES-RJ sem/);
+assert.equal(aberturas.length, 2, 'a segunda tentativa abriu sessão nova depois da queda');
+
+// Sessão que morre sempre: três sessões abertas, e o que sobe é a classificação da
+// queda, não o `Connection closed.` cru que a produção gravou.
+const sempreMortas = [];
+await assert.rejects(
+  () =>
+    coletarSesRj(null, 2026, async () => {
+      sempreMortas.push(sempreMortas.length + 1);
+      return navegadorFalso({
+        aoAbrirPagina: () => {
+          throw quedaDoTransporte;
+        },
+      });
+    }),
+  /Sessão do navegador caiu durante a coleta da SES-RJ: Connection closed\./,
+);
+assert.equal(sempreMortas.length, 3, 'parou no teto de tentativas, sem laço');
+
+console.log('OK: sessão do navegador morta é classificada e a nova tentativa abre sessão nova; layout continua subindo na hora');
