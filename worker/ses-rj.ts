@@ -103,25 +103,64 @@ export async function coletarSesRj(browser: Fetcher, ano: number): Promise<Retra
   }
 }
 
-async function esperarPainel(pagina: Page): Promise<void> {
-  try {
-    await pagina.waitForFunction(painelCarregado, { timeout: ESPERA_CARGA_MS });
-  } catch {
-    const { semElemento, semValor } = await pagina
-      .evaluate(diagnosticoDaCarga)
-      .catch(() => ({ semElemento: [], semValor: [] }));
+interface EstadoPainelSesRj {
+  semElemento: string[];
+  semValor: string[];
+  /** O app do Shiny existe, o socket sumiu e o overlay de desconexão está na tela. */
+  socketCaido: boolean;
+}
 
-    // Elemento que não existe é outra coisa: o layout mudou, e repetir só gastaria
-    // três minutos de espera para chegar ao mesmo lugar.
-    if (semElemento.length > 0) {
-      throw new Error(
-        `Layout do painel SES-RJ sem ${semElemento.join(', ')}; a coleta recusa a leitura em vez de adivinhar o número.`,
-      );
-    }
-    throw new PainelIncompleto(
-      `Painel SES-RJ não desenhou ${semValor.join(', ') || 'os blocos de total'} em ${ESPERA_CARGA_MS / 1000} s.`,
-    );
+/** Decide, a partir de uma sondagem, se vale continuar esperando, reanimar ou desistir. */
+export function etapaDoPainel(estado: EstadoPainelSesRj): 'pronto' | 'caido' | 'aguardando' {
+  if (estado.semElemento.length === 0 && estado.semValor.length === 0) return 'pronto';
+  return estado.socketCaido ? 'caido' : 'aguardando';
+}
+
+/**
+ * Uma sondagem custa um ida e volta ao navegador; 400 ms é mais fino que o intervalo
+ * em que o Shiny troca de estado depois do `load`.
+ */
+const INTERVALO_SONDAGEM_MS = 400;
+
+/** Três reanimações cobrem a queda repetida sem transformar a espera em laço infinito. */
+const REANIMACOES_POR_PAGINA = 3;
+
+/**
+ * O que uma sondagem rendeu. Leitura que falhou não é leitura, e o tipo carrega a
+ * diferença: sem esta separação a página que não responde virava "tudo desenhado",
+ * que é o mesmo erro do socket morto, ausência de evidência lida como prova.
+ */
+type SondagemSesRj =
+  | { tipo: 'lido'; estado: EstadoPainelSesRj }
+  | { tipo: 'sem-leitura' };
+
+/** Traduz o retorno do navegador. Texto que não é o retrato esperado não conta como leitura. */
+export function sondagemSesRj(lido: unknown): SondagemSesRj {
+  if (typeof lido !== 'string') return { tipo: 'sem-leitura' };
+
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(lido);
+  } catch {
+    return { tipo: 'sem-leitura' };
   }
+  if (typeof bruto !== 'object' || bruto === null) return { tipo: 'sem-leitura' };
+
+  const { semElemento, semValor, socketCaido } = bruto as Partial<EstadoPainelSesRj>;
+  if (!Array.isArray(semElemento) || !Array.isArray(semValor)) return { tipo: 'sem-leitura' };
+  return {
+    tipo: 'lido',
+    estado: {
+      semElemento: semElemento.map(String),
+      semValor: semValor.map(String),
+      socketCaido: socketCaido === true,
+    },
+  };
+}
+
+async function sondarPainel(pagina: Page): Promise<SondagemSesRj> {
+  const lido = await pagina.evaluate(estadoDoPainel).catch(() => null);
+  return sondagemSesRj(lido);
 }
 
 export async function coletarDaPagina(pagina: Page, ano: number): Promise<RetratoSesRj> {
@@ -229,6 +268,61 @@ export async function planilhaParaMunicipios(base64: string): Promise<MunicipioS
     });
   }
   return municipios;
+}
+
+export async function esperarPainel(
+  pagina: Page,
+  esperaMs = ESPERA_CARGA_MS,
+): Promise<void> {
+  const prazo = Date.now() + esperaMs;
+  let reanimacoes = 0;
+  // Última leitura boa. Sondagem que falha não substitui o que já foi lido nem vira pronto.
+  let ultima: EstadoPainelSesRj | null = null;
+
+  for (;;) {
+    const sondagem = await sondarPainel(pagina);
+
+    if (sondagem.tipo === 'lido') {
+      const etapa = etapaDoPainel(sondagem.estado);
+      if (etapa === 'pronto') return;
+      ultima = sondagem.estado;
+
+      if (etapa === 'caido') {
+        if (reanimacoes >= REANIMACOES_POR_PAGINA) break;
+        const reanimou = await pagina.evaluate(reanimarPainel).catch(() => false);
+        if (!reanimou) break;
+        reanimacoes += 1;
+        console.warn(
+          `[ses-rj] a sessão do painel caiu antes de desenhar; reconectada (${reanimacoes}/${REANIMACOES_POR_PAGINA})`,
+        );
+        continue;
+      }
+    }
+
+    if (Date.now() >= prazo) break;
+    await new Promise((r) => setTimeout(r, INTERVALO_SONDAGEM_MS));
+  }
+
+  if (ultima === null) {
+    throw new PainelIncompleto(
+      `Painel SES-RJ não respondeu à sondagem em ${esperaMs / 1000} s; sem leitura não há como afirmar que os totais desenharam.`,
+    );
+  }
+  // Elemento que não existe é outra coisa: o layout mudou, e repetir só gastaria
+  // três minutos de espera para chegar ao mesmo lugar.
+  if (ultima.semElemento.length > 0) {
+    throw new Error(
+      `Layout do painel SES-RJ sem ${ultima.semElemento.join(', ')}; a coleta recusa a leitura em vez de adivinhar o número.`,
+    );
+  }
+  if (ultima.socketCaido) {
+    throw new PainelIncompleto(
+      `Sessão do painel SES-RJ caiu antes de desenhar e o socket do Shiny não voltou em ${esperaMs / 1000} s.`,
+    );
+  }
+  throw new PainelIncompleto(
+    `Painel SES-RJ não desenhou ${ultima.semValor.join(', ') || 'os blocos de total'} em ${esperaMs / 1000} s.`,
+  );
 }
 
 async function municipiosDaPlanilha(
@@ -468,11 +562,19 @@ function dataDeAtualizacao(texto: string | null): string {
 // fechar sobre nada do módulo.
 
 /**
- * Separa as duas falhas que o tempo esgotado não distingue: elemento que não existe
- * (layout mudou) e elemento que existe sem valor desenhado (o Shiny ainda não
- * terminou). Só a segunda merece nova tentativa.
+ * Retrato de um instante da página, o que a espera precisa para decidir.
+ *
+ * Separa o que o tempo esgotado sozinho não distingue: elemento que não existe
+ * (layout mudou), elemento que existe sem valor desenhado (o Shiny ainda não
+ * terminou) e a sessão que caiu de vez. O overlay `#shiny-disconnected-overlay` é
+ * o marcador nativo da queda. Ele só nasce no `onDisconnected` do cliente, depois
+ * de um socket ter existido, então não confunde com a página recém-aberta.
  */
-function diagnosticoDaCarga(): { semElemento: string[]; semValor: string[] } {
+function estadoDoPainel(): string {
+  const janela = window as unknown as {
+    echarts?: { getInstanceByDom: (el: Element | null) => unknown };
+    Shiny?: { shinyapp?: { $socket?: unknown } };
+  };
   const ids = [
     'casos_confirmados',
     'casos_notificados',
@@ -488,31 +590,34 @@ function diagnosticoDaCarga(): { semElemento: string[]; semValor: string[] } {
     if (!elemento) semElemento.push('#' + id);
     else if (!/\d/.test(elemento.textContent ?? '')) semValor.push('#' + id);
   }
-  const janela = window as unknown as { echarts?: { getInstanceByDom: (el: Element | null) => unknown } };
-  for (const id of ['gg1', 'gg3', 'gg4', 'gg_sint']) {
+  // A lista é a mesma que `lerPainel` lê: gráfico que entra no retrato precisa estar
+  // desenhado antes da leitura, ou o indicador sai vazio sem que ninguém saiba.
+  for (const id of ['gg1', 'gg3', 'gg4', 'gg_sint', 'treemap']) {
     const elemento = document.getElementById(id);
     if (!elemento) semElemento.push('#' + id);
     else if (!janela.echarts?.getInstanceByDom(elemento)) semValor.push('#' + id);
   }
-  return { semElemento, semValor };
+  const app = janela.Shiny?.shinyapp;
+  const socketCaido =
+    Boolean(app) && !app?.$socket && Boolean(document.querySelector('#shiny-disconnected-overlay'));
+  return JSON.stringify({ semElemento, semValor, socketCaido });
 }
 
-function painelCarregado(): boolean {
-  const ids = [
-    'casos_confirmados',
-    'casos_notificados',
-    'casos_descartados',
-    'casos_provaveis',
-    'casos_em_investigacao',
-    'obitos',
-  ];
-  if (!ids.every((id) => /\d/.test(document.getElementById(id)?.textContent ?? ''))) return false;
+/**
+ * Devolve a página ao estado de espera depois da queda do socket.
+ *
+ * `reconnect()` cria um socket novo no mesmo documento. A página não reconecta
+ * sozinha porque `$allowReconnect` é falso neste painel, então sem esta chamada o
+ * socket zerado nunca volta e os totais nunca desenham.
+ */
+function reanimarPainel(): boolean {
   const janela = window as unknown as {
-    echarts?: { getInstanceByDom: (el: Element | null) => unknown };
+    Shiny?: { shinyapp?: { $socket?: unknown; reconnect?: () => void } };
   };
-  return ['gg1', 'gg3', 'gg4', 'gg_sint'].every((id) =>
-    Boolean(janela.echarts?.getInstanceByDom(document.getElementById(id))),
-  );
+  const app = janela.Shiny?.shinyapp;
+  if (!app?.reconnect || app.$socket) return false;
+  app.reconnect();
+  return true;
 }
 
 function trocarAno(ano: string): boolean {

@@ -174,3 +174,213 @@ assert.equal(
 );
 assert.deepEqual(decisaoDeNovaTentativa(new Date('2026-11-27T04:00:00Z'), []), false);
 bancoDaConferencia.close();
+
+// A sessão do Shiny que cai antes de desenhar.
+//
+// Em 03/12/2026 o painel das 16:00 UTC abriu e ficou sem valores. Reproduzido no
+// site: `Shiny.app.onclose` chama `$removeSocket()`, que zera `$socket`, e
+// `isConnected()` é só `!!this.$socket`. Como `$allowReconnect` é falso neste
+// painel, o cliente não recria o socket, e `painelCarregado` nunca fica verdadeiro.
+// Medido a cada 250 ms, o socket ficou zerado dos 5 s aos 90 s. A espera de 60 s
+// queimava a rodada por um estado que não podia chegar.
+//
+// A página falsa abaixo segue o contrato do cliente de verdade: o app nasce com
+// socket, o socket morre no `onclose` com o overlay na tela, e `reconnect()` abre
+// um socket novo que passa a entregar os números. As funções de página são as de
+// produção, chamadas com um DOM falso.
+
+const { etapaDoPainel, esperarPainel } = await import('../worker/ses-rj.ts');
+
+const IDS_SES_RJ = [
+  'casos_confirmados', 'casos_notificados', 'casos_descartados',
+  'casos_provaveis', 'casos_em_investigacao', 'obitos',
+];
+const GRAFICOS_SES_RJ = ['gg1', 'gg3', 'gg4', 'gg_sint', 'treemap'];
+
+function paginaShiny({ morreDepois = null, reconecta = true, elementos = true, semTreemap = false }) {
+  let sondagens = 0;
+  let socket = {};
+  let reanimacoes = 0;
+  let caiu = false;
+  const corpo = { overlay: false, valores: {}, graficos: false };
+  const documento = {
+    getElementById: (id) => {
+      if (!elementos) return null;
+      if (IDS_SES_RJ.includes(id)) return { id, textContent: corpo.valores[id] ?? '' };
+      if (GRAFICOS_SES_RJ.includes(id)) return { id };
+      return null;
+    },
+    querySelector: (seletor) =>
+      seletor === '#shiny-disconnected-overlay' && corpo.overlay ? { id: 'overlay' } : null,
+  };
+  const app = {
+    get $socket() {
+      return socket;
+    },
+    reconnect() {
+      reanimacoes += 1;
+      if (!reconecta) return;
+      socket = {};
+      corpo.overlay = false;
+    },
+  };
+  const janela = {
+    echarts: {
+      getInstanceByDom: (elemento) => {
+        if (!corpo.graficos || !elemento) return undefined;
+        if (semTreemap && elemento.id === 'treemap') return undefined;
+        return { id: elemento.id };
+      },
+    },
+    Shiny: { shinyapp: app },
+  };
+  const envelhecer = () => {
+    sondagens += 1;
+    // A queda é um evento único: quem abre sessão nova depois pega socket vivo.
+    if (!caiu && morreDepois !== null && sondagens > morreDepois) {
+      caiu = true;
+      socket = null;
+      corpo.overlay = true;
+    }
+    if (socket && reanimacoes > 0) {
+      for (const id of IDS_SES_RJ) corpo.valores[id] = '7';
+      corpo.graficos = true;
+    }
+  };
+  return {
+    corpo,
+    get reanimacoes() {
+      return reanimacoes;
+    },
+    async evaluate(fn) {
+      envelhecer();
+      const anteriorDocumento = globalThis.document;
+      const anteriorJanela = globalThis.window;
+      globalThis.document = documento;
+      globalThis.window = janela;
+      try {
+        return fn();
+      } finally {
+        globalThis.document = anteriorDocumento;
+        globalThis.window = anteriorJanela;
+      }
+    },
+  };
+}
+
+// A sondagem capturada no site: os dez elementos existem, nenhum tem valor e o
+// socket caiu. Era exatamente esta a página em que se esperava 60 s.
+assert.equal(
+  etapaDoPainel({ semElemento: [], semValor: [...IDS_SES_RJ, ...GRAFICOS_SES_RJ], socketCaido: true }),
+  'caido',
+);
+// Elemento ausente é layout alterado, e não sessão caída.
+assert.equal(etapaDoPainel({ semElemento: ['#gg1'], semValor: [], socketCaido: false }), 'aguardando');
+assert.equal(etapaDoPainel({ semElemento: [], semValor: [], socketCaido: true }), 'pronto');
+
+// A reprodução da falha: a página perde o socket antes de desenhar. Antes, a rodada
+// gastava o prazo inteiro e a leitura falhava; agora a mesma página reconecta e desenha.
+const caida = paginaShiny({ morreDepois: 1 });
+const comeco = Date.now();
+await esperarPainel(caida, 10_000);
+assert.equal(caida.reanimacoes, 1, 'reconectou a sessão do Shiny uma vez');
+assert.equal(caida.corpo.valores.casos_confirmados, '7', 'os totais desenharam depois da reconexão');
+assert.ok(caida.corpo.graficos, 'os gráficos desenharam depois da reconexão');
+assert.equal(caida.corpo.overlay, false, 'o overlay de desconexão saiu');
+assert.ok(Date.now() - comeco < 10_000, 'a espera terminou antes do prazo');
+
+// Sem reconexão possível, a rodada falha depressa em vez de esperar o prazo inteiro.
+// Este é o ganho que importa: a janela não perde três minutos numa página morta.
+const semReconexao = paginaShiny({ morreDepois: 1, reconecta: false });
+const comeco2 = Date.now();
+await assert.rejects(() => esperarPainel(semReconexao, 30_000), /Sessão do painel SES-RJ caiu/);
+assert.ok(
+  Date.now() - comeco2 < 5_000,
+  `falhou em ${Date.now() - comeco2}ms, sem gastar o prazo de 30 s`,
+);
+
+// Layout alterado continua subindo na hora, sem nova tentativa.
+const semElementos = paginaShiny({ elementos: false });
+await assert.rejects(() => esperarPainel(semElementos, 2_000), /Layout do painel SES-RJ sem #casos_confirmados/);
+
+// Página viva que não desenha continua sendo render incompleto, e a mensagem segue
+// nomeando os blocos que faltaram.
+const vivaSemDesenho = { evaluate: async (fn) => {
+  const anteriorDocumento = globalThis.document;
+  const anteriorJanela = globalThis.window;
+  globalThis.document = { getElementById: (id) => ({ id, textContent: '' }), querySelector: () => null };
+  globalThis.window = { echarts: { getInstanceByDom: () => undefined }, Shiny: { shinyapp: { $socket: {} } } };
+  try {
+    return fn();
+  } finally {
+    globalThis.document = anteriorDocumento;
+    globalThis.window = anteriorJanela;
+  }
+} };
+await assert.rejects(() => esperarPainel(vivaSemDesenho, 1_200), /Painel SES-RJ não desenhou #casos_confirmados/);
+
+console.log('OK: sessão do Shiny caída antes de desenhar é reconectada, e layout alterado continua recusado');
+
+// A leitura vazia não é leitura.
+//
+// O Revisor pegou o par errado no head 9565000: quando `pagina.evaluate` estourava, o
+// `catch` devolvia arrays vazios e `etapaDoPainel` lia isso como "tudo desenhado". Era
+// o mesmo erro do socket morto, um andar acima. Ausência de evidência não prova que o
+// Shiny desenhou os totais, e `typeof lido !== 'string'` agora é `sem-leitura`, nunca
+// pronto. Os dois testes espelho abaixo fixam os dois lados, e o bloco anterior segue
+// guardando `caido` e o retry.
+
+const { sondagemSesRj } = await import('../worker/ses-rj.ts');
+
+// Espelho 1: probe que falha não vira pronto. Nenhuma das formas de não-leitura
+// pode resultar em estado lido, e portanto nenhuma pode chegar a `pronto`.
+for (const semLeitura of [null, undefined, '', false, 0, '{"semElemento":', '"texto"', '[]', '{}', '{"semValor":[]}']) {
+  const sondagem = sondagemSesRj(semLeitura);
+  assert.equal(
+    sondagem.tipo,
+    'sem-leitura',
+    `leitura ${JSON.stringify(semLeitura)} não pode contar como leitura`,
+  );
+}
+
+// Espelho 2: probe com o texto certo vira pronto.
+const leituraBoa = sondagemSesRj(
+  JSON.stringify({ semElemento: [], semValor: [], socketCaido: false }),
+);
+assert.equal(leituraBoa.tipo, 'lido', 'o retrato completo é leitura');
+assert.equal(etapaDoPainel(leituraBoa.estado), 'pronto', 'o retrato completo é pronto');
+
+// Ponta a ponta: a página que não responde faz a rodada falhar, em vez de passar em
+// branco. Este é o caminho que o Revisor pediu para fechar.
+const semResposta = { evaluate: async () => { throw new Error('Execution context was destroyed.'); } };
+const comecoMudo = Date.now();
+await assert.rejects(
+  () => esperarPainel(semResposta, 1_200),
+  /não respondeu à sondagem em 1\.2 s; sem leitura não há como afirmar/,
+);
+assert.ok(Date.now() - comecoMudo < 5_000, 'falhou depressa, sem esperar o prazo de 30 s de produção');
+
+// Ponta a ponta do outro lado: a mesma página, com o retrato certo, sai pronta na
+// primeira sondagem. Sem isso, o conserto poderia passar o espelho 1 e quebrar o caso bom.
+let sondagensBoas = 0;
+const paginaBoa = {
+  async evaluate() {
+    sondagensBoas += 1;
+    return JSON.stringify({ semElemento: [], semValor: [], socketCaido: false });
+  },
+};
+await esperarPainel(paginaBoa, 2_000);
+assert.equal(sondagensBoas, 1, 'saiu pronto na primeira sondagem, sem laço');
+
+// O terceiro ponto do mesmo caminho: o treemap é gráfico que o retrato lê, mas não
+// estava na lista que a espera exige. A página desenhava tudo menos ele, `clados`
+// saía vazio e o retrato publicava sem o indicador. Agora o widget ausente é
+// `semValor`, a espera não fica pronta e a rodada falha nomeando o bloco.
+const semTreemap = paginaShiny({ morreDepois: 1, semTreemap: true });
+await assert.rejects(
+  () => esperarPainel(semTreemap, 2_000),
+  /não desenhou #treemap/,
+  'treemap que não desenhou não pode passar por retrato pronto',
+);
+
+console.log('OK: probe que falha não vira pronto, probe com o retrato certo vira pronto, treemap ausente não passa, e caido com retry segue preservado');
