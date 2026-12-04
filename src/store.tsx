@@ -37,6 +37,11 @@ export function ProvedorPainel({ children }: { children: ReactNode }) {
   const municipioFoco = rotaMunicipio.tipo === 'municipio' ? rotaMunicipio.municipio.codigo : null;
   const { painel, geojson, erro, carregando, recarregar } = usePainel(municipioFoco, ano);
 
+  // Slug antigo ou com acento e caixa diferentes: segue para o endereço atual sem empilhar histórico.
+  useEffect(() => {
+    if (rotaMunicipio.tipo === 'redirecionar') navigate(rotaMunicipio.destino, { replace: true });
+  }, [rotaMunicipio, navigate]);
+
   useEffect(() => {
     if (pathname !== '/') return;
     const codigo = new URLSearchParams(search).get('municipio');

@@ -1,12 +1,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { MUNICIPIOS_RJ, type MunicipioRota } from '../src/municipios';
+import { MUNICIPIOS_RJ, montarRedirectsMunicipios, type MunicipioRota } from '../src/municipios';
 import { metaDoMunicipio, POR_ROTA, SITE } from '../src/rotas-seo';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = resolve(RAIZ, 'dist');
 const SITEMAP = resolve(RAIZ, 'public/sitemap.xml');
+const REDIRECTS = resolve(RAIZ, 'public/_redirects');
 
 interface RotaEditorial {
   caminho: '/noticias' | '/prevencao' | '/metodologia' | '/termos' | '/privacidade';
@@ -92,38 +93,60 @@ function substituirMeta(html: string, chave: string, atributo: 'name' | 'propert
   return html.replace(padrao, novaTag);
 }
 
+function removerMeta(html: string, chave: string, atributo: 'name' | 'property'): string {
+  return html.replace(new RegExp(`\\n?[ \\t]*<meta\\s+${atributo}="${chave}"[\\s\\S]*?\\/>`), '');
+}
+
+const ROBOTS_INDEXAVEL = 'index, follow, max-image-preview:large, max-snippet:-1';
+
 function aplicarCabecalho(
   htmlBase: string,
   opcoes: {
     tituloCompleto: string;
     tituloOg: string;
     descricao: string;
-    canonical: string;
-    jsonLd: unknown[];
+    /** null = página sem canonical nem og:url, como o 404. */
+    canonical: string | null;
+    /** Padrão: indexável. O 404 sai com noindex. */
+    robots?: string;
+    /** null = sem dados estruturados. */
+    jsonLd: unknown[] | null;
     noscriptHtml: string;
   },
 ): string {
   let html = htmlBase;
   html = html.replace(/<title>[\s\S]*?<\/title>/, `<title>${escaparHtml(opcoes.tituloCompleto)}</title>`);
   html = substituirMeta(html, 'description', 'name', opcoes.descricao);
-  html = substituirMeta(html, 'og:url', 'property', opcoes.canonical);
   html = substituirMeta(html, 'og:title', 'property', opcoes.tituloOg);
   html = substituirMeta(html, 'og:description', 'property', opcoes.descricao);
   html = substituirMeta(html, 'twitter:title', 'name', opcoes.tituloOg);
   html = substituirMeta(html, 'twitter:description', 'name', opcoes.descricao);
+  html = substituirMeta(html, 'robots', 'name', opcoes.robots ?? ROBOTS_INDEXAVEL);
 
-  const tagCanonical = `<link rel="canonical" href="${escaparHtml(opcoes.canonical)}" />`;
-  if (/<link\s+rel="canonical"[^>]*>/.test(html)) {
-    html = html.replace(/<link\s+rel="canonical"[^>]*>/, tagCanonical);
+  const padraoCanonical = /<link\s+rel="canonical"[^>]*>\n?[ \t]*/;
+  if (opcoes.canonical === null) {
+    html = html.replace(padraoCanonical, '');
+    html = removerMeta(html, 'og:url', 'property');
   } else {
-    html = html.replace(/<meta name="robots"/, `${tagCanonical}\n    <meta name="robots"`);
+    html = substituirMeta(html, 'og:url', 'property', opcoes.canonical);
+    const tagCanonical = `<link rel="canonical" href="${escaparHtml(opcoes.canonical)}" />\n    `;
+    if (padraoCanonical.test(html)) {
+      html = html.replace(padraoCanonical, tagCanonical);
+    } else {
+      html = html.replace(/<meta name="robots"/, `${tagCanonical}<meta name="robots"`);
+    }
   }
 
-  const blocoJsonLd = `<script type="application/ld+json">\n      ${serializarJsonLd(opcoes.jsonLd)}\n    </script>`;
-  if (!/<script type="application\/ld\+json">[\s\S]*?<\/script>/.test(html)) {
+  const padraoJsonLd = /\n?[ \t]*<script type="application\/ld\+json">[\s\S]*?<\/script>/;
+  if (!padraoJsonLd.test(html)) {
     throw new Error('Bloco JSON-LD não encontrado no HTML base.');
   }
-  html = html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, blocoJsonLd);
+  if (opcoes.jsonLd === null) {
+    html = html.replace(padraoJsonLd, '');
+  } else {
+    const blocoJsonLd = `\n    <script type="application/ld+json">\n      ${serializarJsonLd(opcoes.jsonLd)}\n    </script>`;
+    html = html.replace(padraoJsonLd, blocoJsonLd);
+  }
 
   if (!/<noscript>[\s\S]*?<\/noscript>/.test(html)) {
     throw new Error('Bloco <noscript> não encontrado no HTML base.');
@@ -365,6 +388,24 @@ function gerarMunicipio(
   });
 }
 
+function gerar404(htmlBase: string): string {
+  const noscript = `<div style="max-width: 68ch; margin: 40px auto; padding: 0 24px; font-family: Georgia, serif; line-height: 1.6; color: #17150f; background: #f7f5f0">
+        <h1 style="font-size: 30px; font-weight: 600">Página não encontrada</h1>
+        <p>O endereço pedido não corresponde a nenhuma página do Painel Mpox RJ.</p>
+        <p><a href="/">Voltar ao painel do estado do Rio de Janeiro</a></p>
+      </div>`;
+
+  return aplicarCabecalho(htmlBase, {
+    tituloCompleto: 'Página não encontrada | Aegle Labs',
+    tituloOg: 'Página não encontrada',
+    descricao: 'O endereço pedido não corresponde a nenhuma página do Painel Mpox RJ.',
+    canonical: null,
+    robots: 'noindex, nofollow',
+    jsonLd: null,
+    noscriptHtml: noscript,
+  });
+}
+
 export function montarSitemapXml(): string {
   const entradas: { loc: string; changefreq: string; priority: string }[] = [
     { loc: `${SITE}/`, changefreq: 'hourly', priority: '1.0' },
@@ -393,7 +434,10 @@ export function montarSitemapXml(): string {
 function executar() {
   if (process.argv.includes('--sitemap')) {
     writeFileSync(SITEMAP, montarSitemapXml());
-    console.log(`OK: sitemap atualizado com ${1 + ROTAS_EDITORIAIS.length + MUNICIPIOS_RJ.length} URLs.`);
+    writeFileSync(REDIRECTS, montarRedirectsMunicipios());
+    console.log(
+      `OK: sitemap atualizado com ${1 + ROTAS_EDITORIAIS.length + MUNICIPIOS_RJ.length} URLs e _redirects regenerado.`,
+    );
     return;
   }
 
@@ -404,6 +448,8 @@ function executar() {
   );
 
   writeFileSync(indexPath, atualizarHome(htmlBase, destaques));
+  writeFileSync(resolve(DIST, '404.html'), gerar404(htmlBase));
+  writeFileSync(resolve(DIST, '_redirects'), montarRedirectsMunicipios());
 
   for (const rota of ROTAS_EDITORIAIS) {
     writeFileSync(resolve(DIST, rota.arquivo), gerarEditorial(htmlBase, rota, destaques));
@@ -421,7 +467,7 @@ function executar() {
   }
 
   console.log(
-    `OK: gerados dist/index.html, ${ROTAS_EDITORIAIS.length} rotas editoriais e ${MUNICIPIOS_RJ.length} páginas municipais em dist/municipio/*.html.`,
+    `OK: gerados dist/index.html, dist/404.html, ${ROTAS_EDITORIAIS.length} rotas editoriais e ${MUNICIPIOS_RJ.length} páginas municipais em dist/municipio/*.html.`,
   );
 }
 

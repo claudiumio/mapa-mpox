@@ -293,7 +293,10 @@ export default function PainelRJ({
                 `List of all ${TOTAL_MUNICIPIOS_RJ} municipalities (accessible map alternative)`,
               )}
             </summary>
-            <nav aria-label={t('Lista dos 92 municípios fluminenses', 'List of all 92 municipalities in Rio de Janeiro')}>
+            <h2 id="indice-municipios-titulo" className="municipios-acessiveis-titulo">
+              {t('Todos os 92 municípios do Rio de Janeiro', 'All 92 municipalities in Rio de Janeiro')}
+            </h2>
+            <nav aria-labelledby="indice-municipios-titulo">
               <ul className="municipios-grade">
                 {MUNICIPIOS_RJ.map((m) => {
                   const casos = ses

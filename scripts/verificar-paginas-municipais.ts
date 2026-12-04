@@ -2,11 +2,18 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { centroideDoMunicipio, limitesDoMunicipio } from '../src/geometria';
+import {
+  centroideDoMunicipio,
+  limitesDoMunicipio,
+  pontoNoAnelDominante,
+} from '../src/geometria';
 import {
   MUNICIPIO_POR_CODIGO,
   MUNICIPIO_POR_SLUG,
   MUNICIPIOS_RJ,
+  REDIRECIONAMENTOS_SLUG,
+  SLUG_POR_CODIGO,
+  montarRedirectsMunicipios,
   resolverRotaMunicipio,
 } from '../src/municipios';
 import { POR_ROTA, SITE } from '../src/rotas-seo';
@@ -25,6 +32,33 @@ const codigosWorker = new Set(MUNICIPIOS.map((m) => m.c));
 const codigosPopulacao = new Set(POPULACAO.map((m) => m.c));
 assert.deepEqual(codigosRota, codigosWorker, 'os 92 códigos devem bater com worker/municipios.ts');
 assert.deepEqual(codigosRota, codigosPopulacao, 'os 92 códigos devem bater com worker/populacao.ts');
+assert.deepEqual(
+  new Set(Object.keys(SLUG_POR_CODIGO)),
+  codigosRota,
+  'SLUG_POR_CODIGO deve congelar exatamente os 92 códigos do RJ',
+);
+assert.equal(new Set(Object.values(SLUG_POR_CODIGO)).size, 92, 'SLUG_POR_CODIGO não pode ter slugs repetidos');
+
+for (const [antigo, novo] of Object.entries(REDIRECIONAMENTOS_SLUG)) {
+  assert.equal(MUNICIPIO_POR_SLUG.has(antigo), false, `redirect antigo colide com slug ativo: ${antigo}`);
+  assert.equal(MUNICIPIO_POR_SLUG.has(novo), true, `redirect aponta para slug inexistente: ${novo}`);
+}
+
+const exemploRedirects = montarRedirectsMunicipios({ parati: 'paraty' });
+assert.ok(exemploRedirects.includes('/municipio / 301\n'));
+assert.ok(exemploRedirects.includes('/municipio/parati /municipio/paraty 301\n'));
+
+const esperadoRedirects = montarRedirectsMunicipios();
+assert.equal(
+  readFileSync(resolve(RAIZ, 'public/_redirects'), 'utf8'),
+  esperadoRedirects,
+  'public/_redirects precisa bater com montarRedirectsMunicipios()',
+);
+assert.equal(
+  readFileSync(resolve(DIST, '_redirects'), 'utf8'),
+  esperadoRedirects,
+  'dist/_redirects precisa bater com montarRedirectsMunicipios()',
+);
 
 for (const m of MUNICIPIOS_RJ) {
   assert.match(m.slug, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, `slug inválido: ${m.slug}`);
@@ -57,6 +91,10 @@ assert.deepEqual(resolverRotaMunicipio('/municipio/nova-iguacu/extra'), {
   tipo: 'invalido',
   slug: 'nova-iguacu/extra',
 });
+assert.deepEqual(resolverRotaMunicipio('/municipio/Maricá'), {
+  tipo: 'redirecionar',
+  destino: '/municipio/marica',
+});
 
 assert.deepEqual(
   limitesDoMunicipio({
@@ -75,6 +113,36 @@ assert.deepEqual(
     [-22.7, -43.1],
   ],
 );
+
+const multi = {
+  type: 'MultiPolygon',
+  coordinates: [
+    [
+      [
+        [-44.0, -23.1],
+        [-43.99, -23.1],
+        [-43.99, -23.09],
+        [-44.0, -23.09],
+        [-44.0, -23.1],
+      ],
+    ],
+    [
+      [
+        [-43.6, -22.9],
+        [-43.4, -22.9],
+        [-43.4, -22.7],
+        [-43.6, -22.7],
+        [-43.6, -22.9],
+      ],
+    ],
+  ],
+};
+assert.deepEqual(limitesDoMunicipio(multi), [
+  [-23.1, -44.0],
+  [-22.7, -43.4],
+]);
+const centroMulti = centroideDoMunicipio(multi);
+assert.ok(centroMulti && pontoNoAnelDominante(multi, centroMulti), 'MultiPolygon deve posicionar o rótulo no anel dominante');
 
 // O IBGE traz o Rio de Janeiro como um Polygon cujo primeiro anel é uma ilha minúscula.
 // O enquadramento precisa cobrir o território inteiro, não essa ilha.
@@ -99,6 +167,15 @@ assert.ok(
   centroRio.lng < -43.25 && centroRio.lat > -23.02,
   'o rótulo do Rio de Janeiro deve cair no continente',
 );
+
+for (const feature of geojson.features) {
+  const centro = centroideDoMunicipio(feature.geometry);
+  assert.ok(centro, `${feature.properties.id} precisa ter ponto de rótulo`);
+  assert.ok(
+    pontoNoAnelDominante(feature.geometry, centro),
+    `rótulo de ${feature.properties.id} caiu fora do anel dominante`,
+  );
+}
 
 const sitemap = readFileSync(resolve(RAIZ, 'public/sitemap.xml'), 'utf8');
 const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
@@ -138,6 +215,21 @@ function conferirHtmlGerado(arquivo: string, canonicalEsperado: string, trechoTi
   }
 }
 
+function conferir404() {
+  const caminho = resolve(DIST, '404.html');
+  assert.ok(existsSync(caminho), 'arquivo estático ausente: dist/404.html');
+  const html = readFileSync(caminho, 'utf8');
+  assert.ok(html.includes('<meta name="robots" content="noindex, nofollow" />'), 'dist/404.html precisa de noindex, nofollow');
+  assert.equal(/rel=["']canonical["']/.test(html), false, 'dist/404.html não pode declarar canonical');
+  assert.equal(/property=["']og:url["']/.test(html), false, 'dist/404.html não pode declarar og:url');
+  assert.equal(/application\/ld\+json/.test(html), false, 'dist/404.html não deve ter JSON-LD');
+  assert.match(html, /\/assets\/index-/, 'dist/404.html perdeu o bundle do Vite');
+  for (const tag of html.matchAll(/<script\b([^>]*)>/g)) {
+    assert.match(tag[1], /\bsrc=/, 'script inline encontrado em dist/404.html');
+  }
+}
+
+conferir404();
 conferirHtmlGerado('index.html', `${SITE}/`, 'Mpox no Rio de Janeiro', 'Mpox no Rio de Janeiro');
 conferirHtmlGerado('prevencao.html', `${SITE}/prevencao`, 'Como se proteger da mpox', 'Como se proteger da mpox');
 conferirHtmlGerado('metodologia.html', `${SITE}/metodologia`, 'Metodologia do painel', 'Metodologia do painel');
@@ -155,5 +247,5 @@ for (const m of MUNICIPIOS_RJ) {
 }
 
 console.log(
-  `OK: 92 municípios, 98 URLs no sitemap e ${1 + 5 + MUNICIPIOS_RJ.length} arquivos HTML estáticos validados sem script inline executável.`,
+  `OK: 92 municípios, 98 URLs no sitemap, dist/404.html, _redirects e ${1 + 5 + MUNICIPIOS_RJ.length} arquivos HTML estáticos validados sem script inline executável.`,
 );

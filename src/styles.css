@@ -1358,8 +1358,15 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   outline-offset: 2px;
 }
 
+.municipios-acessiveis-titulo {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tinta);
+}
+
 .municipios-acessiveis nav {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 .municipios-grade {

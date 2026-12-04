@@ -134,6 +134,19 @@ export function centroideDoMunicipio(geometria: unknown): { lat: number; lng: nu
   return { lat, lng };
 }
 
+/** Confere se um ponto cai dentro do anel de maior área da geometria (útil para validar rótulos). */
+export function pontoNoAnelDominante(
+  geometria: unknown,
+  ponto: { lat: number; lng: number },
+): boolean {
+  const aneis = aneisExternos(geometria);
+  if (aneis.length === 0) return false;
+  const principal = aneis.reduce((maior, atual) =>
+    Math.abs(area(atual)) > Math.abs(area(maior)) ? atual : maior,
+  );
+  return dentro(principal, ponto.lng, ponto.lat);
+}
+
 /** Caixa envolvente [[sul, oeste], [norte, leste]] para aproximação direta sem depender do ciclo do Leaflet. */
 export function limitesDoMunicipio(geometria: unknown): [[number, number], [number, number]] | null {
   const aneis = aneisExternos(geometria);

@@ -39,6 +39,19 @@ function resolverMetas(
 ): { titulo: string; descricao: string; url: string; robots: string; canonical: string | null } {
   const rotaMunicipio = resolverRotaMunicipio(caminho);
 
+  if (rotaMunicipio.tipo === 'redirecionar') {
+    return {
+      titulo: idioma === 'en' ? 'Redirecting' : 'Redirecionando',
+      descricao:
+        idioma === 'en'
+          ? 'This municipality address moved to its current page.'
+          : 'Este endereço de município mudou para a página atual.',
+      url: `${SITE}${rotaMunicipio.destino}`,
+      robots: 'noindex, follow',
+      canonical: null,
+    };
+  }
+
   if (rotaMunicipio.tipo === 'invalido') {
     return {
       titulo: idioma === 'en' ? 'Municipality not found' : 'Município não encontrado',
@@ -67,9 +80,20 @@ function resolverMetas(
   }
 
   const rotas = idioma === 'en' ? POR_ROTA_EN : POR_ROTA;
-  const destino = rotas[caminho] ? caminho : '/';
-  const meta = rotas[destino];
-  const url = `${SITE}${destino}`;
+  if (!rotas[caminho]) {
+    return {
+      titulo: idioma === 'en' ? 'Page not found' : 'Página não encontrada',
+      descricao:
+        idioma === 'en'
+          ? 'The requested address does not match any page of the dashboard.'
+          : 'O endereço pedido não corresponde a nenhuma página do painel.',
+      url: `${SITE}${caminho}`,
+      robots: 'noindex, nofollow',
+      canonical: null,
+    };
+  }
+  const meta = rotas[caminho];
+  const url = `${SITE}${caminho}`;
   return { ...meta, url, robots: ROBOTS_INDEX, canonical: url };
 }
 
