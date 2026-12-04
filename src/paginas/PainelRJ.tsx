@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { desdeQuando, formatarData } from '../format';
 import { useIdioma } from '../idioma';
-import { MUNICIPIOS_RJ, type RotaMunicipio } from '../municipios';
+import { MUNICIPIOS_RJ, MUNICIPIO_POR_CODIGO, type RotaMunicipio } from '../municipios';
 import { URL_SES_RJ } from '../ses-rj';
 import { TOTAL_MUNICIPIOS_RJ, idadeLegivel, situacaoSesRj } from '../ses';
 import type { ColecaoGeo, Painel } from '../types';
@@ -101,6 +101,7 @@ export default function PainelRJ({
   const nomeMunicipioFoco = useMemo(() => {
     if (!codigoFoco) return null;
     return (
+      MUNICIPIO_POR_CODIGO.get(codigoFoco)?.nome ??
       ses?.municipios.find((m) => m.codigo === codigoFoco)?.nome ??
       painel?.oficial?.porMunicipio?.find((m) => m.codigo === codigoFoco)?.nome ??
       painel?.ocorrencias?.find((o) => o.municipio_codigo === codigoFoco)?.municipio_nome ??
@@ -285,6 +286,34 @@ export default function PainelRJ({
               'Zooming to street level shows OpenStreetMap neighborhoods without case coloring. The official microdata identify the municipality of residence, not the neighborhood.',
             )}
           </p>
+          <details className="municipios-acessiveis">
+            <summary>
+              {t(
+                `Lista dos ${TOTAL_MUNICIPIOS_RJ} municípios (alternativa acessível ao mapa)`,
+                `List of all ${TOTAL_MUNICIPIOS_RJ} municipalities (accessible map alternative)`,
+              )}
+            </summary>
+            <nav aria-label={t('Lista dos 92 municípios fluminenses', 'List of all 92 municipalities in Rio de Janeiro')}>
+              <ul className="municipios-grade">
+                {MUNICIPIOS_RJ.map((m) => {
+                  const casos = ses
+                    ? sesPorMunicipio?.get(m.codigo)?.confirmados
+                    : oficialPorMunicipio.get(m.codigo)?.confirmados;
+                  return (
+                    <li key={m.codigo}>
+                      <Link
+                        to={`/municipio/${m.slug}`}
+                        aria-current={codigoFoco === m.codigo ? 'page' : undefined}
+                      >
+                        <span>{m.nome}</span>
+                        {casos != null && casos > 0 && <small>{casos.toLocaleString(idioma)}</small>}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </nav>
+          </details>
         </section>
 
         <div className="coluna-lateral">
@@ -303,36 +332,6 @@ export default function PainelRJ({
 
       <StatusColeta painel={painel} />
 
-      <section className="card municipios-indice" aria-labelledby="indice-municipios-titulo">
-        <div className="card-cabecalho">
-          <h2 id="indice-municipios-titulo">
-            {t('Todos os 92 municípios do Rio de Janeiro', 'All 92 municipalities in Rio de Janeiro')}
-          </h2>
-          <span className="dica">
-            {ses ? 'SES-RJ' : 'e-SUS Sinan'} · {t('páginas municipais com link permanente', 'permanent municipality pages')}
-          </span>
-        </div>
-        <nav aria-label={t('Lista dos 92 municípios fluminenses', 'List of all 92 municipalities in Rio de Janeiro')}>
-          <ul className="municipios-grade">
-            {MUNICIPIOS_RJ.map((m) => {
-              const casos = ses
-                ? sesPorMunicipio?.get(m.codigo)?.confirmados
-                : oficialPorMunicipio.get(m.codigo)?.confirmados;
-              return (
-                <li key={m.codigo}>
-                  <Link
-                    to={`/municipio/${m.slug}`}
-                    aria-current={codigoFoco === m.codigo ? 'page' : undefined}
-                  >
-                    <span>{m.nome}</span>
-                    {casos != null && casos > 0 && <small>{casos.toLocaleString(idioma)}</small>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </nav>
-      </section>
     </div>
   );
 }

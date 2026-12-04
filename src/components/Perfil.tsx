@@ -1,5 +1,6 @@
 import type { Painel } from '../types';
 import { useIdioma } from '../idioma';
+import { MUNICIPIO_POR_CODIGO } from '../municipios';
 
 /**
  * Quem são os casos: distribuição por sexo e faixa etária.
@@ -43,7 +44,9 @@ export default function Perfil({ painel }: { painel: Painel | null }) {
   if (totalSexo === 0 && totalFaixa === 0) return null;
 
   const onde = painel?.municipioFoco
-    ? (painel.oficial?.porMunicipio.find((m) => m.codigo === painel.municipioFoco)?.nome ?? '')
+    ? (MUNICIPIO_POR_CODIGO.get(painel.municipioFoco)?.nome ??
+      painel.oficial?.porMunicipio.find((m) => m.codigo === painel.municipioFoco)?.nome ??
+      '')
     : t('no RJ', 'in RJ');
   const ano = painel?.ano;
   const recorte = `${onde ? ` ${onde}` : ''}${ano ? t(` em ${ano}`, ` in ${ano}`) : t(' desde 2022', ' since 2022')}`;

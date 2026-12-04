@@ -12,6 +12,7 @@ import type { Painel } from '../types';
 import { formatarData } from '../format';
 import { useIdioma } from '../idioma';
 import { URL_SES_RJ } from '../ses-rj';
+import { MUNICIPIO_POR_CODIGO } from '../municipios';
 import {
   TOTAL_MUNICIPIOS_RJ,
   idadeLegivel,
@@ -58,7 +59,10 @@ export function Estatisticas({ painel }: { painel: Painel }) {
   const fonteSes = ses ? `SES-RJ · ${formatarData(ses.atualizadoEm, idioma)}` : '';
   const dataSinan = municipioFoco ? municipioSinan?.atualizadoEm : estado?.concluidaEm;
   const fonteSinan = `e-SUS Sinan${dataSinan ? ` · ${formatarData(dataSinan, idioma)}` : ''}`;
-  const nomeMunicipio = municipioSinan?.nome ?? municipioSes?.nome;
+  const nomeMunicipio =
+    (municipioFoco ? MUNICIPIO_POR_CODIGO.get(municipioFoco)?.nome : undefined) ??
+    municipioSinan?.nome ??
+    municipioSes?.nome;
 
   const cartoes: Cartao[] = municipioFoco
     ? [
