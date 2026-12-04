@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { limitesDoMunicipio } from '../src/geometria';
+import { centroideDoMunicipio, limitesDoMunicipio } from '../src/geometria';
 import {
   MUNICIPIO_POR_CODIGO,
   MUNICIPIO_POR_SLUG,
@@ -74,6 +74,30 @@ assert.deepEqual(
     [-22.9, -43.5],
     [-22.7, -43.1],
   ],
+);
+
+// O IBGE traz o Rio de Janeiro como um Polygon cujo primeiro anel é uma ilha minúscula.
+// O enquadramento precisa cobrir o território inteiro, não essa ilha.
+const geojson = JSON.parse(readFileSync(resolve(RAIZ, 'public/rj-municipios.geojson'), 'utf8')) as {
+  features: { properties: { id: string }; geometry: unknown }[];
+};
+const rio = geojson.features.find((f) => f.properties.id === '3304557');
+assert.ok(rio, 'o GeoJSON precisa conter o Rio de Janeiro (3304557)');
+const limitesRio = limitesDoMunicipio(rio.geometry);
+assert.ok(limitesRio, 'o Rio de Janeiro precisa ter caixa envolvente');
+assert.ok(
+  limitesRio[1][1] - limitesRio[0][1] > 0.5,
+  'a caixa do Rio de Janeiro deve cobrir o território inteiro em longitude, não só uma ilha',
+);
+assert.ok(
+  limitesRio[1][0] - limitesRio[0][0] > 0.25,
+  'a caixa do Rio de Janeiro deve cobrir o território inteiro em latitude, não só uma ilha',
+);
+const centroRio = centroideDoMunicipio(rio.geometry);
+assert.ok(centroRio, 'o Rio de Janeiro precisa ter ponto de rótulo');
+assert.ok(
+  centroRio.lng < -43.25 && centroRio.lat > -23.02,
+  'o rótulo do Rio de Janeiro deve cair no continente',
 );
 
 const sitemap = readFileSync(resolve(RAIZ, 'public/sitemap.xml'), 'utf8');

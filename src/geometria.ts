@@ -8,13 +8,22 @@ export interface PontoRotulo {
   casos: number;
 }
 
-/** Extrai os anéis externos de um Polygon ou MultiPolygon do GeoJSON. */
+/**
+ * Extrai os anéis de um Polygon ou MultiPolygon do GeoJSON.
+ *
+ * No GeoJSON do IBGE deste projeto, municípios litorâneos como o Rio de Janeiro,
+ * Angra dos Reis, Itaguaí, Macaé, Mangaratiba e Paraty vêm como um único `Polygon`
+ * com vários anéis: ilhas e continente aparecem lado a lado, e o primeiro anel pode
+ * ser uma ilha minúscula. Por isso todos os anéis entram. Num polígono comum, os
+ * furos ficam dentro do anel externo e não mudam a caixa envolvente; o centróide
+ * usa o anel de maior área.
+ */
 function aneisExternos(geometria: unknown): Anel[] {
   const g = geometria as { type?: string; coordinates?: unknown };
   if (!g?.coordinates) return [];
   if (g.type === 'Polygon') {
     const aneis = g.coordinates as Anel[];
-    return aneis.length > 0 ? [aneis[0]] : [];
+    return aneis.filter((a): a is Anel => Array.isArray(a) && a.length > 0);
   }
   if (g.type === 'MultiPolygon') {
     const poligonos = g.coordinates as Anel[][];
