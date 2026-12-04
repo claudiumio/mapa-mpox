@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:worker": "wrangler dev",
-    "build": "vite build",
+    "build": "vite build && node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/gerar-paginas-estaticas.ts",
     "preview": "pnpm build && wrangler dev",
     "typecheck": "tsc --noEmit",
     "deploy": "pnpm build && wrangler deploy",
@@ -27,7 +27,8 @@
     "test:extracao": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-extracao.ts",
     "backfill:entidades": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/backfill-entidades.ts",
     "saude": "node --experimental-strip-types scripts/saude-painel.ts",
-    "test:saude": "node --experimental-strip-types scripts/verificar-saude.ts"
+    "test:saude": "node --experimental-strip-types scripts/verificar-saude.ts",
+    "test:municipios": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-paginas-municipais.ts"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
