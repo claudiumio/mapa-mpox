@@ -1,4 +1,4 @@
-import puppeteer, { type Page } from '@cloudflare/puppeteer';
+import puppeteer, { type Browser, type Page } from '@cloudflare/puppeteer';
 import readXlsxFile from 'read-excel-file/web-worker';
 import type {
   IndicadorSesRj,
@@ -67,6 +67,36 @@ interface Leitura {
  */
 class PainelIncompleto extends Error {}
 
+/**
+ * A sessão do navegador morreu no meio da coleta. Não é o painel: é o nosso lado, e
+ * a diferença importa no registro — antes isso escapava como erro comum, com a
+ * mensagem crua `Connection closed.` e sem nova tentativa.
+ */
+class SessaoPerdida extends Error {}
+
+/**
+ * Sinais de que a sessão do navegador se foi, e não de que o painel não desenhou.
+ *
+ * `pagina.evaluate` num transporte fechado devolve `ConnectionClosedError` com
+ * `Connection closed.`; o mesmo acontece em `navegador.newPage`, que é a chamada
+ * que abria a página da tentativa seguinte — medida, é ela que gravou
+ * `Connection closed.` em `execucoes.erro` nas rodadas de 03:37 e 04:00 UTC.
+ */
+const SINAIS_DE_SESSAO_MORTA = [
+  'Connection closed',
+  'Target closed',
+  'Session closed',
+  'Attempted to use detached Frame',
+  'Execution context was destroyed',
+];
+
+/** Decisão, a partir do erro, se a rodada perdeu a sessão do navegador. */
+export function sessaoMorreu(erro: unknown): boolean {
+  if (!(erro instanceof Error)) return false;
+  if (erro.name === 'ConnectionClosedError' || erro.name === 'TargetCloseError') return true;
+  return SINAIS_DE_SESSAO_MORTA.some((sinal) => erro.message.includes(sinal));
+}
+
 /** Uma nova tentativa custa segundos; publicar um retrato velho custa o dia. */
 const TENTATIVAS = 3;
 const ESPERA_ENTRE_TENTATIVAS_MS = [4_000, 12_000];
@@ -79,27 +109,43 @@ const ESPERA_ENTRE_TENTATIVAS_MS = [4_000, 12_000];
  * numa sessão nova resolve. Falha que não é de render — ano que a fonte não publica,
  * seletor de ano ausente — sobe na hora: repetir não muda o fato, e a regra de
  * publicação segue sendo a única a decidir o que substitui o retrato vigente.
+ *
+ * Cada tentativa abre a própria sessão. Antes o navegador nascia uma vez, fora do
+ * laço, e uma sessão morta matava a nova tentativa na porta: `newPage` estourava
+ * `Connection closed.` sem catch e a rodada terminava em 71 s, contados como
+ * `etapa: coleta`, sem a segunda chance que o laço prometia. Sessão nova é o que
+ * faz a nova tentativa existir.
  */
-export async function coletarSesRj(browser: Fetcher, ano: number): Promise<RetratoSesRj> {
-  const navegador = await puppeteer.launch(browser);
-  try {
-    for (let tentativa = 1; ; tentativa++) {
+export async function coletarSesRj(
+  browser: Fetcher,
+  ano: number,
+  abrir: (binding: Fetcher) => Promise<Browser> = (binding) => puppeteer.launch(binding),
+): Promise<RetratoSesRj> {
+  for (let tentativa = 1; ; tentativa++) {
+    let falha: unknown;
+    let navegador: Browser | null = null;
+    try {
+      navegador = await abrir(browser);
       const pagina = await navegador.newPage();
-      let falha: unknown;
       try {
         return await coletarDaPagina(pagina, ano);
-      } catch (erro) {
-        falha = erro;
       } finally {
         await pagina.close().catch(() => {});
       }
-
-      if (!(falha instanceof PainelIncompleto) || tentativa >= TENTATIVAS) throw falha;
-      console.warn(`[ses-rj] painel incompleto na tentativa ${tentativa}: ${String(falha)}`);
-      await new Promise((r) => setTimeout(r, ESPERA_ENTRE_TENTATIVAS_MS[tentativa - 1] ?? 12_000));
+    } catch (erro) {
+      falha = sessaoMorreu(erro)
+        ? new SessaoPerdida(
+            `Sessão do navegador caiu durante a coleta da SES-RJ: ${erro instanceof Error ? erro.message : String(erro)}`,
+          )
+        : erro;
+    } finally {
+      await navegador?.close().catch(() => {});
     }
-  } finally {
-    await navegador.close();
+
+    const repetivel = falha instanceof PainelIncompleto || falha instanceof SessaoPerdida;
+    if (!repetivel || tentativa >= TENTATIVAS) throw falha;
+    console.warn(`[ses-rj] tentativa ${tentativa} falhou: ${String(falha)}`);
+    await new Promise((r) => setTimeout(r, ESPERA_ENTRE_TENTATIVAS_MS[tentativa - 1] ?? 12_000));
   }
 }
 
@@ -132,7 +178,7 @@ const REANIMACOES_POR_PAGINA = 3;
  */
 type SondagemSesRj =
   | { tipo: 'lido'; estado: EstadoPainelSesRj }
-  | { tipo: 'sem-leitura' };
+  | { tipo: 'sem-leitura'; erro?: unknown };
 
 /** Traduz o retorno do navegador. Texto que não é o retrato esperado não conta como leitura. */
 export function sondagemSesRj(lido: unknown): SondagemSesRj {
@@ -158,9 +204,17 @@ export function sondagemSesRj(lido: unknown): SondagemSesRj {
   };
 }
 
+/**
+ * A sondagem guarda o erro junto: `sem-leitura` por texto estranho pede paciência,
+ * `sem-leitura` por transporte fechado pede sessão nova. Engolir o erro aqui é o que
+ * fazia a sessão morta queimar o prazo inteiro antes de a nova tentativa começar.
+ */
 async function sondarPainel(pagina: Page): Promise<SondagemSesRj> {
-  const lido = await pagina.evaluate(estadoDoPainel).catch(() => null);
-  return sondagemSesRj(lido);
+  try {
+    return sondagemSesRj(await pagina.evaluate(estadoDoPainel));
+  } catch (erro) {
+    return { tipo: 'sem-leitura', erro };
+  }
 }
 
 export async function coletarDaPagina(pagina: Page, ano: number): Promise<RetratoSesRj> {
@@ -281,6 +335,12 @@ export async function esperarPainel(
 
   for (;;) {
     const sondagem = await sondarPainel(pagina);
+
+    if (sondagem.tipo === 'sem-leitura' && sessaoMorreu(sondagem.erro)) {
+      throw new SessaoPerdida(
+        `Sessão do navegador caiu antes de desenhar o painel SES-RJ: ${sondagem.erro instanceof Error ? sondagem.erro.message : String(sondagem.erro)}`,
+      );
+    }
 
     if (sondagem.tipo === 'lido') {
       const etapa = etapaDoPainel(sondagem.estado);
