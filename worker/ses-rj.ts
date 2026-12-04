@@ -217,6 +217,34 @@ async function sondarPainel(pagina: Page): Promise<SondagemSesRj> {
   }
 }
 
+/** O que a leitura do retrato rendeu. Mesma união da sondagem, sem terceiro estado. */
+type LeituraSesRj =
+  | { tipo: 'lido'; leitura: Leitura }
+  | { tipo: 'sem-leitura'; erro: unknown };
+
+/**
+ * Lê o retrato da página com o erro junto. A causa decide o destino: transporte
+ * fechado é sessão perdida, com nova tentativa; retrato que não veio inteiro é
+ * recusa, e sobe na hora porque repetir não muda o que a fonte entregou.
+ */
+async function lerPainelDaPagina(pagina: Page): Promise<LeituraSesRj> {
+  try {
+    return { tipo: 'lido', leitura: interpretarLeitura(await pagina.evaluate(lerPainel)) };
+  } catch (erro) {
+    return { tipo: 'sem-leitura', erro };
+  }
+}
+
+/** Leitura que não veio vira estado nomeado, nunca retrato pela metade. */
+function leituraOuFalha(leitura: LeituraSesRj): Leitura {
+  if (leitura.tipo === 'lido') return leitura.leitura;
+  const detalhe = leitura.erro instanceof Error ? leitura.erro.message : String(leitura.erro);
+  if (sessaoMorreu(leitura.erro)) {
+    throw new SessaoPerdida(`Sessão do navegador caiu ao ler o painel SES-RJ: ${detalhe}`);
+  }
+  throw new Error(`Leitura do painel SES-RJ em formato inesperado: ${detalhe}`);
+}
+
 export async function coletarDaPagina(pagina: Page, ano: number): Promise<RetratoSesRj> {
   try {
     await pagina.goto(URL_PAINEL, { waitUntil: 'load', timeout: ESPERA_CARGA_MS });
@@ -228,7 +256,7 @@ export async function coletarDaPagina(pagina: Page, ano: number): Promise<Retrat
   }
   await esperarPainel(pagina);
 
-  const inicial = interpretarLeitura(await pagina.evaluate(lerPainel));
+  const inicial = leituraOuFalha(await lerPainelDaPagina(pagina));
   if (!inicial.anos.includes(String(ano))) {
     throw new Error(
       `Painel SES-RJ não publica o ano ${ano}; anos disponíveis: ${inicial.anos.join(', ')}.`,
@@ -255,7 +283,7 @@ export async function coletarDaPagina(pagina: Page, ano: number): Promise<Retrat
   // depois do resto; é um perfil opcional, então não segura a coleta.
   await pagina.waitForFunction(tabelaPreenchida, { timeout: ESPERA_TABELA_MS }).catch(() => {});
 
-  const leitura = interpretarLeitura(await pagina.evaluate(lerPainel));
+  const leitura = leituraOuFalha(await lerPainelDaPagina(pagina));
   const totais: TotaisSesRj = {
     confirmados: inteiro(leitura.valores.casos_confirmados, 'casos_confirmados'),
     notificacoes: inteiro(leitura.valores.casos_notificados, 'casos_notificados'),
@@ -537,7 +565,10 @@ function pares(dados: unknown, rotuloPrimeiro: boolean): { rotulo: string; valor
   return itens;
 }
 
-function interpretarLeitura(texto: string): Leitura {
+function interpretarLeitura(texto: unknown): Leitura {
+  if (typeof texto !== 'string') {
+    throw new Error(`Leitura do painel SES-RJ não é texto (${typeof texto}).`);
+  }
   const bruto: unknown = JSON.parse(texto);
   if (!ehLeitura(bruto)) throw new Error('Leitura do painel SES-RJ em formato inesperado.');
   return bruto;

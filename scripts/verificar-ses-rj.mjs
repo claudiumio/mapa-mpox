@@ -479,3 +479,65 @@ await assert.rejects(
 assert.equal(sempreMortas.length, 3, 'parou no teto de tentativas, sem laço');
 
 console.log('OK: sessão do navegador morta é classificada e a nova tentativa abre sessão nova; layout continua subindo na hora');
+
+// CLA-87: a leitura do retrato também é um estado, não um erro solto.
+//
+// `pagina.evaluate(lerPainel)` era chamado direto, então uma leitura que não vinha
+// só existia como exceção. Aqui a página passa a espera (a sondagem diz pronto) e
+// falha na leitura, nos dois modos que importam: transporte morto e retrato que não
+// veio. Nenhum dos dois pode virar retrato nem passar em branco.
+
+const prontoParaSondagem = JSON.stringify({ semElemento: [], semValor: [], socketCaido: false });
+
+function paginaQueFalhaNaLeitura({ erroNaLeitura = null, leitura = undefined } = {}) {
+  return {
+    async goto() {},
+    async close() {},
+    async waitForFunction() {
+      return true;
+    },
+    async evaluate(fn) {
+      if (fn.name === 'estadoDoPainel') return prontoParaSondagem;
+      if (fn.name === 'lerPainel') {
+        if (erroNaLeitura) throw erroNaLeitura;
+        return leitura;
+      }
+      return undefined;
+    },
+  };
+}
+
+function abridorDe(pagina) {
+  const aberturas = [];
+  return {
+    aberturas,
+    async abrir() {
+      aberturas.push(aberturas.length + 1);
+      return {
+        async newPage() {
+          return pagina;
+        },
+        async close() {},
+      };
+    },
+  };
+}
+
+// Transporte morto na leitura: estado nomeado, e a rodada repete em sessão nova.
+const mortaNaLeitura = abridorDe(paginaQueFalhaNaLeitura({ erroNaLeitura: quedaDoTransporte }));
+await assert.rejects(
+  () => coletarSesRj(null, 2026, mortaNaLeitura.abrir),
+  /Sessão do navegador caiu ao ler o painel SES-RJ: Connection closed\./,
+);
+assert.equal(mortaNaLeitura.aberturas.length, 3, 'três sessões, como manda o teto de tentativas');
+
+// Retrato que não veio: recusa na hora, uma sessão só. A leitura vazia não pode
+// virar retrato, e repetir não muda o que a fonte entregou.
+const lixoNaLeitura = abridorDe(paginaQueFalhaNaLeitura({ leitura: undefined }));
+await assert.rejects(
+  () => coletarSesRj(null, 2026, lixoNaLeitura.abrir),
+  /Leitura do painel SES-RJ em formato inesperado: Leitura do painel SES-RJ não é texto \(undefined\)/,
+);
+assert.equal(lixoNaLeitura.aberturas.length, 1, 'recusa sobe na hora, sem nova tentativa');
+
+console.log('OK: leitura que não veio é estado nomeado — transporte morto repete em sessão nova, retrato vazio sobe na hora');
