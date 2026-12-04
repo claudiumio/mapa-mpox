@@ -8,13 +8,22 @@ export interface PontoRotulo {
   casos: number;
 }
 
-/** Extrai os anéis externos de um Polygon ou MultiPolygon do GeoJSON. */
+/**
+ * Extrai os anéis de um Polygon ou MultiPolygon do GeoJSON.
+ *
+ * No GeoJSON do IBGE deste projeto, municípios litorâneos como o Rio de Janeiro,
+ * Angra dos Reis, Itaguaí, Macaé, Mangaratiba e Paraty vêm como um único `Polygon`
+ * com vários anéis: ilhas e continente aparecem lado a lado, e o primeiro anel pode
+ * ser uma ilha minúscula. Por isso todos os anéis entram. Num polígono comum, os
+ * furos ficam dentro do anel externo e não mudam a caixa envolvente; o centróide
+ * usa o anel de maior área.
+ */
 function aneisExternos(geometria: unknown): Anel[] {
   const g = geometria as { type?: string; coordinates?: unknown };
   if (!g?.coordinates) return [];
   if (g.type === 'Polygon') {
     const aneis = g.coordinates as Anel[];
-    return aneis.length > 0 ? [aneis[0]] : [];
+    return aneis.filter((a): a is Anel => Array.isArray(a) && a.length > 0);
   }
   if (g.type === 'MultiPolygon') {
     const poligonos = g.coordinates as Anel[][];
@@ -123,4 +132,43 @@ export function centroideDoMunicipio(geometria: unknown): { lat: number; lng: nu
   );
   const [lng, lat] = centroideVisual(principal);
   return { lat, lng };
+}
+
+/** Confere se um ponto cai dentro do anel de maior área da geometria (útil para validar rótulos). */
+export function pontoNoAnelDominante(
+  geometria: unknown,
+  ponto: { lat: number; lng: number },
+): boolean {
+  const aneis = aneisExternos(geometria);
+  if (aneis.length === 0) return false;
+  const principal = aneis.reduce((maior, atual) =>
+    Math.abs(area(atual)) > Math.abs(area(maior)) ? atual : maior,
+  );
+  return dentro(principal, ponto.lng, ponto.lat);
+}
+
+/** Caixa envolvente [[sul, oeste], [norte, leste]] para aproximação direta sem depender do ciclo do Leaflet. */
+export function limitesDoMunicipio(geometria: unknown): [[number, number], [number, number]] | null {
+  const aneis = aneisExternos(geometria);
+  if (aneis.length === 0) return null;
+
+  let minLat = Infinity;
+  let minLng = Infinity;
+  let maxLat = -Infinity;
+  let maxLng = -Infinity;
+
+  for (const anel of aneis) {
+    for (const [lng, lat] of anel) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+    }
+  }
+
+  if (!Number.isFinite(minLat)) return null;
+  return [
+    [minLat, minLng],
+    [maxLat, maxLng],
+  ];
 }

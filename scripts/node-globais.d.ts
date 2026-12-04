@@ -33,6 +33,7 @@ declare module 'node:fs' {
   export function writeFileSync(caminho: string, dados: string): void;
   export function readFileSync(caminho: string, codificacao: 'utf8'): string;
   export function existsSync(caminho: string): boolean;
+  export function mkdirSync(caminho: string, opcoes?: { recursive?: boolean }): void;
   export function mkdtempSync(prefixo: string): string;
 }
 
@@ -41,6 +42,7 @@ declare module 'node:os' {
 }
 
 declare module 'node:path' {
+  export function dirname(caminho: string): string;
   export function join(...partes: string[]): string;
   export function resolve(...partes: string[]): string;
 }

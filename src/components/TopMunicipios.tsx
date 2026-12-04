@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom';
 import type { Painel } from '../types';
 import { useIdioma } from '../idioma';
+import { caminhoMunicipio } from '../municipios';
 import { TOTAL_MUNICIPIOS_RJ, semMunicipioAtribuivel, situacaoSesRj } from '../ses';
 
 interface Props {
@@ -55,25 +57,27 @@ export default function TopMunicipios({ painel }: Props) {
         <ol className="ranking">
           {top.map((m) => (
             <li key={m.codigo}>
-              <div className="ranking-topo">
-                <span className="ranking-nome">{m.nome}</span>
-                <span className="ranking-valor">
-                  {m.confirmados.toLocaleString(idioma)}
-                  {m.incidencia != null && (
-                    <small>
-                      {' '}
-                      {m.incidencia.toLocaleString(idioma, {
-                        minimumFractionDigits: 1,
-                        maximumFractionDigits: 1,
-                      })}{' '}
-                      {t('/100 mil', '/100,000')}
-                    </small>
-                  )}
+              <Link to={caminhoMunicipio(m.codigo) ?? '/'} className="ranking-link">
+                <div className="ranking-topo">
+                  <span className="ranking-nome">{m.nome}</span>
+                  <span className="ranking-valor">
+                    {m.confirmados.toLocaleString(idioma)}
+                    {m.incidencia != null && (
+                      <small>
+                        {' '}
+                        {m.incidencia.toLocaleString(idioma, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}{' '}
+                        {t('/100 mil', '/100,000')}
+                      </small>
+                    )}
+                  </span>
+                </div>
+                <span className="ranking-barra">
+                  <span style={{ width: `${Math.max(3, (m.confirmados / maximo) * 100)}%` }} />
                 </span>
-              </div>
-              <span className="ranking-barra">
-                <span style={{ width: `${Math.max(3, (m.confirmados / maximo) * 100)}%` }} />
-              </span>
+              </Link>
             </li>
           ))}
         </ol>

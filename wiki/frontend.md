@@ -67,11 +67,9 @@ seletor de ano e índice da página.
 
 ## SEO
 
-`src/seo.ts` ajusta `title`, `description` e `canonical` a cada troca de rota. Como a SPA serve o
-mesmo HTML em todo caminho, um canonical fixo faria o buscador tratar `/prevencao` e
-`/metodologia` como duplicatas da raiz. O `index.html` não declara canonical nenhum de propósito.
+O `index.html` da raiz é o template sem canonical fixo. No build, `scripts/gerar-paginas-estaticas.ts` gera `dist/index.html`, as 5 rotas editoriais, as 92 páginas em `dist/municipio/*.html` (cada uma com título, descrição, canonical próprio, JSON-LD e `<noscript>`) e `dist/404.html` (`noindex, nofollow` e sem canonical), além de copiar `dist/_redirects`. O `wrangler.jsonc` usa `not_found_handling: "404-page"` para responder 404 real em rotas desconhecidas. Os slugs publicados ficam congelados por código IBGE em `SLUG_POR_CODIGO` (`src/municipios.ts`), com `REDIRECIONAMENTOS_SLUG` para preservar URLs antigas via 301. Na navegação client-side, `src/seo.ts` mantém `title`, `description`, `canonical` e `robots` alinhados.
 
-Complementos estáticos em `public/`: `sitemap.xml`, `robots.txt`, `_headers` e os dois `llms.txt`.
+Complementos estáticos em `public/`: `sitemap.xml`, `robots.txt`, `_headers`, `_redirects` e os dois `llms.txt`.
 
 ## Utilidades
 

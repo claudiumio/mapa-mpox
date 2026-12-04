@@ -1,88 +1,10 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { useIdioma } from './idioma';
-
-/**
- * Metadados por rota. O site é uma SPA servida pelo mesmo index.html em todos os
- * caminhos: com um canonical fixo no HTML, todo buscador entenderia /prevencao e
- * /metodologia como duplicatas da raiz e as descartaria do índice. Por isso o
- * canonical, o título e a descrição são ajustados a cada troca de rota, e o
- * index.html não declara canonical nenhum.
- *
- * O que isto não resolve: robô que não executa JavaScript continua recebendo o
- * HTML da raiz. Para esse caso existe /llms.txt e /llms-full.txt, e o bloco de
- * noscript do index.html.
- */
-
-const SITE = 'https://mpox.aeglelabs.dev';
-const AEGLE =
-  'Iniciativa da Aegle Labs, dedicada a estudar e desenvolver aplicações de inteligência artificial e aprendizado de máquina para a transformação tecnológica no Brasil.';
-
-interface Meta {
-  titulo: string;
-  descricao: string;
-}
-
-const POR_ROTA: Record<string, Meta> = {
-  '/': {
-    titulo: 'Mpox no Rio de Janeiro — painel de monitoramento',
-    descricao: `Painel da mpox nos 92 municípios do Rio de Janeiro, com dados oficiais do e-SUS Sinan e notícias monitoradas. ${AEGLE}`,
-  },
-  '/noticias': {
-    titulo: 'Notícias e boletins sobre mpox no Rio de Janeiro',
-    descricao:
-      'Monitoramento de 24 fontes de notícia e boletim sobre a mpox no estado do Rio de Janeiro, com busca, filtro por município e veredito de auditoria para cada número citado.',
-  },
-  '/prevencao': {
-    titulo: 'Como se proteger da mpox — prevenção e proteção',
-    descricao:
-      'Orientações de prevenção e proteção contra a mpox, exclusivamente a partir do Ministério da Saúde, de notas técnicas federais e da Fiocruz, com a fonte declarada em cada bloco.',
-  },
-  '/metodologia': {
-    titulo: 'Metodologia do painel de mpox — coleta, cálculo e auditoria',
-    descricao:
-      'Como o painel de mpox do Rio de Janeiro é feito: coleta dos microdados do e-SUS Sinan, processamento, fórmulas dos seis indicadores, controle de qualidade, modelos de IA e limitações.',
-  },
-  '/termos': {
-    titulo: 'Termos de uso do Painel Mpox RJ',
-    descricao:
-      'Regras de uso do painel de mpox do Rio de Janeiro: de onde vem o número, o que o painel não é, o que pode ser feito com o dado, como apontar erro e como falar com o responsável.',
-  },
-  '/privacidade': {
-    titulo: 'Política de privacidade do Painel Mpox RJ',
-    descricao:
-      'O que o painel de mpox registra de quem visita, com que finalidade, por quanto tempo e como exercer seus direitos sob a LGPD.',
-  },
-};
-
-const POR_ROTA_EN: Record<string, Meta> = {
-  '/': {
-    titulo: 'Mpox in Rio de Janeiro — monitoring dashboard',
-    descricao: 'Track mpox across all 92 municipalities in Rio de Janeiro state using official e-SUS Sinan data and monitored news sources.',
-  },
-  '/noticias': {
-    titulo: 'Mpox news and bulletins in Rio de Janeiro',
-    descricao: 'Browse monitored mpox news and bulletins, filter by municipality, and see how reported figures were checked. Items stay in their source language.',
-  },
-  '/prevencao': {
-    titulo: 'How to protect yourself from mpox — prevention and protection',
-    descricao: 'Mpox prevention guidance based on sources from the Brazilian Ministry of Health and Fiocruz.',
-  },
-  '/metodologia': {
-    titulo: 'Mpox dashboard methodology — data collection, calculations and auditing',
-    descricao: 'How Rio de Janeiro’s mpox dashboard collects and processes e-SUS Sinan data, calculates indicators, and checks data quality.',
-  },
-  '/termos': {
-    titulo: 'Mpox RJ Dashboard — terms of use',
-    descricao:
-      'Rules for using Rio de Janeiro’s mpox dashboard: where each figure comes from, what the dashboard is not, what may be done with the data, and how to report an error.',
-  },
-  '/privacidade': {
-    titulo: 'Mpox RJ Dashboard — privacy policy',
-    descricao:
-      'What Rio de Janeiro’s mpox dashboard records about visitors, for which purpose, for how long, and how to exercise your rights under the LGPD.',
-  },
-};
+import { useIdioma, type Idioma } from './idioma';
+import { resolverRotaMunicipio } from './municipios';
+import { metaDoMunicipio, POR_ROTA, POR_ROTA_EN, SITE } from './rotas-seo';
+import { situacaoSesRj } from './ses';
+import type { Painel } from './types';
 
 function definirMeta(seletor: string, atributo: 'name' | 'property', chave: string, valor: string) {
   let el = document.head.querySelector<HTMLMetaElement>(seletor);
@@ -94,34 +16,109 @@ function definirMeta(seletor: string, atributo: 'name' | 'property', chave: stri
   el.setAttribute('content', valor);
 }
 
-export function useMetaRota() {
+function definirCanonical(href: string | null) {
+  let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!href) {
+    canonical?.remove();
+    return;
+  }
+  if (!canonical) {
+    canonical = document.createElement('link');
+    canonical.rel = 'canonical';
+    document.head.appendChild(canonical);
+  }
+  canonical.href = href;
+}
+
+const ROBOTS_INDEX = 'index, follow, max-image-preview:large, max-snippet:-1';
+
+function resolverMetas(
+  caminho: string,
+  idioma: Idioma,
+  painel: Painel | null,
+): { titulo: string; descricao: string; url: string; robots: string; canonical: string | null } {
+  const rotaMunicipio = resolverRotaMunicipio(caminho);
+
+  if (rotaMunicipio.tipo === 'redirecionar') {
+    return {
+      titulo: idioma === 'en' ? 'Redirecting' : 'Redirecionando',
+      descricao:
+        idioma === 'en'
+          ? 'This municipality address moved to its current page.'
+          : 'Este endereço de município mudou para a página atual.',
+      url: `${SITE}${rotaMunicipio.destino}`,
+      robots: 'noindex, follow',
+      canonical: null,
+    };
+  }
+
+  if (rotaMunicipio.tipo === 'invalido') {
+    return {
+      titulo: idioma === 'en' ? 'Municipality not found' : 'Município não encontrado',
+      descricao:
+        idioma === 'en'
+          ? 'The requested path does not match any of the 92 municipalities in Rio de Janeiro state.'
+          : 'O endereço pedido não corresponde a nenhum dos 92 municípios do estado do Rio de Janeiro.',
+      url: `${SITE}${caminho}`,
+      robots: 'noindex, follow',
+      canonical: null,
+    };
+  }
+
+  if (rotaMunicipio.tipo === 'municipio') {
+    const { municipio } = rotaMunicipio;
+    const ses = painel ? situacaoSesRj(painel.sesRj, painel.ano)?.publicacao ?? null : null;
+    const casos =
+      painel && painel.municipioFoco === municipio.codigo
+        ? (ses?.municipios.find((m) => m.codigo === municipio.codigo)?.confirmados ??
+          painel.oficial?.porMunicipio.find((m) => m.codigo === municipio.codigo)?.confirmados ??
+          null)
+        : null;
+    const meta = metaDoMunicipio(municipio, idioma, casos, painel?.ano ?? null);
+    const url = `${SITE}/municipio/${municipio.slug}`;
+    return { ...meta, url, robots: ROBOTS_INDEX, canonical: url };
+  }
+
+  const rotas = idioma === 'en' ? POR_ROTA_EN : POR_ROTA;
+  if (!rotas[caminho]) {
+    return {
+      titulo: idioma === 'en' ? 'Page not found' : 'Página não encontrada',
+      descricao:
+        idioma === 'en'
+          ? 'The requested address does not match any page of the dashboard.'
+          : 'O endereço pedido não corresponde a nenhuma página do painel.',
+      url: `${SITE}${caminho}`,
+      robots: 'noindex, nofollow',
+      canonical: null,
+    };
+  }
+  const meta = rotas[caminho];
+  const url = `${SITE}${caminho}`;
+  return { ...meta, url, robots: ROBOTS_INDEX, canonical: url };
+}
+
+/**
+ * Metadados por rota. As rotas conhecidas saem com HTML próprio no build, e
+ * esta atualização mantém título, descrição, canonical e robôs alinhados após
+ * navegação no cliente e após carregar as contagens ao vivo do município.
+ */
+export function useMetaRota(painel: Painel | null = null) {
   const { pathname } = useLocation();
-  // A barra final é opcional na URL, e /termos/ precisa cair na mesma entrada
-  // de /termos: sem normalizar, o título e o canonical viravam os da raiz.
   const caminho = pathname.length > 1 ? pathname.replace(/\/+$/, '') : '/';
   const { idioma } = useIdioma();
 
   useEffect(() => {
-    const rotas = idioma === 'en' ? POR_ROTA_EN : POR_ROTA;
-    const meta = rotas[caminho] ?? rotas['/'];
-    const url = `${SITE}${caminho}`;
+    const metas = resolverMetas(caminho, idioma, painel);
 
-    document.title = `${meta.titulo} | Aegle Labs`;
-
-    definirMeta('meta[name="description"]', 'name', 'description', meta.descricao);
-    definirMeta('meta[property="og:title"]', 'property', 'og:title', meta.titulo);
-    definirMeta('meta[property="og:description"]', 'property', 'og:description', meta.descricao);
-    definirMeta('meta[property="og:url"]', 'property', 'og:url', url);
+    document.title = `${metas.titulo} | Aegle Labs`;
+    definirMeta('meta[name="robots"]', 'name', 'robots', metas.robots);
+    definirMeta('meta[name="description"]', 'name', 'description', metas.descricao);
+    definirMeta('meta[property="og:title"]', 'property', 'og:title', metas.titulo);
+    definirMeta('meta[property="og:description"]', 'property', 'og:description', metas.descricao);
+    definirMeta('meta[property="og:url"]', 'property', 'og:url', metas.url);
     definirMeta('meta[property="og:locale"]', 'property', 'og:locale', idioma === 'en' ? 'en_GB' : 'pt_BR');
-    definirMeta('meta[name="twitter:title"]', 'name', 'twitter:title', meta.titulo);
-    definirMeta('meta[name="twitter:description"]', 'name', 'twitter:description', meta.descricao);
-
-    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-    if (!canonical) {
-      canonical = document.createElement('link');
-      canonical.rel = 'canonical';
-      document.head.appendChild(canonical);
-    }
-    canonical.href = url;
-  }, [pathname, idioma]);
+    definirMeta('meta[name="twitter:title"]', 'name', 'twitter:title', metas.titulo);
+    definirMeta('meta[name="twitter:description"]', 'name', 'twitter:description', metas.descricao);
+    definirCanonical(metas.canonical);
+  }, [caminho, idioma, painel]);
 }

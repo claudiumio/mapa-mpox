@@ -56,3 +56,4 @@ jobs:
           bun run test:entidades
           bun run test:extracao
           bun run test:ses-rj
+          bun run test:municipios

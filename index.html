@@ -15,9 +15,10 @@
       name="description"
       content="Painel da mpox nos 92 municípios do Rio de Janeiro, com dados oficiais do e-SUS Sinan e notícias monitoradas. Iniciativa da Aegle Labs, dedicada a estudar e desenvolver aplicações de inteligência artificial e aprendizado de máquina para a transformação tecnológica no Brasil."
     />
-    <!-- Sem canonical fixo: o mesmo index.html responde em todas as rotas, e um
-         canonical apontando para a raiz faria as demais páginas serem lidas como
-         duplicatas. O canonical correto é definido por rota em src/seo.ts. -->
+    <!-- Template sem canonical fixo: scripts/gerar-paginas-estaticas.ts injeta o
+         canonical próprio em dist/index.html, nas 5 rotas editoriais e nas 92
+         páginas municipais (e o omite em dist/404.html). Na navegação client-side,
+         src/seo.ts mantém título, descrição, canonical e robots alinhados. -->
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <!-- O painel é só claro, então uma cor basta: o valor é o do cabeçalho, que é o
          que aparece no topo da tela e pinta a barra de status no Android. -->
