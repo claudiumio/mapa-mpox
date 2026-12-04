@@ -124,3 +124,29 @@ export function centroideDoMunicipio(geometria: unknown): { lat: number; lng: nu
   const [lng, lat] = centroideVisual(principal);
   return { lat, lng };
 }
+
+/** Caixa envolvente [[sul, oeste], [norte, leste]] para aproximação direta sem depender do ciclo do Leaflet. */
+export function limitesDoMunicipio(geometria: unknown): [[number, number], [number, number]] | null {
+  const aneis = aneisExternos(geometria);
+  if (aneis.length === 0) return null;
+
+  let minLat = Infinity;
+  let minLng = Infinity;
+  let maxLat = -Infinity;
+  let maxLng = -Infinity;
+
+  for (const anel of aneis) {
+    for (const [lng, lat] of anel) {
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+    }
+  }
+
+  if (!Number.isFinite(minLat)) return null;
+  return [
+    [minLat, minLng],
+    [maxLat, maxLng],
+  ];
+}
