@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './Layout';
 import { ProvedorIdioma } from './idioma';
 import Noticias from './paginas/Noticias';
@@ -10,13 +10,12 @@ import Termos from './paginas/Termos';
 import { ProvedorPainel, usePainelStore } from './store';
 
 function Conteudo() {
-  const { painel, geojson, erro, carregando, municipioFoco, selecionar } = usePainelStore();
+  const { painel, geojson, erro, carregando, municipioFoco, rotaMunicipio, selecionar } = usePainelStore();
 
   return (
     <Routes>
       <Route element={<Layout painel={painel} />}>
         <Route
-          index
           element={
             <PainelRJ
               painel={painel}
@@ -24,10 +23,16 @@ function Conteudo() {
               erro={erro}
               carregando={carregando}
               municipioFoco={municipioFoco}
+              rotaMunicipio={rotaMunicipio}
               selecionar={selecionar}
             />
           }
-        />
+        >
+          <Route index element={null} />
+          <Route path="/municipio/:slug" element={null} />
+          <Route path="/municipio/*" element={null} />
+        </Route>
+        <Route path="/municipio" element={<Navigate to="/" replace />} />
         <Route
           path="/noticias"
           element={<Noticias painel={painel} carregando={carregando} erro={erro} />}

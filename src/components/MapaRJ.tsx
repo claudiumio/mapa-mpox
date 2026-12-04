@@ -5,7 +5,7 @@ import type { Feature, Geometry } from 'geojson';
 import type { LatLngBounds, Layer, Map as MapaLeaflet } from 'leaflet';
 import type { ColecaoGeo } from '../types';
 import { useIdioma } from '../idioma';
-import { centroideDoMunicipio, type PontoRotulo } from '../geometria';
+import { centroideDoMunicipio, limitesDoMunicipio, type PontoRotulo } from '../geometria';
 
 interface Agregado {
   casos: number;
@@ -320,7 +320,19 @@ export default function MapaRJ({
   sesRef.current = sesPorMunicipio;
   const mapaRef = useRef<MapaLeaflet | null>(null);
   const limitesRef = useRef(new Map<string, LatLngBounds>());
+  const [mapaInstancia, setMapaInstancia] = useState<MapaLeaflet | null>(null);
   const [zoom, setZoom] = useState(ZOOM_ESTADO);
+  const selecaoAnteriorRef = useRef<string | null>(selecionado);
+
+  const limitesPorCodigo = useMemo(() => {
+    const mapa = new Map<string, LatLngBounds>();
+    for (const feature of geojson.features) {
+      const codigo = feature.properties?.id as string | undefined;
+      const caixa = codigo ? limitesDoMunicipio(feature.geometry) : null;
+      if (codigo && caixa) mapa.set(codigo, L.latLngBounds(caixa[0], caixa[1]));
+    }
+    return mapa;
+  }, [geojson]);
 
   // Um ponto por município, ordenado por casos, para o mapa escolher quais nomes
   // escrever conforme o zoom.
@@ -369,19 +381,18 @@ export default function MapaRJ({
   );
 
   // Aproximar faz parte da seleção: vale tanto para o clique no polígono quanto no
-  // rótulo, então o movimento vive num efeito e não duplica em cada origem de clique.
+  // rótulo ou na abertura direta de `/municipio/:slug`, então depende da instância do
+  // mapa e dos limites calculados a partir do GeoJSON em memória.
   useEffect(() => {
-    const mapa = mapaRef.current;
-    if (!mapa) return;
-    if (!selecionado) return;
-    const limites = limitesRef.current.get(selecionado);
+    if (!mapaInstancia || !selecionado) return;
+    const limites = limitesPorCodigo.get(selecionado) ?? limitesRef.current.get(selecionado);
     if (!limites) return;
-    mapa.flyToBounds(limites, {
+    mapaInstancia.flyToBounds(limites, {
       padding: [28, 28],
       maxZoom: ZOOM_AO_ABRIR_MUNICIPIO,
       duration: 0.9,
     });
-  }, [selecionado]);
+  }, [selecionado, mapaInstancia, limitesPorCodigo]);
 
   const onEachFeature = useCallback(
     (feature: Feature<Geometry>, layer: Layer) => {
@@ -420,12 +431,14 @@ export default function MapaRJ({
     [onSelect],
   );
 
-  // Voltar ao estado é um controle único, na faixa do topo. Aqui o mapa apenas acompanha
-  // a seleção, para não existirem dois botões com o mesmo efeito na mesma tela.
+  // Voltar ao estado é um controle único, na faixa do topo. Só dispara quando havia
+  // município ativo antes, evitando animar no carregamento inicial de `/`.
   useEffect(() => {
-    if (selecionado) return;
-    mapaRef.current?.flyTo(CENTRO_RJ, ZOOM_ESTADO, { duration: 0.8 });
-  }, [selecionado]);
+    const anterior = selecaoAnteriorRef.current;
+    selecaoAnteriorRef.current = selecionado;
+    if (selecionado || anterior === null) return;
+    mapaInstancia?.flyTo(CENTRO_RJ, ZOOM_ESTADO, { duration: 0.8 });
+  }, [selecionado, mapaInstancia]);
 
   const dados = useMemo(() => geojson, [geojson]);
 
@@ -444,6 +457,7 @@ export default function MapaRJ({
         <RegistrarMapa
           aoPronto={useCallback((mapa: MapaLeaflet) => {
             mapaRef.current = mapa;
+            setMapaInstancia(mapa);
             setZoom(mapa.getZoom());
           }, [])}
         />

@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { desdeQuando, formatarData } from '../format';
 import { useIdioma } from '../idioma';
+import { MUNICIPIOS_RJ, type RotaMunicipio } from '../municipios';
 import { URL_SES_RJ } from '../ses-rj';
 import { TOTAL_MUNICIPIOS_RJ, idadeLegivel, situacaoSesRj } from '../ses';
 import type { ColecaoGeo, Painel } from '../types';
@@ -20,6 +22,7 @@ interface Props {
   erro: string | null;
   carregando: boolean;
   municipioFoco: string | null;
+  rotaMunicipio: RotaMunicipio;
   selecionar: (codigo: string | null) => void;
 }
 
@@ -57,6 +60,7 @@ export default function PainelRJ({
   erro,
   carregando,
   municipioFoco: codigoFoco,
+  rotaMunicipio,
   selecionar,
 }: Props) {
   const { idioma, t } = useIdioma();
@@ -108,13 +112,42 @@ export default function PainelRJ({
     ? (nomeMunicipioFoco ?? t('Município selecionado', 'Selected municipality'))
     : t('Estado do Rio de Janeiro', 'State of Rio de Janeiro');
 
+  if (rotaMunicipio.tipo === 'invalido') {
+    return (
+      <div className="pagina">
+        <section className="card">
+          <h1>{t('Município não encontrado', 'Municipality not found')}</h1>
+          <p className="nota">
+            {t(
+              'Este endereço não corresponde a nenhum dos 92 municípios do estado do Rio de Janeiro.',
+              'This address does not match any of the 92 municipalities in Rio de Janeiro state.',
+            )}
+          </p>
+          <div style={{ marginTop: 14 }}>
+            <Link to="/" className="faixa-foco-voltar">
+              {t('Voltar ao painel do estado', 'Back to state dashboard')}
+            </Link>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="pagina">
       <section className="abertura">
         <div className="abertura-texto">
           <p className="abertura-etiqueta">{t('Monitoramento em saúde pública', 'Public health monitoring')}</p>
           <h1>
-            {t('Mpox no', 'Mpox in')} <span>Rio de Janeiro</span>
+            {rotaMunicipio.tipo === 'municipio' ? (
+              <>
+                {t('Mpox em', 'Mpox in')} <span>{rotaMunicipio.municipio.nome}</span>
+              </>
+            ) : (
+              <>
+                {t('Mpox no', 'Mpox in')} <span>Rio de Janeiro</span>
+              </>
+            )}
           </h1>
           <p className="abertura-lede">
             {t('A situação da mpox nos', 'Mpox surveillance across')}{' '}
@@ -191,9 +224,9 @@ export default function PainelRJ({
               {t('cartões, indicadores, mapa e ranking recortados para esta cidade', 'cards, indicators, map, and rankings filtered to this municipality')}
             </span>
           </div>
-          <button type="button" onClick={() => selecionar(null)}>
+          <Link to="/" className="faixa-foco-voltar">
             {t('Ver o estado inteiro', 'View the whole state')}
-          </button>
+          </Link>
         </div>
       )}
 
@@ -269,6 +302,37 @@ export default function PainelRJ({
       <Confianca municipioFoco={codigoFoco} />
 
       <StatusColeta painel={painel} />
+
+      <section className="card municipios-indice" aria-labelledby="indice-municipios-titulo">
+        <div className="card-cabecalho">
+          <h2 id="indice-municipios-titulo">
+            {t('Todos os 92 municípios do Rio de Janeiro', 'All 92 municipalities in Rio de Janeiro')}
+          </h2>
+          <span className="dica">
+            {ses ? 'SES-RJ' : 'e-SUS Sinan'} · {t('páginas municipais com link permanente', 'permanent municipality pages')}
+          </span>
+        </div>
+        <nav aria-label={t('Lista dos 92 municípios fluminenses', 'List of all 92 municipalities in Rio de Janeiro')}>
+          <ul className="municipios-grade">
+            {MUNICIPIOS_RJ.map((m) => {
+              const casos = ses
+                ? sesPorMunicipio?.get(m.codigo)?.confirmados
+                : oficialPorMunicipio.get(m.codigo)?.confirmados;
+              return (
+                <li key={m.codigo}>
+                  <Link
+                    to={`/municipio/${m.slug}`}
+                    aria-current={codigoFoco === m.codigo ? 'page' : undefined}
+                  >
+                    <span>{m.nome}</span>
+                    {casos != null && casos > 0 && <small>{casos.toLocaleString(idioma)}</small>}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      </section>
     </div>
   );
 }

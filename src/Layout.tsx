@@ -1,4 +1,4 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { desdeQuando } from './format';
 import { useIdioma } from './idioma';
 import { useMetaRota } from './seo';
@@ -15,7 +15,8 @@ interface Props {
  */
 export default function Layout({ painel }: Props) {
   const { idioma, definirIdioma, t } = useIdioma();
-  useMetaRota();
+  const { pathname } = useLocation();
+  useMetaRota(painel);
 
   return (
     <div className="app">
@@ -31,7 +32,11 @@ export default function Layout({ painel }: Props) {
         </NavLink>
 
         <nav className="site-nav" aria-label={t('Seções do painel', 'Dashboard sections')}>
-          <NavLink to="/" end className={({ isActive }) => (isActive ? 'ativo' : undefined)}>
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => (isActive || pathname.startsWith('/municipio/') ? 'ativo' : undefined)}
+          >
             {t('Painel', 'Dashboard')}
           </NavLink>
           <NavLink
