@@ -195,9 +195,9 @@ const IDS_SES_RJ = [
   'casos_confirmados', 'casos_notificados', 'casos_descartados',
   'casos_provaveis', 'casos_em_investigacao', 'obitos',
 ];
-const GRAFICOS_SES_RJ = ['gg1', 'gg3', 'gg4', 'gg_sint'];
+const GRAFICOS_SES_RJ = ['gg1', 'gg3', 'gg4', 'gg_sint', 'treemap'];
 
-function paginaShiny({ morreDepois = null, reconecta = true, elementos = true }) {
+function paginaShiny({ morreDepois = null, reconecta = true, elementos = true, semTreemap = false }) {
   let sondagens = 0;
   let socket = {};
   let reanimacoes = 0;
@@ -226,7 +226,11 @@ function paginaShiny({ morreDepois = null, reconecta = true, elementos = true })
   };
   const janela = {
     echarts: {
-      getInstanceByDom: (elemento) => (corpo.graficos && elemento ? { id: elemento.id } : undefined),
+      getInstanceByDom: (elemento) => {
+        if (!corpo.graficos || !elemento) return undefined;
+        if (semTreemap && elemento.id === 'treemap') return undefined;
+        return { id: elemento.id };
+      },
     },
     Shiny: { shinyapp: app },
   };
@@ -316,3 +320,67 @@ const vivaSemDesenho = { evaluate: async (fn) => {
 await assert.rejects(() => esperarPainel(vivaSemDesenho, 1_200), /Painel SES-RJ não desenhou #casos_confirmados/);
 
 console.log('OK: sessão do Shiny caída antes de desenhar é reconectada, e layout alterado continua recusado');
+
+// A leitura vazia não é leitura.
+//
+// O Revisor pegou o par errado no head 9565000: quando `pagina.evaluate` estourava, o
+// `catch` devolvia arrays vazios e `etapaDoPainel` lia isso como "tudo desenhado". Era
+// o mesmo erro do socket morto, um andar acima. Ausência de evidência não prova que o
+// Shiny desenhou os totais, e `typeof lido !== 'string'` agora é `sem-leitura`, nunca
+// pronto. Os dois testes espelho abaixo fixam os dois lados, e o bloco anterior segue
+// guardando `caido` e o retry.
+
+const { sondagemSesRj } = await import('../worker/ses-rj.ts');
+
+// Espelho 1: probe que falha não vira pronto. Nenhuma das formas de não-leitura
+// pode resultar em estado lido, e portanto nenhuma pode chegar a `pronto`.
+for (const semLeitura of [null, undefined, '', false, 0, '{"semElemento":', '"texto"', '[]', '{}', '{"semValor":[]}']) {
+  const sondagem = sondagemSesRj(semLeitura);
+  assert.equal(
+    sondagem.tipo,
+    'sem-leitura',
+    `leitura ${JSON.stringify(semLeitura)} não pode contar como leitura`,
+  );
+}
+
+// Espelho 2: probe com o texto certo vira pronto.
+const leituraBoa = sondagemSesRj(
+  JSON.stringify({ semElemento: [], semValor: [], socketCaido: false }),
+);
+assert.equal(leituraBoa.tipo, 'lido', 'o retrato completo é leitura');
+assert.equal(etapaDoPainel(leituraBoa.estado), 'pronto', 'o retrato completo é pronto');
+
+// Ponta a ponta: a página que não responde faz a rodada falhar, em vez de passar em
+// branco. Este é o caminho que o Revisor pediu para fechar.
+const semResposta = { evaluate: async () => { throw new Error('Execution context was destroyed.'); } };
+const comecoMudo = Date.now();
+await assert.rejects(
+  () => esperarPainel(semResposta, 1_200),
+  /não respondeu à sondagem em 1\.2 s; sem leitura não há como afirmar/,
+);
+assert.ok(Date.now() - comecoMudo < 5_000, 'falhou depressa, sem esperar o prazo de 30 s de produção');
+
+// Ponta a ponta do outro lado: a mesma página, com o retrato certo, sai pronta na
+// primeira sondagem. Sem isso, o conserto poderia passar o espelho 1 e quebrar o caso bom.
+let sondagensBoas = 0;
+const paginaBoa = {
+  async evaluate() {
+    sondagensBoas += 1;
+    return JSON.stringify({ semElemento: [], semValor: [], socketCaido: false });
+  },
+};
+await esperarPainel(paginaBoa, 2_000);
+assert.equal(sondagensBoas, 1, 'saiu pronto na primeira sondagem, sem laço');
+
+// O terceiro ponto do mesmo caminho: o treemap é gráfico que o retrato lê, mas não
+// estava na lista que a espera exige. A página desenhava tudo menos ele, `clados`
+// saía vazio e o retrato publicava sem o indicador. Agora o widget ausente é
+// `semValor`, a espera não fica pronta e a rodada falha nomeando o bloco.
+const semTreemap = paginaShiny({ morreDepois: 1, semTreemap: true });
+await assert.rejects(
+  () => esperarPainel(semTreemap, 2_000),
+  /não desenhou #treemap/,
+  'treemap que não desenhou não pode passar por retrato pronto',
+);
+
+console.log('OK: probe que falha não vira pronto, probe com o retrato certo vira pronto, treemap ausente não passa, e caido com retry segue preservado');
