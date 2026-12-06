@@ -10,7 +10,8 @@
  * óbito, percentual) e precisa continuar zerada — reconhecer número onde não há
  * caso seria pior do que perder um.
  */
-import { extrairCasos, extrairNovos, extrairPorHeuristica } from '../worker/coletor.ts';
+import { extrairCasos, extrairNovos, extrairPorHeuristica, listarFontes } from '../worker/coletor.ts';
+import { avaliarPorRegras } from '../worker/decisoes.ts';
 
 const falhas: string[] = [];
 const conferir = (condicao: boolean, mensagem: string) => {
@@ -142,6 +143,72 @@ for (const [texto, porque] of naoContagens) {
     `"${texto}" deveria dar zero (${porque}); veio casos=${extrairCasos(texto)} novos=${extrairNovos(texto)}`,
   );
 }
+
+// Regressões das regras de auditoria (evitar falsos "revisar" em casos reais do D1).
+const regrasCasos = [
+  {
+    nome: 'primeiro caso parcial (Nova Friburgo)',
+    entrada: {
+      ocorrenciaId: 'teste-1',
+      municipioCodigo: '3303401',
+      municipioNome: 'Nova Friburgo',
+      escopo: 'municipal',
+      casos: 1,
+      titulo: 'Nova Friburgo confirma primeiro caso de mpox - EcoSerrano',
+      trecho: 'Nova Friburgo confirma primeiro caso de mpox no município.',
+      publicadoEm: '2026-12-03T12:00:00Z',
+      parcial: true,
+    },
+    maximo: 10,
+  },
+  {
+    nome: 'caso único sem dígito (Niterói)',
+    entrada: {
+      ocorrenciaId: 'teste-2',
+      municipioCodigo: '3303302',
+      municipioNome: 'Niterói',
+      escopo: 'municipal',
+      casos: 1,
+      titulo: 'Mpox em Niterói: escola particular comunica diagnóstico de aluna',
+      trecho: 'Escola particular de Niterói comunica diagnóstico de mpox em aluna.',
+      publicadoEm: '2026-12-04T00:00:00Z',
+      parcial: false,
+    },
+    maximo: 0,
+  },
+  {
+    nome: 'recorte mensal explícito abaixo do acumulado (Rio)',
+    entrada: {
+      ocorrenciaId: 'teste-3',
+      municipioCodigo: '3304557',
+      municipioNome: 'Rio de Janeiro',
+      escopo: 'municipal',
+      casos: 45,
+      titulo: 'Rio de Janeiro teve 45 casos de mpox no mês de setembro - Band',
+      trecho: 'Rio de Janeiro teve 45 casos de mpox no mês de setembro.',
+      publicadoEm: '2026-11-22T12:00:00Z',
+      parcial: false,
+    },
+    maximo: 400,
+  },
+];
+for (const r of regrasCasos) {
+  const res = avaliarPorRegras(r.entrada, r.maximo);
+  conferir(
+    res.veredito === 'confirmada',
+    `regra "${r.nome}" deveria confirmar, veio ${res.veredito} (${res.motivo})`,
+  );
+}
+
+const fontes = listarFontes();
+conferir(
+  fontes.every((f) => f.tipo !== 'google_news'),
+  'listarFontes() não deve incluir fontes google_news (HTTP 503 sistemático na Cloudflare)',
+);
+conferir(
+  fontes.filter((f) => f.id.startsWith('bing-33')).length === 12,
+  'listarFontes() deve cobrir os 12 municípios prioritários via Bing News',
+);
 
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);

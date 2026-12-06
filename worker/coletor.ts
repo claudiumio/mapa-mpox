@@ -27,8 +27,9 @@ function buscaBing(termo: string, contexto: string): string {
 }
 
 /**
- * Fontes monitoradas a cada execução. O Google News agrega veículos de todo o país e é a via mais
- * confiável para captar matérias locais; os feeds diretos cobrem o que escapa do agregador.
+ * Fontes monitoradas a cada execução. O Google News RSS passou a responder HTTP 503
+ * sistematicamente para os IPs de saída do Cloudflare Workers, então as buscas por
+ * agregador usam Bing News RSS e os feeds diretos cobrem os veículos principais.
  */
 export function listarFontes(): Fonte[] {
   const fontes: Fonte[] = [
@@ -45,22 +46,10 @@ export function listarFontes(): Fonte[] {
       url: buscaBing('mpox', 'Brasil casos'),
     },
     {
-      id: 'google-estado',
-      nome: 'Google News — mpox no Rio de Janeiro',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', '"Rio de Janeiro"'),
-    },
-    {
-      id: 'google-varia',
-      nome: 'Google News — varíola dos macacos no RJ',
-      tipo: 'google_news',
-      url: buscaGoogle('"varíola dos macacos"', '"Rio de Janeiro"'),
-    },
-    {
-      id: 'google-brasil',
-      nome: 'Google News — mpox no Brasil',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', 'Brasil casos'),
+      id: 'bing-varia',
+      nome: 'Bing News — varíola dos macacos no RJ',
+      tipo: 'bing_news',
+      url: buscaBing('"varíola dos macacos"', '"Rio de Janeiro"'),
     },
     {
       id: 'agencia-brasil',
@@ -82,37 +71,37 @@ export function listarFontes(): Fonte[] {
     },
     // Conteúdo oficial que não publica RSS, captado pelo agregador.
     {
-      id: 'google-ses-rj',
-      nome: 'Google News — mpox na SES-RJ (site oficial)',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', 'site:saude.rj.gov.br'),
+      id: 'bing-ses-rj',
+      nome: 'Bing News — mpox na SES-RJ (site oficial)',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'site:saude.rj.gov.br'),
     },
     {
-      id: 'google-ms',
-      nome: 'Google News — mpox no Ministério da Saúde (site oficial)',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', 'site:gov.br/saude'),
+      id: 'bing-ms',
+      nome: 'Bing News — mpox no Ministério da Saúde (site oficial)',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'site:gov.br/saude'),
     },
     {
-      id: 'google-rio',
-      nome: 'Google News — mpox na Prefeitura do Rio (site oficial)',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', 'site:rio.gov.br'),
+      id: 'bing-rio',
+      nome: 'Bing News — mpox na Prefeitura do Rio (site oficial)',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'site:rio.gov.br'),
     },
     {
-      id: 'google-fiocruz',
-      nome: 'Google News — mpox na Fiocruz (site oficial)',
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', 'site:fiocruz.br'),
+      id: 'bing-fiocruz',
+      nome: 'Bing News — mpox na Fiocruz (site oficial)',
+      tipo: 'bing_news',
+      url: buscaBing('mpox', 'site:fiocruz.br'),
     },
   ];
 
   for (const m of MUNICIPIOS_PRIORITARIOS.slice(0, 12)) {
     fontes.push({
-      id: `google-${m.c}`,
-      nome: `Google News — mpox em ${m.n}`,
-      tipo: 'google_news',
-      url: buscaGoogle('mpox', `"${m.n}"`),
+      id: `bing-${m.c}`,
+      nome: `Bing News — mpox em ${m.n}`,
+      tipo: 'bing_news',
+      url: buscaBing('mpox', `"${m.n}"`),
     });
   }
 
