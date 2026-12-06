@@ -130,14 +130,19 @@ function avaliarParcial(entrada: Entrada): VereditoParcial {
     };
   }
 
-  // Parcial vale por extenso: "dois novos casos" não tem dígito e nem por isso
-  // deixa de ser número publicado.
+  // Parcial vale por extenso ou ordinal ("primeiro caso", "1º caso"): não tem dígito
+  // cardinal e nem por isso deixa de ser número publicado.
   const emDigitos =
     posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) >= 0;
   const porExtenso = new RegExp(
     `\\b(${Object.keys(NUMEROS_POR_EXTENSO).join('|')})\\b`,
   ).test(texto);
-  if (!emDigitos && !porExtenso) {
+  const primeiroCaso =
+    entrada.casos === 1 &&
+    /(?<!nao\s)(?<!descarta\s)(?<!descartou\s)\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b(?!\s*(?:suspeit|provav|descart|possiv))/.test(
+      texto,
+    );
+  if (!emDigitos && !porExtenso && !primeiroCaso) {
     return {
       veredito: 'revisar',
       confianca: 0.55,
@@ -207,9 +212,18 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
     };
   }
 
-  // O número precisa existir em dígitos no texto. Número por extenso ou inferido pelo
-  // extrator não é número publicado pela fonte.
-  if (posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) < 0) {
+  // O número precisa existir em dígitos no texto. Exceção: anúncio explícito de um
+  // único caso confirmado ("registra caso", "comunica diagnóstico"), sem negação nem
+  // suspeita, cujo valor 1 ainda passa pela confirmação do modelo de decisão.
+  const casoUnicoExplicito =
+    entrada.casos === 1 &&
+    /(?<!nao\s)(?<!descarta\s)(?<!descartou\s)\b(?:confirma(?:m|ou|do|da)?|registra(?:m|ou)?|comunica(?:m|ou|do|da)?)\s+(?:um\s+|o\s+)?(?:caso|diagnostico)\b(?!\s*(?:suspeit|provav|descart|possiv|negativ))/.test(
+      texto,
+    );
+  if (
+    posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) < 0 &&
+    !casoUnicoExplicito
+  ) {
     return {
       veredito: 'revisar',
       confianca: 0.55,
@@ -217,8 +231,9 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
     };
   }
 
-  // O número pode estar associado a doses de vacina em vez de casos.
-  const contexto = contextoDoNumero(texto, entrada.casos);
+  // O número pode estar associado a doses de vacina em vez de casos. Quando o caso
+  // único não traz dígito, usa o início do texto (título e lead) como janela.
+  const contexto = contextoDoNumero(texto, entrada.casos) || (casoUnicoExplicito ? texto.slice(0, 400) : '');
   if (/\b(doses?|vacina|vacinad[oa]s?|imuniz\w*)\b/.test(contexto)) {
     return {
       veredito: 'revisar',
@@ -245,7 +260,11 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
         motivo: 'repete o maior total já registrado para o município, como fazem os boletins acumulados',
       };
     }
-    if (entrada.casos < maximoConhecido * 0.5) {
+    const recorteTemporal =
+      /\b(?:no mes de|nesta semana|na ultima semana|em (?:dois|tres|quatro|\d+)\s+(?:meses|semanas|dias)|nos ultimos \d+\s+(?:dias|meses|semanas))\b/.test(
+        texto,
+      );
+    if (entrada.casos < maximoConhecido * 0.5 && !recorteTemporal) {
       return {
         veredito: 'revisar',
         confianca: 0.55,
@@ -513,6 +532,7 @@ export async function julgar(
     dados: {
       casos: entrada.casos,
       municipio: entrada.municipioNome,
+      municipioCodigo: entrada.municipioCodigo,
       escopoOriginal: entrada.escopo,
       titulo: entrada.titulo.slice(0, 200),
     },
@@ -639,28 +659,51 @@ interface LinhaDecisao {
 export async function listarDecisoes(
   env: { DB: D1Database },
   limite: number,
-): Promise<{ itens: unknown[]; resumo: ResumoDecisoes }> { 
-  const [ultimas, agregado] = await Promise.all([
+): Promise<{ itens: unknown[]; resumo: ResumoDecisoes }> {
+  const teto = Math.min(Math.max(limite, 1), 200);
+  const [ultimasOcorrencias, ultimaColeta, ultimaAuditoria, agregado] = await Promise.all([
     env.DB.prepare(
       `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
-       FROM decisoes ORDER BY id DESC LIMIT ?`,
+       FROM decisoes WHERE escopo = 'ocorrencia' ORDER BY id DESC LIMIT ?`,
     )
-      .bind(Math.min(Math.max(limite, 1), 200))
+      .bind(teto)
       .all<LinhaDecisao>(),
+    env.DB.prepare(
+      `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
+       FROM decisoes WHERE escopo = 'coleta' ORDER BY id DESC LIMIT 1`,
+    ).first<LinhaDecisao>(),
+    env.DB.prepare(
+      `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
+       FROM decisoes WHERE escopo = 'auditoria' ORDER BY id DESC LIMIT 1`,
+    ).first<LinhaDecisao>(),
+    // O índice de confiança mede apenas a última decisão de cada ocorrência (deduplicada
+    // por referencia, alinhado com consolidarNoticias). Falhas de coleta RSS e checagens
+    // periódicas de auditoria entram como status operacional separado.
     env.DB.prepare(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN veredito = 'confirmada' THEN 1 ELSE 0 END) AS confirmadas,
               SUM(CASE WHEN veredito = 'revisar' THEN 1 ELSE 0 END) AS revisar,
               SUM(CASE WHEN veredito = 'rejeitada' THEN 1 ELSE 0 END) AS rejeitadas,
               AVG(confianca) AS confiancaMedia
-       FROM decisoes`,
+       FROM decisoes
+       WHERE id IN (
+         SELECT MAX(id)
+         FROM decisoes
+         WHERE escopo = 'ocorrencia'
+         GROUP BY COALESCE(referencia, CAST(id AS TEXT))
+       )`,
     ).first<ResumoDecisoes>(),
   ]);
 
   // O JSON sai do banco como texto; a API devolve objeto para o painel ler os campos.
   // Decisão de coleta vai sem `dados`: aquele bloco é diagnóstico interno do coletor,
   // e esta rota é pública. O painel daquela decisão só mostra veredito, motivo e data.
-  const itens = (ultimas.results ?? []).map((linha) => {
+  const linhas: LinhaDecisao[] = [
+    ...(ultimaColeta ? [ultimaColeta] : []),
+    ...(ultimaAuditoria ? [ultimaAuditoria] : []),
+    ...(ultimasOcorrencias.results ?? []),
+  ];
+  const itens = linhas.map((linha) => {
     let dados: Record<string, unknown> | null = null;
     if (linha.dados && linha.escopo !== 'coleta') {
       try {

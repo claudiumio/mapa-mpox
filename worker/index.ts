@@ -76,7 +76,7 @@ const SEGUNDOS_CACHE_API = 300;
  * interno do coletor continuou saindo depois de removido do SELECT, e por que a lista
  * de anos do seletor pode voltar sem 2026 numa chave já cacheada.
  */
-const VERSAO_CACHE_PAINEL = '3';
+const VERSAO_CACHE_PAINEL = '4';
 
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
@@ -139,6 +139,11 @@ async function lerFonte(fonte: Fonte): Promise<{ itens: ItemFeed[]; erro?: strin
     }
     if (!resposta.ok) return { itens: [], erro: `HTTP ${resposta.status}` };
     const xml = await resposta.text();
+    // Agregadores podem devolver HTTP 200 com HTML (captcha, consentimento ou página de busca)
+    // em vez de RSS/Atom. Sem esta checagem, a fonte virava "ok" com 0 itens silenciosamente.
+    if (!/<(?:rss|feed)\b/i.test(xml.slice(0, 1000))) {
+      return { itens: [], erro: 'resposta não é RSS/Atom (possível HTML/bloqueio)' };
+    }
     return { itens: interpretarFeed(xml, fonte.nome) };
   } catch (e) {
     return { itens: [], erro: e instanceof Error ? e.message : 'falha desconhecida' };
@@ -184,11 +189,14 @@ async function julgarERegistrar(
     publicadoEm: string | null;
   },
   maximos: Map<string, number>,
-): Promise<Veredito> {
+): Promise<Veredito | null> {
   const numero =
     ocorrencia.casos > 0
       ? { valor: ocorrencia.casos, parcial: false }
       : { valor: Math.max(ocorrencia.casosNovos, ocorrencia.casosSuspeitos), parcial: true };
+  // Matéria descritiva sem número de casos não tem número para auditar: não grava
+  // uma decisão "rejeitada" artificial na trilha de confiança.
+  if (numero.valor <= 0) return null;
   const { decisao } = await julgar(
     {
       ocorrenciaId: ocorrencia.id,
@@ -369,7 +377,7 @@ async function reconciliarRecentes(
       maximos,
     );
     refeitas += 1;
-    corrigidas.push(`${l.id.slice(0, 8)}→${veredito}`);
+    corrigidas.push(`${l.id.slice(0, 8)}→${veredito ?? 'sem-numero'}`);
 
     // Teste do teto na reconciliação: número municipal muito acima do oficial pode ser
     // total estadual atribuído ao município. O modelo desempata; sem ele, a heurística
@@ -619,7 +627,7 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
           const veredito = await julgarERegistrar(env, ocorrencia, maximos);
           if (veredito === 'confirmada') balanco.confirmadas++;
           else if (veredito === 'revisar') balanco.revisar++;
-          else balanco.rejeitadas++;
+          else if (veredito === 'rejeitada') balanco.rejeitadas++;
         }
       }
 
@@ -653,7 +661,8 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
     const comErro = resumos.filter((r) => r.status === 'erro').length;
 
     // O estado da própria coleta também vira decisão: sem isso o painel exibe um
-    // número antigo sem dizer que a fonte parou de responder.
+    // número antigo sem dizer que a fonte parou de responder — e registrar também o
+    // estado limpo permite que a linha "Coleta" volte a ficar verde após recuperação.
     if (comErro > 0) {
       await registrarDecisao(env, {
         escopo: 'coleta',
@@ -666,6 +675,16 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
         // interna, e esta decisão é publicada em /api/decisions; o texto completo já
         // está em `execucoes.erro` e no log da coleta.
         dados: { fontesComErro: resumos.filter((r) => r.erro).map((r) => r.id) },
+      });
+    } else if (resumos.length > 0) {
+      await registrarDecisao(env, {
+        escopo: 'coleta',
+        referencia: String(execucaoId),
+        veredito: 'confirmada',
+        confianca: 0.9,
+        motivo: `todas as ${resumos.length} fontes responderam nesta rodada`,
+        modelo: 'regras',
+        dados: { fontesComErro: [] },
       });
     }
 

@@ -19,7 +19,7 @@ export const POR_ROTA: Record<string, MetaRota> = {
   '/noticias': {
     titulo: 'Notícias e boletins sobre mpox no Rio de Janeiro',
     descricao:
-      'Monitoramento de 24 fontes de notícia e boletim sobre a mpox no estado do Rio de Janeiro, com busca, filtro por município e veredito de auditoria para cada número citado.',
+      'Monitoramento de 22 fontes de notícia e boletim sobre a mpox no estado do Rio de Janeiro, com busca, filtro por município e veredito de auditoria para cada número citado.',
   },
   '/prevencao': {
     titulo: 'Como se proteger da mpox — prevenção e proteção',

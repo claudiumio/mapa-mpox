@@ -3,29 +3,30 @@
 O pipeline que transforma RSS em ocorrência com município, número e veredito. Código principal em
 `worker/coletor.ts` (extração) e `worker/index.ts` (orquestração, HTTP e gravação).
 
-## As 24 fontes
+## As 22 fontes
 
-`listarFontes()` (`worker/coletor.ts:32`) monta 12 fontes fixas mais 12 consultas por município.
+`listarFontes()` (`worker/coletor.ts`) monta 10 fontes fixas mais 12 consultas por município.
 
 | Tipo | Quantas | O que cobre |
 |---|---|---|
 | RSS direto | 3 | Agência Brasil (Saúde), G1 Rio, CONASS |
-| Bing News | 2 | mpox no Rio, mpox no Brasil |
-| Google News | 19 | 7 consultas temáticas + 12 municipais |
+| Bing News | 19 | 7 consultas temáticas + 12 municipais |
 
-Consultas Google temáticas: estado (`"Rio de Janeiro"`), grafia antiga (`"varíola dos macacos"`),
-Brasil, SES-RJ, Ministério da Saúde, Prefeitura do Rio e Fiocruz — as quatro últimas por `site:`.
+Consultas temáticas no Bing News RSS: estado (`Rio de Janeiro`), Brasil, grafia antiga
+(`"varíola dos macacos"`), SES-RJ, Ministério da Saúde, Prefeitura do Rio e Fiocruz — as quatro
+últimas por `site:`.
 
-Consultas municipais: `google-<código IBGE>`, restritas aos **12 primeiros** de
+Consultas municipais: `bing-<código IBGE>`, restritas aos **12 primeiros** de
 `MUNICIPIOS_PRIORITARIOS` (`worker/municipios.ts:381`): Rio, São Gonçalo, Duque de Caxias, Nova
 Iguaçu, Niterói, Belford Roxo, Campos, São João de Meriti, Petrópolis, Volta Redonda, Magé e
 Itaboraí. Macaé, Cabo Frio, Nova Friburgo, Barra Mansa, Angra, Maricá, Mesquita e Nilópolis
 aparecem só quando a matéria chega por outra via.
 
-O Google News responde 503 aos IPs de saída da Cloudflare com frequência (o comentário em
-`worker/coletor.ts:19` registra isso). O Bing foi adicionado como agregador alternativo, mas as
-19 consultas Google continuam na lista: quando o bloqueio acontece, elas voltam com `erro` e a
-rodada segue com o resto.
+O Google News RSS passou a devolver HTTP 503 sistematicamente para os IPs de saída da Cloudflare,
+por isso todas as buscas de agregador migraram para o Bing News RSS. O parser desembrulha o
+redirecionamento `apiclick.aspx` para gravar a URL canônica do veículo, lê `<News:Source>` como
+nome da fonte, e `lerFonte` rejeita respostas HTTP 200 que não sejam XML RSS/Atom (como páginas de
+captcha ou HTML de busca).
 
 ## Rotação
 

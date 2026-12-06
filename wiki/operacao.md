@@ -162,8 +162,9 @@ publicado), e confira a fonte antes de mexer em `sinan_estado`. O limite é julg
 uma varredura completa leva ~19 h, então 48 h cobre dois ciclos inteiros com folga.
 
 **8. fontes.** `PULADO` é rodada de coleta em andamento, não falha — os contadores só existem no
-fim da rodada, e a checagem 4 vigia o relógio. Google News devolvendo 503 para IPs da Cloudflare é
-conhecido e não é bug de código.
+fim da rodada, e a checagem 4 vigia o relógio. O Google News foi substituído pelo Bing News RSS por
+devolver 503 sistemático aos IPs da Cloudflare; respostas HTML com HTTP 200 também são marcadas como
+erro no resumo da coleta.
 Acima de 50% de erro, veja quais fontes falharam em `execucoes.erro` (o texto do erro é interno e
 não vai na resposta pública). Zero fonte ok é rede ou DNS do lado da Cloudflare.
 
@@ -240,7 +241,7 @@ só é publicada no fim (~19 h). Se `pagina` está travada na mesma posição, h
 **"A coleta não traz item novo."**
 `ultimaExecucao` mostra `fontes_ok` e `fontes_erro`. O texto do erro não vai mais na resposta
 pública: ele fica em `execucoes.erro` no D1 e no log da invocação (`[coleta] fonte <id> falhou`).
-Os erros recorrentes: Google News devolvendo 503 para IPs da Cloudflare, e o painel da SES-RJ
+Os erros recorrentes: timeout pontual de RSS (como CONASS) ou bloqueio/HTML em agregador, e o painel da SES-RJ
 recebido pela metade — o app Shiny desenha os totais por socket depois do `load`, e a leitura
 recusa a página incompleta em vez de adivinhar o número. A coleta recarrega em sessão nova até
 três vezes, com espera de 4 s e 12 s (`worker/ses-rj.ts`, classe `PainelIncompleto`); falha que não

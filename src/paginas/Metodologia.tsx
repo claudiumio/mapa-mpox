@@ -55,7 +55,7 @@ const FONTES: { fonte: Par; fornece: Par; ritmo: Par }[] = [
     ],
   },
   {
-    fonte: ['24 fontes de notícia e boletim', '24 news and bulletin sources'],
+    fonte: ['22 fontes de notícia e boletim', '22 news and bulletin sources'],
     fornece: [
       'Menções à doença, totais citados por município e comunicados oficiais.',
       'Mentions of the disease, reported totals by municipality, and official announcements.',
@@ -163,8 +163,8 @@ const REGRAS: Par[] = [
   ],
   ['Número com formato de ano, entre 1990 e 2100: revisar.', 'Number looks like a year, between 1990 and 2100: review.'],
   [
-    'Número que não aparece em dígitos no texto, só por extenso ou inferido: revisar.',
-    'Number is not written in digits, only spelled out or inferred: review.',
+    'Número que não aparece em dígitos no texto, só por extenso ou inferido: revisar — com exceção de caso único explícito ("confirma caso", "comunica diagnóstico") e de ordinais parciais ("primeiro caso", "1º caso"), que seguem para confirmação pelo modelo.',
+    'Number is not written in digits, only spelled out or inferred: review — except explicit single-case reports ("confirms case", "reports diagnosis") and partial ordinals ("first case"), which still go to the decision model for confirmation.',
   ],
   [
     'Número que aparece associado a doses de vacina, e não a casos: revisar.',
@@ -175,8 +175,8 @@ const REGRAS: Par[] = [
     'Headline cites a different year from the article’s publication year: review.',
   ],
   [
-    'Total abaixo da metade do maior já noticiado para o município: revisar, porque pode ser um recorte parcial.',
-    'Total is less than half the highest previously reported for the municipality: review, as it may cover only part of the cases.',
+    'Total abaixo da metade do maior já noticiado para o município: revisar, porque pode ser um recorte parcial — salvo quando o texto já declara recorte temporal explícito (como "no mês de…" ou "em dois meses"), caso em que o modelo decide.',
+    'Total is less than half the highest previously reported for the municipality: review, as it may cover only part of the cases — unless the text states an explicit time window (such as "in September" or "in two months"), in which case the model decides.',
   ],
   [
     'Total igual ao maior já registrado: confirmada, porque é assim que boletins acumulados repetem o número.',
@@ -532,12 +532,12 @@ export default function Metodologia() {
           <Raia y={84} altura={216} titulo={t('Coleta automática', 'Automated collection')} />
           <Raia y={300} altura={170} titulo={t('Curadoria', 'Review')} />
 
-          <Tarefa x={206} y={16} w={136} h={52} linhas={[t('24 fontes', '24 news'), t('de notícia', 'sources')]} tipo="servico" />
+          <Tarefa x={206} y={16} w={136} h={52} linhas={[t('22 fontes', '22 news'), t('de notícia', 'sources')]} tipo="servico" />
           <Nota
             x={392}
             y={38}
             linhas={[
-              'Google News (19) · Bing News (2)',
+              'Bing News (19) · RSS diretos (3)',
               'Agência Brasil · G1 Rio · CONASS',
               t('8 por rodada, a cada 3 horas', '8 per run, every 3 hours'),
             ]}

@@ -8,7 +8,7 @@ manual de dados.
 
 ```
 Cron */3h ─ coleta de notícias
-  24 fontes: Google News (estado, municípios e sites oficiais), Agência Brasil,
+  22 fontes: Bing News RSS (estado, municípios e sites oficiais), Agência Brasil,
   G1 Rio e CONASS · filtra mpox + RJ · extrai município/casos/tipo
   (modelo de IA quando a heurística não acha) · grava no D1 sem duplicar
 
@@ -81,9 +81,10 @@ pnpm deploy
 Crons declarados em `wrangler.jsonc`: `17 */3 * * *` (notícias) e `5 * * * *`
 (SINAN, 4 páginas por invocação para poupar créditos do Workers).
 
-Observação: o Google News às vezes responde 429/503 aos IPs do Cloudflare. Os
-feeds diretos (Agência Brasil, G1, CONASS) não sofrem disso e rodam sempre; o
-cron segue tentando o agregador a cada 3 horas com backoff.
+Observação: o Google News passou a responder 503 aos IPs do Cloudflare, então as
+consultas de agregador usam Bing News RSS. Os feeds diretos (Agência Brasil, G1,
+CONASS) rodam sempre; o cron tenta o agregador a cada 3 horas com backoff e
+valida que o corpo retornado é XML RSS/Atom.
 
 ## API
 
@@ -97,7 +98,7 @@ cron segue tentando o agregador a cada 3 horas com backoff.
 
 ## Documentação
 
-A wiki em [`wiki/`](wiki/README.md) é a documentação de engenharia: arquitetura, as 24 fontes e o
+A wiki em [`wiki/`](wiki/README.md) é a documentação de engenharia: arquitetura, as 22 fontes e o
 pipeline de extração, a sincronização oficial, o modelo de dados, a API, o frontend, o runbook de
 operação e a lista de armadilhas conhecidas.
 
