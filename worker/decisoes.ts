@@ -321,11 +321,13 @@ async function julgarPorDecisaoHTTP(
 ): Promise<{ lido: Record<string, boolean>; probs: Record<string, number> } | null> {
   if (!env.JUIZ_API_KEY) return null;
 
+  const anoPublicacao = entrada.publicadoEm ? entrada.publicadoEm.slice(0, 4) : String(new Date().getUTCFullYear());
   const estado = [
     `Título: ${entrada.titulo}`,
     `Trecho: ${entrada.trecho.slice(0, 1800)}`,
     `Número proposto: ${entrada.casos}`,
     `Município: ${entrada.municipioNome ?? 'não identificado'}`,
+    `Ano de publicação: ${anoPublicacao}`,
   ].join('\n');
 
   // Linha parcial ("2 casos novos", "119 suspeitos"): o número não é acumulado, então
@@ -347,6 +349,17 @@ async function julgarPorDecisaoHTTP(
           type: 'predicate',
           instructions: `O número ${entrada.casos} representa casos novos ou suspeitos, e NÃO o total acumulado?`,
         },
+        {
+          name: 'mesmoAno',
+          type: 'predicate',
+          instructions: `Os casos mencionados referem-se ao ano de ${anoPublicacao} (e não a um total histórico de anos anteriores)?`,
+        },
+        {
+          name: 'atribuidoAFonteOficial',
+          type: 'predicate',
+          instructions:
+            'O texto atribui esse número a uma fonte oficial de saúde (secretaria municipal ou estadual, prefeitura, boletim epidemiológico, Ministério da Saúde ou Fiocruz)?',
+        },
       ]
     : [
         {
@@ -365,6 +378,17 @@ async function julgarPorDecisaoHTTP(
           name: 'totalAcumulado',
           type: 'predicate',
           instructions: `O número ${entrada.casos} representa o total acumulado de casos de ${entrada.municipioNome ?? 'daquele território'}, e não casos novos, descartados, vacinas ou outro número?`,
+        },
+        {
+          name: 'mesmoAno',
+          type: 'predicate',
+          instructions: `O total de ${entrada.casos} casos refere-se ao ano de ${anoPublicacao} (e não a um acumulado histórico desde 2022 ou de anos anteriores)?`,
+        },
+        {
+          name: 'atribuidoAFonteOficial',
+          type: 'predicate',
+          instructions:
+            'O texto atribui esse número a uma fonte oficial de saúde (secretaria municipal ou estadual, prefeitura, boletim epidemiológico, Ministério da Saúde ou Fiocruz)?',
         },
       ];
 
@@ -418,6 +442,16 @@ const PERGUNTAS = {
     type: 'noul',
     instructions: 'O número proposto aparece no texto associado a casos de mpox?',
   },
+  mesmoAno: {
+    type: 'noul',
+    instructions:
+      'Os casos mencionados referem-se ao ano de publicação da matéria, e não a um acumulado histórico de anos anteriores?',
+  },
+  atribuidoAFonteOficial: {
+    type: 'noul',
+    instructions:
+      'O texto atribui o número a uma fonte oficial de saúde (secretaria, prefeitura, boletim epidemiológico, Ministério da Saúde ou Fiocruz)?',
+  },
 };
 
 interface RespostaDecisao {
@@ -427,10 +461,12 @@ interface RespostaDecisao {
 const INSTRUCAO_CHAT = `Você audita dados de um painel de mpox do Rio de Janeiro.
 Receberá um título e um trecho de notícia e um número de casos proposto.
 Responda SOMENTE com um JSON de uma linha, sem texto em volta:
-{"mesmoAssunto":true|false,"totalAcumulado":true|false,"numeroConfere":true|false}
+{"mesmoAssunto":true|false,"totalAcumulado":true|false,"numeroConfere":true|false,"mesmoAno":true|false,"atribuidoAFonteOficial":true|false}
 Regras: mesmoAssunto é falso se o texto não trata de mpox. totalAcumulado é verdadeiro
 só se o número representa o total acumulado de casos, não casos novos de uma semana.
-numeroConfere é verdadeiro só se o número aparece no texto associado a casos.`;
+numeroConfere é verdadeiro só se o número aparece no texto associado a casos.
+mesmoAno é falso se o número se refere a anos anteriores ou acumulado histórico desde 2022.
+atribuidoAFonteOficial é verdadeiro se o texto cita secretaria, prefeitura, boletim, Ministério da Saúde ou Fiocruz.`;
 
 /**
  * Modelo de decisão servido pelo binding de IA da Cloudflare. Dispensa chave externa
@@ -452,6 +488,7 @@ async function julgarPorClef(
         trecho: entrada.trecho.slice(0, 1800),
         numeroProposto: entrada.casos,
         municipio: entrada.municipioNome ?? 'não identificado',
+        anoPublicacao: entrada.publicadoEm ? entrada.publicadoEm.slice(0, 4) : String(new Date().getUTCFullYear()),
       },
       questions: PERGUNTAS,
     } as never)) as RespostaDecisao;
@@ -461,7 +498,7 @@ async function julgarPorClef(
 
     const lido: Record<string, boolean> = {};
     const probs: Record<string, number> = {};
-    for (const chave of ['mesmoAssunto', 'totalAcumulado', 'numeroConfere'] as const) {
+    for (const chave of ['mesmoAssunto', 'totalAcumulado', 'numeroConfere', 'mesmoAno', 'atribuidoAFonteOficial'] as const) {
       const item = respostas[chave];
       if (typeof item?.noul !== 'number') continue;
       probs[chave] = item.noul;
@@ -477,7 +514,13 @@ async function julgarPorClef(
 async function julgarPorChat(
   entrada: Entrada,
   env: AmbienteJuiz,
-): Promise<{ mesmoAssunto?: boolean; totalAcumulado?: boolean; numeroConfere?: boolean } | null> {
+): Promise<{
+  mesmoAssunto?: boolean;
+  totalAcumulado?: boolean;
+  numeroConfere?: boolean;
+  mesmoAno?: boolean;
+  atribuidoAFonteOficial?: boolean;
+} | null> {
   const modelo = env.MODELO_IA ?? '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
   try {
     const resposta = (await env.AI!.run(modelo as never, {
@@ -552,6 +595,8 @@ export async function julgar(
     totalAcumulado?: boolean;
     numeroConfere?: boolean;
     ehParcial?: boolean;
+    mesmoAno?: boolean;
+    atribuidoAFonteOficial?: boolean;
   } | null = doModelo ? doModelo.lido : null;
   const probabilidades: Record<string, number> | null = doModelo ? doModelo.probs : null;
   let usado = doHTTP
@@ -583,6 +628,17 @@ export async function julgar(
     return { decisao, fonte: 'regras+ia' };
   }
 
+  if (parecer.mesmoAno === false) {
+    decisao.veredito = 'revisar';
+    decisao.confianca = Math.min(decisao.confianca, 0.5);
+    decisao.motivo = 'o número parece referir-se a outro ano ou acumulado histórico';
+    return { decisao, fonte: 'regras+ia' };
+  }
+
+  // Sem atribuição a órgão oficial, a confiança fica limitada a 0,75: o dado ainda pode
+  // constar na trilha se os demais predicados fecharem, mas fica abaixo do patamar alto.
+  const semFonteOficial = parecer.atribuidoAFonteOficial === false;
+
   // Linha parcial: 'acumulado = falso' é o esperado, não motivo de revisão. Se o
   // modelo diz que o número parcial é na verdade um acumulado, algo está trocado
   // na extração e o caso pede olho humano.
@@ -596,8 +652,9 @@ export async function julgar(
     const confiancaIA = probabilidades
       ? Object.values(probabilidades).reduce((s, p) => s + p, 0) / Object.values(probabilidades).length
       : 0.7;
-    decisao.confianca = Math.min(0.85, (decisao.confianca + confiancaIA) / 2 + 0.08);
-    decisao.motivo = `${decisao.motivo}; o modelo confirma os casos novos ou suspeitos na matéria`;
+    const teto = semFonteOficial ? 0.75 : 0.85;
+    decisao.confianca = Math.min(teto, (decisao.confianca + confiancaIA) / 2 + 0.08);
+    decisao.motivo = `${decisao.motivo}; o modelo confirma os casos novos ou suspeitos na matéria${semFonteOficial ? ' (sem citação expressa a órgão oficial)' : ''}`;
     return { decisao, fonte: 'regras+ia' };
   }
 
@@ -613,8 +670,9 @@ export async function julgar(
   const confiancaIA = probabilidades
     ? Object.values(probabilidades).reduce((s, p) => s + p, 0) / Object.values(probabilidades).length
     : 0.7;
-  decisao.confianca = Math.min(0.95, (decisao.confianca + confiancaIA) / 2 + 0.08);
-  decisao.motivo = `${decisao.motivo}; o modelo confirma que o trecho sustenta o total`;
+  const teto = semFonteOficial ? 0.75 : 0.95;
+  decisao.confianca = Math.min(teto, (decisao.confianca + confiancaIA) / 2 + 0.08);
+  decisao.motivo = `${decisao.motivo}; o modelo confirma que o trecho sustenta o total${semFonteOficial ? ' (sem citação expressa a órgão oficial)' : ''}`;
   return { decisao, fonte: 'regras+ia' };
 }
 

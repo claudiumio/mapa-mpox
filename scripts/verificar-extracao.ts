@@ -19,6 +19,13 @@ import {
   listarFontes,
 } from '../worker/coletor.ts';
 import { avaliarPorRegras, listarDecisoes } from '../worker/decisoes.ts';
+import { consolidarCamadaNoticias } from '../worker/consolidacao.ts';
+import {
+  avaliarSinaisPendentes,
+  lerResumoValidacao,
+  registrarSinaisDetectados,
+  registrarSnapshotOficial,
+} from '../worker/validacao.ts';
 
 const falhas: string[] = [];
 const conferir = (condicao: boolean, mensagem: string) => {
@@ -368,6 +375,148 @@ conferir(
 );
 const itemColeta = (saidaDecisoes.itens as { escopo: string; dados: unknown }[]).find((i) => i.escopo === 'coleta');
 conferir(Boolean(itemColeta) && itemColeta?.dados === null, 'item de coleta deve vir em itens com dados=null');
+
+// Consolidação anti-duplicação (Opção 2 + fallback Opção 1):
+const oficialBase = new Map([
+  ['3303302', { nome: 'Niterói', confirmados: 12 }],
+  ['3304524', { nome: 'Rio das Ostras', confirmados: 5 }],
+  ['3302700', { nome: 'Maricá', confirmados: 3 }],
+]);
+const acumuladoBase = new Map([
+  ['3303302', 200],
+  ['3304524', 80],
+  ['3302700', 50],
+]);
+const ocorrenciasTeste = [
+  // Dois jornais dando o mesmo acumulado em Niterói (14): deve usar MAX = 14 (+2), nunca somar
+  { id: 'oc-nit-1', codigo: '3303302', nome: 'Niterói', natureza: 'confirmado', casos: 14, novos: 0, suspeitos: 0, publicadoEm: '2026-12-03T10:00:00Z', fonte: 'G1', confianca: 0.9 },
+  { id: 'oc-nit-2', codigo: '3303302', nome: 'Niterói', natureza: 'confirmado', casos: 14, novos: 0, suspeitos: 0, publicadoEm: '2026-12-03T12:00:00Z', fonte: 'O Globo', confianca: 0.88 },
+  // Incremento ANTIGO (mesmo dia ou anterior ao corte 2026-12-04): deve expirar e NÃO duplicar
+  { id: 'oc-ro-old', codigo: '3304524', nome: 'Rio das Ostras', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-04T15:00:00Z', fonte: 'Portal Local', confianca: 0.85 },
+  // Dois jornais dando incremento NOVO (após corte 2026-12-04) em Maricá: deve usar MAX = 2 (+2), nunca 4
+  { id: 'oc-mar-1', codigo: '3302700', nome: 'Maricá', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-05T09:00:00Z', fonte: 'Prefeitura', confianca: 0.91 },
+  { id: 'oc-mar-2', codigo: '3302700', nome: 'Maricá', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-05T11:00:00Z', fonte: 'Jornal B', confianca: 0.84 },
+];
+
+const consOp2 = consolidarCamadaNoticias({
+  ocorrencias: ocorrenciasTeste,
+  oficialPorMunicipio: oficialBase,
+  acumuladoPorMunicipio: acumuladoBase,
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'somar_na_janela',
+});
+conferir(
+  consOp2.confirmados.total === 4 && consOp2.confirmados.municipios.length === 2,
+  `opção 2 deveria somar +2 (Niterói acum) +2 (Maricá inc) = 4 em 2 municípios, veio ${consOp2.confirmados.total} em ${consOp2.confirmados.municipios.length}`,
+);
+conferir(
+  !consOp2.confirmados.municipios.some((m) => m.codigo === '3304524'),
+  'incremento anterior/igual à data de corte oficial (Rio das Ostras) não deve ser duplicado',
+);
+const linhaMarica = consOp2.confirmados.municipios.find((m) => m.codigo === '3302700');
+conferir(
+  linhaMarica?.diferenca === 2 && linhaMarica?.origemSinal === 'incremento',
+  `Maricá deveria ter diferenca=2 e origemSinal=incremento, veio ${JSON.stringify(linhaMarica)}`,
+);
+
+// Fallback Opção 1 (apenas_alerta): não soma incrementos, mantém apenas acumulados
+const consOp1 = consolidarCamadaNoticias({
+  ocorrencias: ocorrenciasTeste,
+  oficialPorMunicipio: oficialBase,
+  acumuladoPorMunicipio: acumuladoBase,
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'apenas_alerta',
+});
+conferir(
+  consOp1.confirmados.total === 2 && consOp1.confirmados.municipios.length === 1,
+  `fallback opção 1 deveria manter apenas Niterói (+2), veio ${consOp1.confirmados.total} em ${consOp1.confirmados.municipios.length}`,
+);
+
+// Validação retrospectiva no SQLite em memória:
+sqlite.exec(`
+  CREATE TABLE snapshots_oficiais (
+    dia TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    municipio_codigo TEXT NOT NULL,
+    fonte TEXT NOT NULL,
+    confirmados INTEGER NOT NULL,
+    capturado_em TEXT NOT NULL,
+    PRIMARY KEY (dia, ano, municipio_codigo)
+  );
+  CREATE TABLE sinais_validacao (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ocorrencia_id TEXT NOT NULL,
+    municipio_codigo TEXT NOT NULL,
+    municipio_nome TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    tipo_sinal TEXT NOT NULL,
+    valor_noticiado INTEGER NOT NULL,
+    oficial_na_deteccao INTEGER NOT NULL,
+    delta_detectado INTEGER NOT NULL,
+    confianca REAL NOT NULL,
+    fonte TEXT,
+    data_noticia TEXT NOT NULL,
+    detectado_em TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pendente',
+    oficial_validacao INTEGER,
+    validado_em TEXT,
+    lead_time_dias REAL,
+    UNIQUE (ocorrencia_id, tipo_sinal)
+  );
+`);
+const dbValidacao = {
+  prepare: (sql: string) => ({
+    bind: (...args: unknown[]) => ({
+      _run: () => sqlite.prepare(sql).run(...(args as never[])),
+      all: async () => ({ results: sqlite.prepare(sql).all(...(args as never[])) }),
+      first: async () => sqlite.prepare(sql).get(...(args as never[])) ?? null,
+    }),
+    all: async () => ({ results: sqlite.prepare(sql).all() }),
+    first: async () => sqlite.prepare(sql).get() ?? null,
+  }),
+  batch: async (stmts: { _run?: () => unknown }[]) => stmts.map((s) => s._run?.()),
+} as unknown as D1Database;
+
+await registrarSnapshotOficial(
+  dbValidacao,
+  2026,
+  'ses-rj',
+  [
+    { codigo: '3303302', confirmados: 12 },
+    { codigo: '3302700', confirmados: 3 },
+  ],
+  new Date('2026-12-05T12:00:00Z'),
+);
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  consOp2.confirmados.municipios,
+  new Date('2026-12-05T12:00:00Z'),
+);
+// 4 dias depois: Niterói oficial sobe para 15 (confirma acumulado 14), Maricá sobe para 5 (confirma incremento +2)
+const aval = await avaliarSinaisPendentes(
+  dbValidacao,
+  2026,
+  new Map([
+    ['3303302', 15],
+    ['3302700', 5],
+  ]),
+  new Date('2026-12-09T12:00:00Z'),
+);
+conferir(
+  aval.confirmados === 2 && aval.naoConfirmados === 0,
+  `validação deveria confirmar 2 sinais (acumulado + incremento), veio ${JSON.stringify(aval)}`,
+);
+const resumoVal = await lerResumoValidacao(dbValidacao, 10);
+conferir(
+  resumoVal.totalSinais === 2 &&
+    resumoVal.confirmados === 2 &&
+    resumoVal.precisao === 1 &&
+    (resumoVal.leadTimeMedioDias ?? 0) > 0,
+  `resumoValidacao deveria retornar precisão 1 e lead time positivo: ${JSON.stringify(resumoVal)}`,
+);
 
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);

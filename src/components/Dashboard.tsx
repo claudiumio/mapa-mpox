@@ -44,17 +44,39 @@ interface Cartao {
  * mesmo recorte de ano; onde ela não existe — série histórica, indicador que só o
  * Sinan publica — o cartão diz que veio do Sinan, em vez de completar com zero.
  */
-export function Estatisticas({ painel }: { painel: Painel }) {
+export function Estatisticas({
+  painel,
+  incluirNoticias = false,
+}: {
+  painel: Painel;
+  incluirNoticias?: boolean;
+}) {
   const { idioma, t } = useIdioma();
   const inteiro = (valor: number) => valor.toLocaleString(idioma);
   const taxa = (valor: number) =>
     valor.toLocaleString(idioma, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-  const { sesRj, municipioFoco, oficial, ano } = painel;
+  const { sesRj, municipioFoco, oficial, ano, noticias } = painel;
   const situacao = situacaoSesRj(sesRj, ano);
   const ses = situacao?.publicacao ?? null;
   const estado = oficial.estado;
   const municipioSinan = oficial.porMunicipio.find((m) => m.codigo === municipioFoco);
   const municipioSes = ses?.municipios.find((m) => m.codigo === municipioFoco);
+  const noticiaMunicipio = municipioFoco
+    ? noticias?.confirmados?.municipios.find((m) => m.codigo === municipioFoco) ?? null
+    : null;
+  const deltaMunicipio = incluirNoticias && noticiaMunicipio ? noticiaMunicipio.diferenca : 0;
+  const deltaEstado = incluirNoticias ? (noticias?.confirmados?.total ?? 0) : 0;
+  const baseOficialMunicipio = municipioSes?.confirmados ?? municipioSinan?.confirmados ?? null;
+  const baseOficialEstado = ses?.totais.confirmados ?? estado?.confirmados ?? null;
+  const municipiosOficiaisComCasos = (ses?.municipios ?? oficial.porMunicipio).filter(
+    (m) => m.confirmados > 0,
+  );
+  const codigosOficiaisComCasos = new Set(municipiosOficiaisComCasos.map((m) => m.codigo));
+  const municipiosExtrasNoticias = incluirNoticias
+    ? (noticias?.confirmados?.municipios ?? []).filter(
+        (m) => m.diferenca > 0 && !codigosOficiaisComCasos.has(m.codigo),
+      ).length
+    : 0;
 
   const fonteSes = ses ? `SES-RJ · ${formatarData(ses.atualizadoEm, idioma)}` : '';
   const dataSinan = municipioFoco ? municipioSinan?.atualizadoEm : estado?.concluidaEm;
@@ -68,12 +90,22 @@ export function Estatisticas({ painel }: { painel: Painel }) {
     ? [
         {
           rotulo: t(`Casos confirmados em ${nomeMunicipio ?? 'município'}`, `Confirmed cases in ${nomeMunicipio ?? 'the municipality'}`),
-          valor: municipioSes?.confirmados ?? municipioSinan?.confirmados ?? null,
-          fonte: municipioSes ? fonteSes : fonteSinan,
+          valor: baseOficialMunicipio == null ? null : baseOficialMunicipio + deltaMunicipio,
+          fonte:
+            deltaMunicipio > 0
+              ? `${municipioSes ? fonteSes : fonteSinan} + ${t('imprensa auditada', 'audited news')}`
+              : municipioSes
+                ? fonteSes
+                : fonteSinan,
           nota:
-            ses && !municipioSes
-              ? t('fora da planilha municipal da SES-RJ — valor do e-SUS Sinan', 'not in the SES-RJ municipal spreadsheet — figure from e-SUS Sinan')
-              : undefined,
+            deltaMunicipio > 0 && baseOficialMunicipio != null
+              ? t(
+                  `Oficial: ${inteiro(baseOficialMunicipio)} + ${inteiro(deltaMunicipio)} via imprensa auditada`,
+                  `Official: ${inteiro(baseOficialMunicipio)} + ${inteiro(deltaMunicipio)} from audited news`,
+                )
+              : ses && !municipioSes
+                ? t('fora da planilha municipal da SES-RJ — valor do e-SUS Sinan', 'not in the SES-RJ municipal spreadsheet — figure from e-SUS Sinan')
+                : undefined,
         },
         {
           rotulo: t('Incidência por 100 mil hab.', 'Incidence per 100,000 residents'),
@@ -100,9 +132,22 @@ export function Estatisticas({ painel }: { painel: Painel }) {
     : [
         {
           rotulo: t('Casos confirmados no RJ', 'Confirmed cases in RJ'),
-          valor: ses?.totais.confirmados ?? estado?.confirmados ?? null,
-          fonte: ses ? fonteSes : fonteSinan,
-          nota: ano === null ? t('acumulado desde 2022', 'cumulative since 2022') : undefined,
+          valor: baseOficialEstado == null ? null : baseOficialEstado + deltaEstado,
+          fonte:
+            deltaEstado > 0
+              ? `${ses ? fonteSes : fonteSinan} + ${t('imprensa auditada', 'audited news')}`
+              : ses
+                ? fonteSes
+                : fonteSinan,
+          nota:
+            deltaEstado > 0 && baseOficialEstado != null
+              ? t(
+                  `Oficial: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} via imprensa auditada`,
+                  `Official: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} from audited news`,
+                )
+              : ano === null
+                ? t('acumulado desde 2022', 'cumulative since 2022')
+                : undefined,
         },
         {
           rotulo: t('Notificações', 'Notifications'),
@@ -116,10 +161,20 @@ export function Estatisticas({ painel }: { painel: Painel }) {
         },
         {
           rotulo: t('Municípios com casos', 'Municipalities with cases'),
-          valor: (ses?.municipios ?? oficial.porMunicipio).filter((m) => m.confirmados > 0)
-            .length,
-          fonte: ses ? fonteSes : fonteSinan,
-          nota: t(`de ${TOTAL_MUNICIPIOS_RJ} municípios do estado`, `of ${TOTAL_MUNICIPIOS_RJ} municipalities in the state`),
+          valor: municipiosOficiaisComCasos.length + municipiosExtrasNoticias,
+          fonte:
+            municipiosExtrasNoticias > 0
+              ? `${ses ? fonteSes : fonteSinan} + ${t('imprensa auditada', 'audited news')}`
+              : ses
+                ? fonteSes
+                : fonteSinan,
+          nota:
+            municipiosExtrasNoticias > 0
+              ? t(
+                  `${inteiro(municipiosOficiaisComCasos.length)} oficiais + ${inteiro(municipiosExtrasNoticias)} via imprensa auditada`,
+                  `${inteiro(municipiosOficiaisComCasos.length)} official + ${inteiro(municipiosExtrasNoticias)} from audited news`,
+                )
+              : t(`de ${TOTAL_MUNICIPIOS_RJ} municípios do estado`, `of ${TOTAL_MUNICIPIOS_RJ} municipalities in the state`),
         },
         {
           rotulo: t('Prováveis', 'Probable cases'),

@@ -22,7 +22,19 @@ import { lerPublicacaoSesRj } from './publicacao-ses-rj';
 import {
   conferirSesRj, descreverConferencia, lerUltimaConferencia, retentarSesRj,
 } from './conferencia-ses-rj';
-import { URL_SES_RJ } from '../src/ses-rj';
+import {
+  consolidarCamadaNoticias,
+  resolverPoliticaIncrementos,
+  type OcorrenciaAuditada,
+  type ResultadoConsolidacao,
+} from './consolidacao';
+import {
+  avaliarSinaisPendentes,
+  lerResumoValidacao,
+  registrarSinaisDetectados,
+  registrarSnapshotOficial,
+} from './validacao';
+import { URL_SES_RJ, type PublicacaoSesRj } from '../src/ses-rj';
 
 export interface Env {
   DB: D1Database;
@@ -35,6 +47,12 @@ export interface Env {
   /** Chave do catálogo externo, usada pelo juiz e pela extração por HTTP. */
   JUIZ_API_KEY?: string;
   EXTRACAO_URL?: string;
+  /**
+   * Política da camada de notícias para incrementos ("novos casos"):
+   * - 'somar_na_janela' (padrão / opção 2): soma MAX na janela aberta pós-boletim oficial
+   * - 'apenas_alerta' (backup / opção 1): mantém incremento apenas como sinal, sem somar
+   */
+  POLITICA_INCREMENTOS?: string;
 }
 
 const LIMITE_OCORRENCIAS = 400;
@@ -76,7 +94,7 @@ const SEGUNDOS_CACHE_API = 300;
  * interno do coletor continuou saindo depois de removido do SELECT, e por que a lista
  * de anos do seletor pode voltar sem 2026 numa chave já cacheada.
  */
-const VERSAO_CACHE_PAINEL = '4';
+const VERSAO_CACHE_PAINEL = '5';
 
 const TIMEOUT_FONTE_MS = 12000;
 /** Fontes lidas por rodada. Cada fetch conta como subrequest e o Workers limita por invocação. */
@@ -738,67 +756,30 @@ function semTokenConfigurado(recurso: string): Response {
   );
 }
 
-interface LinhaNoticia {
-  codigo: string;
-  nome: string;
-  oficial: number;
-  noticiado: number;
-  diferenca: number;
-  fonte: string | null;
-  publicadoEm: string | null;
-}
-
-interface BlocoNoticias {
-  total: number;
-  municipiosComDado: number;
-  atualizadoEm: string | null;
-  municipios: LinhaNoticia[];
-}
-
-interface LinhaEstadual {
-  total: number;
-  fonte: string | null;
-  publicadoEm: string | null;
-}
-
 /**
- * Consolida a camada de notícias em números publicáveis.
- *
- * O painel mostra "casos confirmados" e "casos suspeitos". A base oficial (e-SUS
- * Sinan) alimenta o confirmado. O noticiário alimenta os dois, cada número no lado
- * que a matéria afirma: total confirmado, casos novos e suspeitos são campos
- * separados desde a extração.
- *
- * Regras, herdadas da auditoria de números, para isso poder ser publicado:
- *
- * 1. Só entra número com veredito "confirmada" e confiança >= 0,70 do juiz.
- * 2. Por município, vale o MAIOR valor, nunca a soma: boletim repete o acumulado, e
- *    somar multiplicaria os mesmos casos.
- * 3. Confirmado nunca desce: o publicado é o maior entre o acumulado noticiado e
- *    (oficial + novos). Casos novos somam sobre a base oficial porque são, por
- *    definição, o que a base ainda não tem.
- * 4. Tetos: noticiado acima de 3x o oficial (com oficial >= 50) mantém o oficial;
- *    número de um ano acima do acumulado desde 2022 é descartado. Os dois barram o
- *    caso clássico de total estadual atribuído a um município.
- *
- * Suspeito e confirmado são conjuntos distintos (um caso suspeito ainda não foi
- * confirmado), então eles aparecem separados — nunca somados um no outro. E
- * matéria de âmbito estadual (sem município) nunca entra em município: ela forma
- * a linha estadual própria.
+ * Consolida a camada de notícias em números publicáveis usando a lógica anti-duplicação
+ * de `worker/consolidacao.ts`:
+ * - Compara contra a base oficial mais recente (SES-RJ quando cobre o município no ano,
+ *   senão e-SUS Sinan).
+ * - Acumulado usa MAX (imune a duplicação entre jornais e contra o portal).
+ * - Incremento ("casos novos") só entra se publicado estritamente após a data do último
+ *   dado oficial (janela aberta), usando MAX na janela e expirando no próximo boletim.
  */
 async function consolidarNoticias(
   env: Env,
-  oficial: { porMunicipio: { codigo: string; nome: string; confirmados: number }[] },
+  oficial: {
+    porMunicipio: { codigo: string; nome: string; confirmados: number }[];
+    estado?: { concluidaEm?: string | null } | null;
+  },
+  sesRj: PublicacaoSesRj | null,
   ano: number | null,
-): Promise<{
-  confirmados: BlocoNoticias;
-  suspeitos: BlocoNoticias;
-  estadual: { confirmado: LinhaEstadual | null; suspeito: LinhaEstadual | null };
-}> {
+): Promise<ResultadoConsolidacao> {
   const { results } = await env.DB.prepare(
-    `SELECT o.municipio_codigo AS codigo, o.municipio_nome AS nome, o.natureza AS natureza,
-            o.casos AS casos, o.casos_novos AS novos, o.casos_suspeitos AS suspeitos,
-            COALESCE(o.publicado_em, o.coletado_em) AS publicadoEm, o.fonte AS fonte
+    `SELECT o.id AS id, o.municipio_codigo AS codigo, o.municipio_nome AS nome,
+            o.natureza AS natureza, o.casos AS casos, o.casos_novos AS novos,
+            o.casos_suspeitos AS suspeitos,
+            COALESCE(o.publicado_em, o.coletado_em) AS publicadoEm,
+            o.fonte AS fonte, d.confianca AS confianca
      FROM ocorrencias o
      JOIN decisoes d ON d.referencia = o.id AND d.escopo = 'ocorrencia'
        AND d.id = (SELECT MAX(d2.id) FROM decisoes d2
@@ -808,18 +789,18 @@ async function consolidarNoticias(
        AND (? IS NULL OR substr(COALESCE(o.publicado_em, o.coletado_em), 1, 4) = ?)`,
   )
     .bind(ano ? String(ano) : null, ano ? String(ano) : null)
-    .all<{
-      codigo: string | null;
-      nome: string | null;
-      natureza: string | null;
-      casos: number;
-      novos: number;
-      suspeitos: number;
-      publicadoEm: string;
-      fonte: string;
-    }>();
+    .all<OcorrenciaAuditada>();
 
-  const oficialPor = new Map(oficial.porMunicipio.map((m) => [m.codigo, m]));
+  const oficialPorMunicipio = new Map(
+    oficial.porMunicipio.map((m) => [m.codigo, { nome: m.nome, confirmados: m.confirmados }]),
+  );
+  // Quando há publicação municipal da SES-RJ para o ano, ela é a linha de base oficial
+  // mais recente do painel — usar ela evita somar notícias que o boletim estadual já absorveu.
+  if (sesRj && ano !== null && sesRj.ano === ano) {
+    for (const m of sesRj.municipios) {
+      oficialPorMunicipio.set(m.codigo, { nome: m.nome, confirmados: m.confirmados });
+    }
+  }
 
   // Acumulado de todos os anos por município. Serve de teto quando o painel está
   // recortado por ano: o total de 2026 não pode ser maior que o acumulado desde 2022,
@@ -827,133 +808,62 @@ async function consolidarNoticias(
   const { results: acumulados } = await env.DB.prepare(
     `SELECT municipio_codigo AS codigo, confirmados FROM sinan_municipios`,
   ).all<{ codigo: string; confirmados: number }>();
-  const acumuladoPor = new Map((acumulados ?? []).map((m) => [m.codigo, m.confirmados ?? 0]));
+  const acumuladoPorMunicipio = new Map(
+    (acumulados ?? []).map((m) => [m.codigo, m.confirmados ?? 0]),
+  );
 
-  // Agregação por município: maior acumulado, maior lote de novos, maior suspeitos.
-  // A fonte e a data guardadas são as da linha que deu o maior valor.
-  interface Agregado {
-    nome: string;
-    acum: number;
-    novos: number;
-    susp: number;
-    fonte: string | null;
-    publicadoEm: string | null;
-  }
-  const porMunicipio = new Map<string, Agregado>();
-  const estadual = {
-    confirmado: { total: 0, fonte: null as string | null, publicadoEm: null as string | null },
-    suspeito: { total: 0, fonte: null as string | null, publicadoEm: null as string | null },
-  };
+  const dataCorteOficial =
+    (sesRj && ano !== null && sesRj.ano === ano ? sesRj.atualizadoEm : null) ??
+    oficial.estado?.concluidaEm ??
+    null;
 
-  for (const r of results ?? []) {
-    const casos = r.casos ?? 0;
-    const novos = r.novos ?? 0;
-    const susp = Math.max(
-      r.suspeitos ?? 0,
-      // Ponte com o passado: antes dos campos separados, o número suspeito morava
-      // em `casos` com natureza='suspeito'.
-      r.natureza === 'suspeito' && novos === 0 ? casos : 0,
-    );
-    const acum = r.natureza === 'suspeito' && novos === 0 && (r.suspeitos ?? 0) === 0 ? 0 : casos;
+  return consolidarCamadaNoticias({
+    ocorrencias: results ?? [],
+    oficialPorMunicipio,
+    acumuladoPorMunicipio,
+    ano,
+    dataCorteOficial,
+    politica: resolverPoliticaIncrementos(env.POLITICA_INCREMENTOS),
+  });
+}
 
-    if (!r.codigo) {
-      if (acum > estadual.confirmado.total) {
-        estadual.confirmado = { total: acum, fonte: r.fonte, publicadoEm: r.publicadoEm };
+/**
+ * Roda um ciclo de validação retrospectiva para o ano corrente:
+ * 1) tira foto diária do oficial por município;
+ * 2) registra novos sinais precoces detectados na imprensa auditada;
+ * 3) avalia sinais pendentes contra o oficial atual (lead time e precisão).
+ */
+async function rodarValidacaoRetrospectiva(env: Env, ano: number = new Date().getUTCFullYear()): Promise<void> {
+  try {
+    const [oficial, sesRj] = await Promise.all([
+      consultarOficial(env, ano, null),
+      lerPublicacaoSesRj(env.DB, ano),
+    ]);
+
+    const oficialMapa = new Map<string, number>();
+    for (const m of oficial.porMunicipio) {
+      oficialMapa.set(m.codigo, m.confirmados);
+    }
+    const usaSes = Boolean(sesRj && sesRj.ano === ano);
+    if (usaSes && sesRj) {
+      for (const m of sesRj.municipios) {
+        oficialMapa.set(m.codigo, m.confirmados);
       }
-      if (susp > estadual.suspeito.total) {
-        estadual.suspeito = { total: susp, fonte: r.fonte, publicadoEm: r.publicadoEm };
-      }
-      continue;
     }
 
-    const atual = porMunicipio.get(r.codigo) ?? {
-      nome: r.nome ?? r.codigo,
-      acum: 0,
-      novos: 0,
-      susp: 0,
-      fonte: null,
-      publicadoEm: null,
-    };
-    if (acum > atual.acum) {
-      atual.acum = acum;
-      atual.fonte = r.fonte;
-      atual.publicadoEm = r.publicadoEm;
-    }
-    if (novos > atual.novos) atual.novos = novos;
-    if (susp > atual.susp) atual.susp = susp;
-    if (r.nome) atual.nome = r.nome;
-    porMunicipio.set(r.codigo, atual);
+    const listaSnapshot = [...oficialMapa.entries()].map(([codigo, confirmados]) => ({
+      codigo,
+      confirmados,
+    }));
+    await registrarSnapshotOficial(env.DB, ano, usaSes ? 'ses-rj' : 'sinan', listaSnapshot);
+
+    const noticias = await consolidarNoticias(env, oficial, sesRj, ano);
+    await registrarSinaisDetectados(env.DB, ano, noticias.confirmados.municipios);
+    await avaliarSinaisPendentes(env.DB, ano, oficialMapa);
+  } catch (e) {
+    // Migração 0014 pode ainda não ter sido aplicada em algum ambiente; não derruba o cron.
+    console.error('[validacao] ciclo retrospectivo indisponível:', e);
   }
-
-  const confirmados: LinhaNoticia[] = [];
-  const suspeitos: LinhaNoticia[] = [];
-
-  for (const [codigo, a] of porMunicipio) {
-    const mun = oficialPor.get(codigo);
-    if (!mun) continue;
-
-    // Efetivo confirmado: o maior entre o acumulado noticiado e a base oficial
-    // acrescida dos novos. Notícia mais antiga não reduz o publicado.
-    let efetivo = Math.max(a.acum, mun.confirmados + a.novos);
-    if (mun.confirmados >= 50 && efetivo > mun.confirmados * 3) {
-      console.error(
-        `[noticias] desvio descartado em ${mun.nome}: oficial ${mun.confirmados}, noticiado ${efetivo}`,
-      );
-      efetivo = mun.confirmados;
-    }
-    const acumulado = acumuladoPor.get(codigo) ?? 0;
-    if (ano !== null && efetivo > acumulado && acumulado > 0) {
-      console.error(
-        `[noticias] ${mun.nome}: noticiado ${efetivo} passa do acumulado ${acumulado}; usa o oficial`,
-      );
-      efetivo = mun.confirmados;
-    }
-
-    if (efetivo > mun.confirmados) {
-      confirmados.push({
-        codigo,
-        nome: mun.nome ?? a.nome,
-        oficial: mun.confirmados,
-        noticiado: efetivo,
-        diferenca: efetivo - mun.confirmados,
-        fonte: a.fonte,
-        publicadoEm: a.publicadoEm,
-      });
-    }
-    if (a.susp > 0) {
-      suspeitos.push({
-        codigo,
-        nome: mun.nome ?? a.nome,
-        oficial: mun.confirmados,
-        noticiado: a.susp,
-        diferenca: a.susp,
-        fonte: a.fonte,
-        publicadoEm: a.publicadoEm,
-      });
-    }
-  }
-
-  const montar = (linhas: LinhaNoticia[]): BlocoNoticias => {
-    linhas.sort((x, y) => y.diferenca - x.diferenca);
-    return {
-      total: linhas.reduce((s, l) => s + l.diferenca, 0),
-      municipiosComDado: linhas.length,
-      atualizadoEm: linhas.reduce<string | null>(
-        (maior, l) => (l.publicadoEm && (!maior || l.publicadoEm > maior) ? l.publicadoEm : maior),
-        null,
-      ),
-      municipios: linhas.slice(0, 12),
-    };
-  };
-
-  return {
-    confirmados: montar(confirmados),
-    suspeitos: montar(suspeitos),
-    estadual: {
-      confirmado: estadual.confirmado.total > 0 ? estadual.confirmado : null,
-      suspeito: estadual.suspeito.total > 0 ? estadual.suspeito : null,
-    },
-  };
 }
 
 /**
@@ -1124,12 +1034,20 @@ async function painel(
   // separados porque são conjuntos distintos, e nunca somados um no outro.
   // Se as colunas novas ainda não existem no banco (migração pendente), a camada
   // fica vazia em vez de derrubar o painel inteiro.
-  let noticias: Awaited<ReturnType<typeof consolidarNoticias>>;
+  let noticias: ResultadoConsolidacao;
   try {
-    noticias = await consolidarNoticias(env, oficial, ano);
+    noticias = await consolidarNoticias(env, oficial, sesRj, ano);
   } catch (e) {
     console.error('[noticias] consolidação indisponível, servindo sem a camada:', e);
-    const vazio = { total: 0, municipiosComDado: 0, atualizadoEm: null, municipios: [] };
+    const politica = resolverPoliticaIncrementos(env.POLITICA_INCREMENTOS);
+    const vazio = {
+      total: 0,
+      municipiosComDado: 0,
+      atualizadoEm: null,
+      politica,
+      dataCorteOficial: null,
+      municipios: [],
+    };
     noticias = {
       confirmados: vazio,
       suspeitos: vazio,
@@ -1374,6 +1292,45 @@ export default {
         return comSeguranca(resposta);
       }
 
+      if (url.pathname === '/api/validacao') {
+        if (request.method !== 'GET') return metodoNaoPermitido('GET');
+
+        const chaveCache = new Request(
+          `${url.origin}/api/validacao?v=${VERSAO_CACHE_PAINEL}`,
+          { method: 'GET' },
+        );
+        const emCache = await caches.default.match(chaveCache);
+        if (emCache) return comSeguranca(emCache);
+
+        const excedeu = await limiteExcedido(env, request, {
+          rota: 'validacao',
+          maximo: 40,
+          janelaSegundos: 60,
+        });
+        if (excedeu) return comSeguranca(excedeu);
+
+        const dados = await lerResumoValidacao(env.DB, 30).catch(() => ({
+          totalSinais: 0,
+          confirmados: 0,
+          naoConfirmados: 0,
+          pendentes: 0,
+          precisao: null,
+          leadTimeMedioDias: null,
+          porTipo: {
+            acumulado: { total: 0, confirmados: 0, naoConfirmados: 0, pendentes: 0, precisao: null, leadTimeMedioDias: null },
+            incremento: { total: 0, confirmados: 0, naoConfirmados: 0, pendentes: 0, precisao: null, leadTimeMedioDias: null },
+          },
+          itens: [],
+        }));
+        const resposta = json(dados, {
+          headers: {
+            'Cache-Control': `public, max-age=${SEGUNDOS_CACHE_API}, stale-while-revalidate=300`,
+          },
+        });
+        ctx.waitUntil(caches.default.put(chaveCache, resposta.clone()));
+        return comSeguranca(resposta);
+      }
+
       if (url.pathname === '/api/coletar') {
         if (request.method !== 'POST') return metodoNaoPermitido('POST');
         if (!env.COLLECT_TOKEN) return semTokenConfigurado('coleta sob demanda');
@@ -1440,13 +1397,17 @@ export default {
     // A cada 3h: coleta de notícias e boletins.
     // A cada 15 min: nova tentativa da SES-RJ, e só quando a rodada da janela falhou.
     if (controller.cron === '5 * * * *') {
-      ctx.waitUntil(sincronizarVarias(env, 4));
+      ctx.waitUntil(sincronizarVarias(env, 4).then(() => rodarValidacaoRetrospectiva(env)));
     } else if (controller.cron === '37 */3 * * *') {
-      ctx.waitUntil(conferirSesRj(env, new Date(controller.scheduledTime)));
+      ctx.waitUntil(
+        conferirSesRj(env, new Date(controller.scheduledTime)).then(() =>
+          rodarValidacaoRetrospectiva(env),
+        ),
+      );
     } else if (controller.cron === '*/15 * * * *') {
       ctx.waitUntil(retentarSesRj(env, new Date(controller.scheduledTime)));
     } else {
-      ctx.waitUntil(executarColeta(env));
+      ctx.waitUntil(executarColeta(env).then(() => rodarValidacaoRetrospectiva(env)));
     }
   },
 };

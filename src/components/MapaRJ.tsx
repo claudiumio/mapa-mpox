@@ -24,6 +24,13 @@ export interface DadoSesMapa {
   incidencia: number;
 }
 
+export interface SinalNoticiaMapa {
+  diferenca: number;
+  noticiado: number;
+  fonte: string | null;
+  origemSinal?: string;
+}
+
 interface Props {
   geojson: ColecaoGeo;
   porMunicipio: Map<string, Agregado>;
@@ -34,6 +41,8 @@ interface Props {
    * quando não há retrato para o ano escolhido — e aí o mapa volta ao Sinan.
    */
   sesPorMunicipio: Map<string, DadoSesMapa> | null;
+  /** Sinais precoces auditados ativos quando a camada "Oficial + Notícias" está ligada. */
+  noticiasPorMunicipio?: Map<string, SinalNoticiaMapa> | null;
   selecionado: string | null;
   /** Muda quando os dados mudam, para redesenhar as áreas do mapa */
   versao: string;
@@ -305,6 +314,7 @@ export default function MapaRJ({
   porMunicipio,
   oficialPorMunicipio,
   sesPorMunicipio,
+  noticiasPorMunicipio = null,
   selecionado,
   versao,
   onSelect,
@@ -318,6 +328,8 @@ export default function MapaRJ({
   oficialRef.current = oficialPorMunicipio;
   const sesRef = useRef(sesPorMunicipio);
   sesRef.current = sesPorMunicipio;
+  const noticiasRef = useRef(noticiasPorMunicipio);
+  noticiasRef.current = noticiasPorMunicipio;
   const mapaRef = useRef<MapaLeaflet | null>(null);
   const limitesRef = useRef(new Map<string, LatLngBounds>());
   const [mapaInstancia, setMapaInstancia] = useState<MapaLeaflet | null>(null);
@@ -346,13 +358,13 @@ export default function MapaRJ({
       if (!centro) continue;
       const ses = sesPorMunicipio?.get(codigo);
       const oficial = oficialPorMunicipio.get(codigo);
-      // Fora da SES-RJ, o preenchimento é do Sinan. A contagem de notícias nunca colore
-      // o município: ela não é recortada por ano e a legenda identifica outra fonte.
-      const casos = sesPorMunicipio ? (ses?.confirmados ?? 0) : (oficial?.confirmados ?? 0);
+      const sinal = noticiasPorMunicipio?.get(codigo);
+      const base = sesPorMunicipio ? (ses?.confirmados ?? 0) : (oficial?.confirmados ?? 0);
+      const casos = base + (sinal?.diferenca ?? 0);
       lista.push({ codigo, nome, lat: centro.lat, lng: centro.lng, casos });
     }
     return lista.sort((a, b) => b.casos - a.casos || a.nome.localeCompare(b.nome, 'pt-BR'));
-  }, [geojson, sesPorMunicipio, oficialPorMunicipio]);
+  }, [geojson, sesPorMunicipio, oficialPorMunicipio, noticiasPorMunicipio]);
 
   const styleFn = useCallback(
     (feature?: Feature<Geometry>) => {
@@ -361,10 +373,13 @@ export default function MapaRJ({
       const oficial = codigo ? oficialRef.current.get(codigo) : undefined;
       const sesAtivo = sesRef.current !== null;
       const ses = codigo ? sesRef.current?.get(codigo) : undefined;
+      const sinal = codigo ? noticiasRef.current?.get(codigo) : undefined;
       // Com a SES-RJ no comando, município ausente da planilha fica sem cor de caso e
-      // recebe contorno tracejado: ausência de dado não é ausência de caso.
-      const casos = ses ? ses.confirmados : (oficial?.confirmados ?? 0);
-      const ausente = sesAtivo && !ses;
+      // recebe contorno tracejado — exceto quando a camada de notícias auditadas está ativa
+      // e traz sinal confirmado para aquele município.
+      const base = ses ? ses.confirmados : (oficial?.confirmados ?? 0);
+      const casos = base + (sinal?.diferenca ?? 0);
+      const ausente = sesAtivo && !ses && !sinal;
       const ativo = codigo != null && codigo === selecionado;
       // No nível de rua o preenchimento forte esconderia a cidade, então ele vira um tint leve
       // e o contorno do município passa a delimitar a área.
@@ -405,7 +420,13 @@ export default function MapaRJ({
         const oficial = oficialRef.current.get(codigo);
         const agregado = porMunicipioRef.current.get(codigo);
         const ses = sesRef.current?.get(codigo);
+        const sinal = noticiasRef.current?.get(codigo);
         const linhas = [`<b>${nome}</b>`];
+        if (sinal) {
+          linhas.push(
+            `${t('Oficial + Notícias auditadas', 'Official + Audited news')}: <b>${sinal.noticiado.toLocaleString(idioma)}</b> (+${sinal.diferenca.toLocaleString(idioma)}${sinal.fonte ? ` · ${sinal.fonte}` : ''})`,
+          );
+        }
         if (sesRef.current) {
           linhas.push(
             ses
