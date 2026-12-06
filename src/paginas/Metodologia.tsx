@@ -343,8 +343,8 @@ export default function Metodologia() {
         </div>
         <p className="doc-nota">
           {t(
-            'O número preferencial de cada indicador vem da SES-RJ quando ela publica o mesmo recorte. O Sinan assume onde a publicação estadual não chega, como o histórico municipal acumulado e os indicadores de vigilância. As notícias não entram em nenhum total: formam uma camada separada, com veredito próprio, para mostrar o que está sendo divulgado antes de o dado oficial ser atualizado.',
-            'The dashboard prefers SES-RJ for each indicator when it publishes the same breakdown. Sinan fills gaps in state coverage, such as cumulative municipal history and surveillance indicators. News is never counted in any total. It has its own layer and verdicts to show what is being reported before the official data is updated.',
+            'O número preferencial de cada indicador vem da SES-RJ quando ela publica o mesmo recorte. O Sinan assume onde a publicação estadual não chega, como o histórico municipal acumulado e os indicadores de vigilância. Por padrão, as notícias auditadas ficam em uma camada separada; no topo do panorama, o usuário pode ativar a visão opcional "Oficial + Notícias auditadas" para sobrepor sinais precoces antes da próxima atualização oficial, com rótulo e origem explícitos.',
+            'The dashboard prefers SES-RJ for each indicator when it publishes the same breakdown. Sinan fills gaps in state coverage, such as cumulative municipal history and surveillance indicators. By default, audited news stays in a separate layer; at the top of the overview, users can enable the optional "Official + Audited news" view to overlay early signals ahead of the next official update, with explicit labels and provenance.',
           )}
         </p>
       </section>
@@ -613,8 +613,8 @@ export default function Metodologia() {
 
         <p>
           {t(
-            'Nenhum total noticiado é somado. O painel guarda, por município, o maior valor já citado, porque boletins subsequentes repetem o acumulado: somar multiplicaria os mesmos casos. O maior valor citado aparece na seção de notícias e no tooltip do mapa, como contexto com fonte e data — cartão e cor não usam notícia: sem registro oficial, o município aparece sem cor de caso, não com o total noticiado.',
-            'Reported totals are never added together. The dashboard keeps, for each municipality, the highest count cited, because later bulletins repeat the cumulative figure: adding them would count the same cases more than once. That highest reported count appears in the news section and in the map tooltip as context, with its source and date. Cards and colors never use news: without an official record, the municipality appears with no case shading rather than with the reported total.',
+            'Nenhum total noticiado é somado indiscriminadamente. Para acumulados (“município chega a N casos”), o painel usa o maior valor (MAX) já citado — boletins subsequentes repetem o acumulado e somar multiplicaria os mesmos casos. Para incrementos (“N novos casos”), eles só entram na camada opcional quando publicados após a data do último boletim oficial, usando o máximo na janela aberta e expirando automaticamente na próxima atualização oficial. No cartão estadual, quando a SES-RJ está ativa, apenas deltas de municípios listados na planilha estadual são somados, para não duplicar casos que já compõem o resíduo estadual sem município. Sem a camada ligada, cartões e cores usam somente os dados oficiais.',
+            'Reported totals are never summed blindly. For cumulative reports (“municipality reaches N cases”), the dashboard uses the highest count (MAX) cited — later bulletins repeat cumulative totals and adding them would double-count cases. For increments (“N new cases”), they only enter the optional layer when published strictly after the latest official bulletin date, taking the window maximum and expiring automatically on the next official update. On the statewide card when SES-RJ is active, only deltas from municipalities listed in the SES-RJ spreadsheet are added so cases already included in the unattributed state residual are never counted twice. With the layer off, cards and map colors use official data only.',
           )}
         </p>
         <p className="doc-subtitulo">{t('O que a heurística resolve antes do modelo', 'What the heuristics handle before the model')}</p>
@@ -822,7 +822,15 @@ export default function Metodologia() {
             'Each decision stores the scope, reference, verdict, confidence, reason, and which model produced it. The audit trail is exposed at ',
           )}
           <code>/api/decisions</code>
-          {t(' e alimenta a seção de confiança dos dados no painel.', ' and feeds the dashboard’s data confidence section.')}
+          {t(
+            ' e alimenta a seção de confiança dos dados no painel. Além disso, cada sinal precoce é acompanhado contra atualizações oficiais posteriores em ',
+            ' and feeds the dashboard’s data confidence section. In addition, each early signal is tracked against subsequent official updates at ',
+          )}
+          <code>/api/validacao</code>
+          {t(
+            ', medindo precisão e antecedência (o tempo até o cron registrar a confirmação oficial; a amostra inclui apenas sinais acima da base oficial na detecção, e sinais não confirmados em 21 dias saem da camada ativa).',
+            ', measuring precision and lead time (time until the scheduled check detects official confirmation; the sample only includes signals above the official baseline at detection, and signals unconfirmed after 21 days leave the active layer).',
+          )}
         </p>
         <p className="doc-subtitulo">{t('Auditoria constante', 'Continuous auditing')}</p>
         <p>
@@ -864,8 +872,8 @@ export default function Metodologia() {
             <h3>{t('Mapa', 'Map')}</h3>
             <p>
               {t(
-                'Os municípios são preenchidos por casos confirmados oficiais em cinco faixas: a publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados na legenda. Notícia não colore município — ela aparece no tooltip, com o seu total, e serve de contexto, não de dado oficial. Município ausente da planilha estadual fica tracejado, sem cor de caso: ausência de dado não é ausência de caso. Os nomes são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada município é posicionado no centro do maior círculo inscrito na sua área — o que evita, por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.',
-                'Municipalities are filled by official confirmed cases in five bands: the SES-RJ publication when it exists, e-SUS Sinan otherwise, always identified in the legend. News never colors a municipality — it appears in the tooltip with its total and serves as context, not as official data. A municipality missing from the state spreadsheet is drawn with a dashed border and no case shading: missing data is not an absence of cases. Names are drawn by the dashboard itself, with collision detection, and each municipality label sits at the center of the largest circle inscribed in its area — which prevents, for example, the capital’s label from falling inside Guanabara Bay.',
+                'Por padrão, os municípios são preenchidos apenas pelos casos confirmados oficiais em cinco faixas: a publicação da SES-RJ quando existe, o e-SUS Sinan caso contrário, sempre identificados na legenda, e município ausente da planilha estadual fica tracejado sem cor de caso. Quando o usuário ativa a camada opcional "Oficial + Notícias auditadas", os sinais auditados também entram na legenda e no preenchimento municipal — identificados no tooltip e na nota da camada —, enquanto notícias ficam fora das cores no modo oficial padrão. Os nomes são desenhados pelo próprio painel, com detecção de colisão, e o rótulo de cada município é posicionado no centro do maior círculo inscrito na sua área — o que evita, por exemplo, que o rótulo da capital caia dentro da baía de Guanabara.',
+                'By default, municipalities are shaded solely by official confirmed cases in five bands: the SES-RJ publication when available, e-SUS Sinan otherwise, always identified in the legend, while a municipality missing from the state spreadsheet receives a dashed outline with no case shading. When the user enables the optional "Official + Audited news" layer, audited signals also update the legend and municipal shading — clearly labeled in tooltips and the layer summary — whereas news stays out of map colors in the default official mode. Names are drawn by the dashboard itself, with collision detection, and each municipality label sits at the center of the largest circle inscribed in its area — which prevents, for example, the capital’s label from falling inside Guanabara Bay.',
               )}
             </p>
           </div>

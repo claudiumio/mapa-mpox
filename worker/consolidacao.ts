@@ -276,7 +276,7 @@ export function consolidarCamadaNoticias(params: {
       ),
       politica,
       dataCorteOficial,
-      municipios: linhas.slice(0, 20),
+      municipios: linhas,
     };
   };
 

@@ -18,7 +18,7 @@ import {
   interpretarFeed,
   listarFontes,
 } from '../worker/coletor.ts';
-import { avaliarPorRegras, listarDecisoes } from '../worker/decisoes.ts';
+import { avaliarPorRegras, julgar, listarDecisoes } from '../worker/decisoes.ts';
 import { consolidarCamadaNoticias } from '../worker/consolidacao.ts';
 import {
   avaliarSinaisPendentes,
@@ -516,6 +516,152 @@ conferir(
     resumoVal.precisao === 1 &&
     (resumoVal.leadTimeMedioDias ?? 0) > 0,
   `resumoValidacao deveria retornar precisão 1 e lead time positivo: ${JSON.stringify(resumoVal)}`,
+);
+
+// Igualdade exata (>= vs >), expiração de município ausente do oficial e virada de ano:
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  [
+    {
+      codigo: '3304904',
+      nome: 'São Gonçalo',
+      oficial: 10,
+      noticiado: 14,
+      diferenca: 4,
+      fonte: 'Portal SG',
+      publicadoEm: '2026-12-01T10:00:00Z',
+      origemSinal: 'acumulado',
+      novosNaJanela: 0,
+      confianca: 0.9,
+      ocorrenciaId: 'oc-sg-exact',
+    },
+    {
+      codigo: '3301009',
+      nome: 'Campos dos Goytacazes',
+      oficial: 0,
+      noticiado: 3,
+      diferenca: 3,
+      fonte: 'Portal Norte',
+      publicadoEm: '2026-11-10T10:00:00Z',
+      origemSinal: 'incremento',
+      novosNaJanela: 3,
+      confianca: 0.85,
+      ocorrenciaId: 'oc-campos-ausente',
+    },
+  ],
+  new Date('2026-12-02T12:00:00Z'),
+);
+const avalExata = await avaliarSinaisPendentes(
+  dbValidacao,
+  2026,
+  // São Gonçalo atinge EXATAMENTE 14; Campos não aparece no oficial (ausente da planilha)
+  new Map([['3304904', 14]]),
+  new Date('2026-12-05T12:00:00Z'),
+);
+conferir(
+  avalExata.confirmados === 1 && avalExata.naoConfirmados === 1,
+  `validação deveria confirmar acumulado exato (=14) e expirar município ausente após 21 dias: ${JSON.stringify(avalExata)}`,
+);
+// Virada de ano: sinal pendente de 2026 expira em 2027 mesmo sem novo dado para 2026
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  [
+    {
+      codigo: '3301702',
+      nome: 'Duque de Caxias',
+      oficial: 5,
+      noticiado: 9,
+      diferenca: 4,
+      fonte: 'Portal Baixada',
+      publicadoEm: '2026-12-10T10:00:00Z',
+      origemSinal: 'acumulado',
+      novosNaJanela: 0,
+      confianca: 0.9,
+      ocorrenciaId: 'oc-caxias-2026',
+    },
+  ],
+  new Date('2026-12-11T12:00:00Z'),
+);
+const avalVirada = await avaliarSinaisPendentes(
+  dbValidacao,
+  2027,
+  new Map([['3301702', 0]]),
+  new Date('2027-01-05T12:00:00Z'),
+);
+conferir(
+  avalVirada.naoConfirmados === 1,
+  `sinal do ano anterior deveria expirar na virada de ano (>21 dias): ${JSON.stringify(avalVirada)}`,
+);
+
+// Tetos de proteção contra total estadual atribuído a município e histórico acima do acumulado:
+const consTetos = consolidarCamadaNoticias({
+  ocorrencias: [
+    // Capital oficial 80 >= 50, noticiado 300 > 80*3 (240): deve descartar
+    { id: 'oc-rio-teto', codigo: '3304557', nome: 'Rio de Janeiro', natureza: 'confirmado', casos: 300, novos: 0, suspeitos: 0, publicadoEm: '2026-12-05T10:00:00Z', fonte: 'Jornal X', confianca: 0.9 },
+    // Município oficial 10 (<50), noticiado 40 passa do acumulado histórico (25): deve descartar em ano=2026
+    { id: 'oc-mag-acum', codigo: '3302502', nome: 'Magé', natureza: 'confirmado', casos: 40, novos: 0, suspeitos: 0, publicadoEm: '2026-12-05T10:00:00Z', fonte: 'Jornal Y', confianca: 0.9 },
+  ],
+  oficialPorMunicipio: new Map([
+    ['3304557', { nome: 'Rio de Janeiro', confirmados: 80 }],
+    ['3302502', { nome: 'Magé', confirmados: 10 }],
+  ]),
+  acumuladoPorMunicipio: new Map([
+    ['3304557', 2000],
+    ['3302502', 25],
+  ]),
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'somar_na_janela',
+});
+conferir(
+  consTetos.confirmados.municipios.length === 0,
+  `tetos de 3x e acumulado histórico deveriam descartar desvios: ${JSON.stringify(consTetos.confirmados.municipios)}`,
+);
+
+// Juiz (worker/decisoes.ts): mesmoAno=false rebaixa para revisar<=0.5; sem fonte oficial limita confiança em 0.75:
+const aiMock = (answers: Record<string, { type: string; noul: number }>) =>
+  ({
+    run: async () => ({ answers }),
+  }) as unknown as Ai;
+
+const entradaJuiz = {
+  ocorrenciaId: 'j-1',
+  municipioCodigo: '3303302',
+  municipioNome: 'Niterói',
+  escopo: 'municipal',
+  casos: 14,
+  titulo: 'Niterói soma 14 casos confirmados de mpox neste ano',
+  trecho: 'Segundo levantamento, Niterói soma 14 casos confirmados de mpox.',
+  publicadoEm: '2026-12-05T10:00:00Z',
+  parcial: false,
+};
+const resOutroAno = await julgar(entradaJuiz, 0, {
+  AI: aiMock({
+    mesmoAssunto: { type: 'noul', noul: 0.98 },
+    numeroConfere: { type: 'noul', noul: 0.96 },
+    totalAcumulado: { type: 'noul', noul: 0.95 },
+    mesmoAno: { type: 'noul', noul: 0.1 },
+    atribuidoAFonteOficial: { type: 'noul', noul: 0.9 },
+  }),
+});
+conferir(
+  resOutroAno.decisao.veredito === 'revisar' && resOutroAno.decisao.confianca <= 0.5,
+  `mesmoAno=false deveria levar para revisar com confiança<=0.5: ${JSON.stringify(resOutroAno.decisao)}`,
+);
+const resSemFonte = await julgar(entradaJuiz, 0, {
+  AI: aiMock({
+    mesmoAssunto: { type: 'noul', noul: 0.98 },
+    numeroConfere: { type: 'noul', noul: 0.96 },
+    totalAcumulado: { type: 'noul', noul: 0.95 },
+    mesmoAno: { type: 'noul', noul: 0.95 },
+    atribuidoAFonteOficial: { type: 'noul', noul: 0.2 },
+  }),
+});
+conferir(
+  resSemFonte.decisao.veredito === 'confirmada' && resSemFonte.decisao.confianca <= 0.75,
+  `atribuidoAFonteOficial=false deveria limitar confiança em 0.75: ${JSON.stringify(resSemFonte.decisao)}`,
 );
 
 if (falhas.length > 0) {

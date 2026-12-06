@@ -15,7 +15,7 @@ e invariantes.
 | [coleta.md](coleta.md) | As 22 fontes de notícias, a rotação, o parser, a extração, a IA e o juiz |
 | [dados-oficiais.md](dados-oficiais.md) | Sincronização do e-SUS Sinan, série semanal, semana epidemiológica, população |
 | [dados.md](dados.md) | O banco D1: cada tabela, cada migration, as invariantes |
-| [api.md](api.md) | As cinco rotas de `/api`, cache, rate limit, fallback de 24 h |
+| [api.md](api.md) | As seis rotas de `/api`, cache, rate limit, fallback de 24 h |
 | [frontend.md](frontend.md) | As quatro páginas, os componentes, o polling e os estados de erro |
 | [operacao.md](operacao.md) | Comandos, scripts, variáveis, runbook de incidentes, checklist de deploy |
 | [armadilhas.md](armadilhas.md) | Comportamentos surpreendentes que já custaram tempo a alguém |
@@ -31,8 +31,12 @@ O painel publica **três camadas de número** e nunca as mistura:
 - **Federal** — e-SUS Sinan, via API de Dados Abertos do Ministério da Saúde. É a fonte dos
   microdados e dos indicadores de vigilância; assume onde a publicação estadual não chega.
   A comparação com o último retrato íntegro fica gravada junto à publicação estadual — sem soma.
-- **Noticiado** — extraído da imprensa. Nunca entra em cartão, cor de mapa ou total: aparece na
-  seção de notícias e no tooltip, como contexto com fonte e data.
+- **Noticiado** — extraído e auditado da imprensa (`worker/consolidacao.ts`). Por padrão fica
+  na seção de notícias e no tooltip como contexto; o usuário pode ativar a camada opcional
+  **Oficial + Notícias auditadas** no panorama para sobrepor sinais precoces (acumulados via `MAX`
+  e incrementos posteriores ao último dado oficial, nunca duplicando boletins nem somando no total
+  estadual da SES-RJ deltas de municípios fora da planilha). Sinais não confirmados após 21 dias
+  expiram da camada ativa.
 
 A publicação estadual só substitui a anterior se for mais recente; a diferença entre o total
 estadual e a soma da planilha municipal não é atribuída a município. Ver

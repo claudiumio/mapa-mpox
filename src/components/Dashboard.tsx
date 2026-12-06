@@ -65,7 +65,23 @@ export function Estatisticas({
     ? noticias?.confirmados?.municipios.find((m) => m.codigo === municipioFoco) ?? null
     : null;
   const deltaMunicipio = incluirNoticias && noticiaMunicipio ? noticiaMunicipio.diferenca : 0;
-  const deltaEstado = incluirNoticias ? (noticias?.confirmados?.total ?? 0) : 0;
+  // Quando a SES-RJ está ativa, `ses.totais.confirmados` já inclui casos de municípios
+  // ausentes da planilha municipal (`semMunicipioAtribuivel`). Para não contar esses
+  // casos duas vezes no cartão estadual, somamos apenas deltas de municípios que constam
+  // na planilha da SES-RJ (onde o valor oficial municipal já é conhecido com exatidão).
+  const codigosSes = ses ? new Set(ses.municipios.map((m) => m.codigo)) : null;
+  const listaSinais = noticias?.confirmados?.municipios ?? [];
+  const deltaEstado = incluirNoticias
+    ? codigosSes
+      ? listaSinais
+          .filter((m) => codigosSes.has(m.codigo))
+          .reduce((s, m) => s + m.diferenca, 0)
+      : (noticias?.confirmados?.total ?? 0)
+    : 0;
+  const sinaisForaPlanilhaSes =
+    incluirNoticias && codigosSes
+      ? listaSinais.filter((m) => !codigosSes.has(m.codigo) && m.diferenca > 0).length
+      : 0;
   const baseOficialMunicipio = municipioSes?.confirmados ?? municipioSinan?.confirmados ?? null;
   const baseOficialEstado = ses?.totais.confirmados ?? estado?.confirmados ?? null;
   const municipiosOficiaisComCasos = (ses?.municipios ?? oficial.porMunicipio).filter(
@@ -73,7 +89,7 @@ export function Estatisticas({
   );
   const codigosOficiaisComCasos = new Set(municipiosOficiaisComCasos.map((m) => m.codigo));
   const municipiosExtrasNoticias = incluirNoticias
-    ? (noticias?.confirmados?.municipios ?? []).filter(
+    ? listaSinais.filter(
         (m) => m.diferenca > 0 && !codigosOficiaisComCasos.has(m.codigo),
       ).length
     : 0;
@@ -142,12 +158,17 @@ export function Estatisticas({
           nota:
             deltaEstado > 0 && baseOficialEstado != null
               ? t(
-                  `Oficial: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} via imprensa auditada`,
-                  `Official: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} from audited news`,
+                  `Oficial: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} via imprensa auditada${sinaisForaPlanilhaSes > 0 ? ` (${sinaisForaPlanilhaSes} fora da planilha SES mantidos só no mapa/município)` : ''}`,
+                  `Official: ${inteiro(baseOficialEstado)} + ${inteiro(deltaEstado)} from audited news${sinaisForaPlanilhaSes > 0 ? ` (${sinaisForaPlanilhaSes} outside the SES spreadsheet shown at municipal level only)` : ''}`,
                 )
-              : ano === null
-                ? t('acumulado desde 2022', 'cumulative since 2022')
-                : undefined,
+              : sinaisForaPlanilhaSes > 0
+                ? t(
+                    `+${sinaisForaPlanilhaSes} município(s) com sinal fora da planilha SES (não somados ao estadual para evitar dupla contagem)`,
+                    `+${sinaisForaPlanilhaSes} municipality signal(s) outside the SES spreadsheet (excluded from state total to avoid double counting)`,
+                  )
+                : ano === null
+                  ? t('acumulado desde 2022', 'cumulative since 2022')
+                  : undefined,
         },
         {
           rotulo: t('Notificações', 'Notifications'),

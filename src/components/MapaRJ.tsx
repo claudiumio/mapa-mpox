@@ -359,7 +359,7 @@ export default function MapaRJ({
       const ses = sesPorMunicipio?.get(codigo);
       const oficial = oficialPorMunicipio.get(codigo);
       const sinal = noticiasPorMunicipio?.get(codigo);
-      const base = sesPorMunicipio ? (ses?.confirmados ?? 0) : (oficial?.confirmados ?? 0);
+      const base = ses ? ses.confirmados : (oficial?.confirmados ?? 0);
       const casos = base + (sinal?.diferenca ?? 0);
       lista.push({ codigo, nome, lat: centro.lat, lng: centro.lng, casos });
     }
@@ -504,7 +504,9 @@ export default function MapaRJ({
 
       <div className="legenda">
         <strong>
-          {t('Casos confirmados por município', 'Confirmed cases by municipality')} · {sesPorMunicipio ? 'SES-RJ' : 'e-SUS Sinan'}
+          {t('Casos confirmados por município', 'Confirmed cases by municipality')} ·{' '}
+          {sesPorMunicipio ? 'SES-RJ' : 'e-SUS Sinan'}
+          {noticiasPorMunicipio && ` + ${t('Notícias auditadas', 'Audited news')}`}
         </strong>
         {FAIXAS.map((faixa) => (
           <div className="legenda-item" key={faixa.min}>
@@ -515,7 +517,11 @@ export default function MapaRJ({
         {sesPorMunicipio && (
           <div className="legenda-item">
             <span className="quadrado tracejado" style={{ background: SEM_DADO_SES }} />
-            <span>{t('Sem dado municipal na SES-RJ', 'No municipal data from SES-RJ')}</span>
+            <span>
+              {noticiasPorMunicipio
+                ? t('Sem dado na SES-RJ nem em notícias auditadas', 'No data from SES-RJ or audited news')
+                : t('Sem dado municipal na SES-RJ', 'No municipal data from SES-RJ')}
+            </span>
           </div>
         )}
       </div>

@@ -817,8 +817,23 @@ async function consolidarNoticias(
     oficial.estado?.concluidaEm ??
     null;
 
+  // Sinais já expirados sem confirmação oficial (após 21 dias) deixam de inflar a camada ativa.
+  let naoConfirmados = new Set<string>();
+  try {
+    const { results: expirados } = await env.DB.prepare(
+      `SELECT DISTINCT ocorrencia_id AS id FROM sinais_validacao WHERE status = 'nao_confirmado'`,
+    ).all<{ id: string }>();
+    naoConfirmados = new Set((expirados ?? []).map((r) => r.id));
+  } catch {
+    // Migração 0014 pode ainda não estar aplicada; segue sem filtrar.
+  }
+  const ocorrenciasElegiveis =
+    naoConfirmados.size > 0
+      ? (results ?? []).filter((r) => !naoConfirmados.has(r.id))
+      : (results ?? []);
+
   return consolidarCamadaNoticias({
-    ocorrencias: results ?? [],
+    ocorrencias: ocorrenciasElegiveis,
     oficialPorMunicipio,
     acumuladoPorMunicipio,
     ano,

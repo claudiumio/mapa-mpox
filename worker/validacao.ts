@@ -142,13 +142,13 @@ export async function avaliarSinaisPendentes(
 ): Promise<{ confirmados: number; naoConfirmados: number }> {
   const { results } = await db
     .prepare(
-      `SELECT id, municipio_codigo, tipo_sinal, valor_noticiado,
+      `SELECT id, ano, municipio_codigo, tipo_sinal, valor_noticiado,
               oficial_na_deteccao, delta_detectado, data_noticia
        FROM sinais_validacao
-       WHERE status = 'pendente' AND ano = ?`,
+       WHERE status = 'pendente' AND ano <= ?`,
     )
     .bind(ano)
-    .all<LinhaPendente>();
+    .all<LinhaPendente & { ano: number }>();
 
   const pendentes = results ?? [];
   if (pendentes.length === 0) return { confirmados: 0, naoConfirmados: 0 };
@@ -170,24 +170,25 @@ export async function avaliarSinaisPendentes(
   );
 
   for (const s of pendentes) {
-    const oficialAtual = oficialPorMunicipio.get(s.municipio_codigo);
-    if (oficialAtual === undefined) continue;
+    const oficialAtual = s.ano === ano ? oficialPorMunicipio.get(s.municipio_codigo) : undefined;
 
-    const atingiu =
-      s.tipo_sinal === 'acumulado'
-        ? oficialAtual >= s.valor_noticiado
-        : oficialAtual - s.oficial_na_deteccao >= s.delta_detectado;
+    if (oficialAtual !== undefined) {
+      const atingiu =
+        s.tipo_sinal === 'acumulado'
+          ? oficialAtual >= s.valor_noticiado
+          : oficialAtual - s.oficial_na_deteccao >= s.delta_detectado;
 
-    if (atingiu) {
-      const leadTime = diferencaEmDias(validadoEm, s.data_noticia);
-      atualizacoes.push(stmtConfirmar.bind(oficialAtual, validadoEm, leadTime, s.id));
-      confirmados++;
-      continue;
+      if (atingiu) {
+        const leadTime = diferencaEmDias(validadoEm, s.data_noticia);
+        atualizacoes.push(stmtConfirmar.bind(oficialAtual, validadoEm, leadTime, s.id));
+        confirmados++;
+        continue;
+      }
     }
 
     const idadeDias = diferencaEmDias(validadoEm, s.data_noticia);
     if (idadeDias > JANELA_VALIDACAO_DIAS) {
-      atualizacoes.push(stmtExpirar.bind(oficialAtual, validadoEm, s.id));
+      atualizacoes.push(stmtExpirar.bind(oficialAtual ?? null, validadoEm, s.id));
       naoConfirmados++;
     }
   }
