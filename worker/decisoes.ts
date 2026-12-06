@@ -139,7 +139,9 @@ function avaliarParcial(entrada: Entrada): VereditoParcial {
   ).test(texto);
   const primeiroCaso =
     entrada.casos === 1 &&
-    /\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b/.test(texto);
+    /(?<!nao\s)(?<!descarta\s)(?<!descartou\s)\b(?:primeir[oa]|1\s?[ºoª°])\s+(?:caso|confirmacao)\b(?!\s*(?:suspeit|provav|descart|possiv))/.test(
+      texto,
+    );
   if (!emDigitos && !porExtenso && !primeiroCaso) {
     return {
       veredito: 'revisar',
@@ -211,16 +213,13 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
   }
 
   // O número precisa existir em dígitos no texto. Exceção: anúncio explícito de um
-  // único caso ("registra caso", "comunica diagnóstico de aluna"), cujo valor 1 ainda
-  // passa pela confirmação do modelo de decisão.
+  // único caso confirmado ("registra caso", "comunica diagnóstico"), sem negação nem
+  // suspeita, cujo valor 1 ainda passa pela confirmação do modelo de decisão.
   const casoUnicoExplicito =
     entrada.casos === 1 &&
-    (/\b(?:confirma(?:m|do|da)?|registra(?:m|ou)?|comunica(?:m|do)?)\s+(?:um\s+|o\s+)?(?:caso|diagnostico)\b/.test(
+    /(?<!nao\s)(?<!descarta\s)(?<!descartou\s)\b(?:confirma(?:m|ou|do|da)?|registra(?:m|ou)?|comunica(?:m|ou|do|da)?)\s+(?:um\s+|o\s+)?(?:caso|diagnostico)\b(?!\s*(?:suspeit|provav|descart|possiv|negativ))/.test(
       texto,
-    ) ||
-      /\b(?:um|uma|primeir[oa])\s+(?:caso|confirmacao|diagnostico|paciente|alun[oa]|morador[a]?)\b/.test(
-        texto,
-      ));
+    );
   if (
     posicaoDoNumero(texto.replace(/(\d)\.(\d{3})/g, '$1$2'), entrada.casos) < 0 &&
     !casoUnicoExplicito
@@ -232,8 +231,9 @@ export function avaliarPorRegras(entrada: Entrada, maximoConhecido: number): Ver
     };
   }
 
-  // O número pode estar associado a doses de vacina em vez de casos.
-  const contexto = contextoDoNumero(texto, entrada.casos);
+  // O número pode estar associado a doses de vacina em vez de casos. Quando o caso
+  // único não traz dígito, usa o início do texto (título e lead) como janela.
+  const contexto = contextoDoNumero(texto, entrada.casos) || (casoUnicoExplicito ? texto.slice(0, 400) : '');
   if (/\b(doses?|vacina|vacinad[oa]s?|imuniz\w*)\b/.test(contexto)) {
     return {
       veredito: 'revisar',
@@ -532,6 +532,7 @@ export async function julgar(
     dados: {
       casos: entrada.casos,
       municipio: entrada.municipioNome,
+      municipioCodigo: entrada.municipioCodigo,
       escopoOriginal: entrada.escopo,
       titulo: entrada.titulo.slice(0, 200),
     },
@@ -675,9 +676,9 @@ export async function listarDecisoes(
       `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
        FROM decisoes WHERE escopo = 'auditoria' ORDER BY id DESC LIMIT 1`,
     ).first<LinhaDecisao>(),
-    // O índice de confiança mede apenas decisões de ocorrências (números de notícias).
-    // Falhas de coleta RSS e checagens periódicas de auditoria entram como status
-    // operacional separado, sem distorcer a média de certeza dos dados.
+    // O índice de confiança mede apenas a última decisão de cada ocorrência (deduplicada
+    // por referencia, alinhado com consolidarNoticias). Falhas de coleta RSS e checagens
+    // periódicas de auditoria entram como status operacional separado.
     env.DB.prepare(
       `SELECT COUNT(*) AS total,
               SUM(CASE WHEN veredito = 'confirmada' THEN 1 ELSE 0 END) AS confirmadas,
@@ -685,7 +686,12 @@ export async function listarDecisoes(
               SUM(CASE WHEN veredito = 'rejeitada' THEN 1 ELSE 0 END) AS rejeitadas,
               AVG(confianca) AS confiancaMedia
        FROM decisoes
-       WHERE escopo = 'ocorrencia'`,
+       WHERE id IN (
+         SELECT MAX(id)
+         FROM decisoes
+         WHERE escopo = 'ocorrencia'
+         GROUP BY COALESCE(referencia, CAST(id AS TEXT))
+       )`,
     ).first<ResumoDecisoes>(),
   ]);
 

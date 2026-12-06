@@ -26,7 +26,7 @@ const ROTAS_EDITORIAIS: readonly RotaEditorial[] = [
     priority: '0.8',
     h1: 'Notícias e boletins sobre mpox no Rio de Janeiro',
     resumo:
-      'Monitoramento automático de 24 fontes de notícia e boletim sobre a mpox no estado do Rio de Janeiro, com busca, filtro por município e veredito de auditoria separado das bases oficiais.',
+      'Monitoramento automático de 22 fontes de notícia e boletim sobre a mpox no estado do Rio de Janeiro, com busca, filtro por município e veredito de auditoria separado das bases oficiais.',
   },
   {
     caminho: '/prevencao',

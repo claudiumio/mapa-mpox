@@ -139,6 +139,11 @@ async function lerFonte(fonte: Fonte): Promise<{ itens: ItemFeed[]; erro?: strin
     }
     if (!resposta.ok) return { itens: [], erro: `HTTP ${resposta.status}` };
     const xml = await resposta.text();
+    // Agregadores podem devolver HTTP 200 com HTML (captcha, consentimento ou página de busca)
+    // em vez de RSS/Atom. Sem esta checagem, a fonte virava "ok" com 0 itens silenciosamente.
+    if (!/<(?:rss|feed)\b/i.test(xml.slice(0, 1000))) {
+      return { itens: [], erro: 'resposta não é RSS/Atom (possível HTML/bloqueio)' };
+    }
     return { itens: interpretarFeed(xml, fonte.nome) };
   } catch (e) {
     return { itens: [], erro: e instanceof Error ? e.message : 'falha desconhecida' };
@@ -372,7 +377,7 @@ async function reconciliarRecentes(
       maximos,
     );
     refeitas += 1;
-    corrigidas.push(`${l.id.slice(0, 8)}→${veredito}`);
+    corrigidas.push(`${l.id.slice(0, 8)}→${veredito ?? 'sem-numero'}`);
 
     // Teste do teto na reconciliação: número municipal muito acima do oficial pode ser
     // total estadual atribuído ao município. O modelo desempata; sem ele, a heurística

@@ -12,7 +12,7 @@ e invariantes.
 | Documento | Responde |
 |---|---|
 | [visao-geral.md](visao-geral.md) | O que o site faz, escopo, stack, arquitetura, deploy e limites de plano |
-| [coleta.md](coleta.md) | As 24 fontes de notícias, a rotação, o parser, a extração, a IA e o juiz |
+| [coleta.md](coleta.md) | As 22 fontes de notícias, a rotação, o parser, a extração, a IA e o juiz |
 | [dados-oficiais.md](dados-oficiais.md) | Sincronização do e-SUS Sinan, série semanal, semana epidemiológica, população |
 | [dados.md](dados.md) | O banco D1: cada tabela, cada migration, as invariantes |
 | [api.md](api.md) | As cinco rotas de `/api`, cache, rate limit, fallback de 24 h |

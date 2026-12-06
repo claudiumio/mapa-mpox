@@ -1,7 +1,6 @@
 import { decodificarEntidades } from '../src/entidades';
 import { MUNICIPIOS_PRIORITARIOS, acharMunicipio, normalizar } from './municipios';
 
-const GOOGLE_NEWS = 'https://news.google.com/rss/search';
 const BING_NEWS = 'https://www.bing.com/news/search';
 const TERMOS = ['mpox', 'varíola dos macacos', 'monkeypox', 'varíola símia'];
 
@@ -12,14 +11,9 @@ export interface Fonte {
   url: string;
 }
 
-function buscaGoogle(termo: string, contexto: string): string {
-  const q = encodeURIComponent(`${termo} ${contexto} when:90d`);
-  return `${GOOGLE_NEWS}?q=${q}&hl=pt-BR&gl=BR&ceid=BR:pt-419`;
-}
-
 /**
- * Agregador alternativo. O Google News passou a responder 503 para os IPs de saída do
- * Cloudflare, então o Bing carrega a mesma função e responde de outro provedor.
+ * Agregador de notícias. O Google News passou a responder HTTP 503 sistematicamente
+ * para os IPs de saída do Cloudflare Workers, então o Bing News RSS carrega as buscas.
  */
 function buscaBing(termo: string, contexto: string): string {
   const q = encodeURIComponent(`${termo} ${contexto}`);
@@ -146,6 +140,27 @@ function extrairTag(bloco: string, tag: string): string {
   return m ? limparTextoFeed(m[1]) : '';
 }
 
+/**
+ * O Bing News RSS envolve o link do veículo num redirecionamento `apiclick.aspx`
+ * cujo parâmetro `tid` muda a cada consulta. Extrair o parâmetro `url` devolve o
+ * endereço canônico do veículo e estabiliza o `id` da ocorrência.
+ */
+export function desembrulharLinkBing(link: string): string {
+  try {
+    const parsed = new URL(link);
+    if (!/(^|\.)bing\.com$/i.test(parsed.hostname) || !parsed.pathname.toLowerCase().includes('apiclick')) {
+      return link;
+    }
+    const destino = parsed.searchParams.get('url');
+    if (!destino) return link;
+    const alvo = new URL(destino);
+    if (alvo.protocol === 'http:' || alvo.protocol === 'https:') return alvo.toString();
+    return link;
+  } catch {
+    return link;
+  }
+}
+
 /** Interpreta um feed RSS/Atom sem dependências externas. */
 export function interpretarFeed(xml: string, fontePadrao: string): ItemFeed[] {
   const itens: ItemFeed[] = [];
@@ -159,6 +174,7 @@ export function interpretarFeed(xml: string, fontePadrao: string): ItemFeed[] {
       link = href ? limparTextoFeed(href[1]) : '';
     }
     if (!titulo || !link) continue;
+    link = desembrulharLinkBing(link);
 
     const descricao =
       extrairTag(bloco, 'description') ||
@@ -166,7 +182,7 @@ export function interpretarFeed(xml: string, fontePadrao: string): ItemFeed[] {
       extrairTag(bloco, 'content');
     const dataBruta =
       extrairTag(bloco, 'pubDate') || extrairTag(bloco, 'published') || extrairTag(bloco, 'updated');
-    const veiculo = extrairTag(bloco, 'source') || fontePadrao;
+    const veiculo = extrairTag(bloco, 'News:Source') || extrairTag(bloco, 'source') || fontePadrao;
 
     const data = dataBruta ? new Date(dataBruta) : null;
     itens.push({

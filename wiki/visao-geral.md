@@ -35,7 +35,7 @@ de leitor (o dado é público) e qualquer escrita pelo navegador.
 ```mermaid
 flowchart LR
   subgraph fontes[Fontes externas]
-    A[24 feeds de notícia<br/>Google News, Bing, RSS]
+    A[22 feeds de notícia<br/>Bing News RSS, RSS direto]
     B[API Dados Abertos MS<br/>e-SUS Sinan]
   end
 
@@ -59,7 +59,7 @@ flowchart LR
 
 Dois cronômetros independentes:
 
-- **Notícias** — `17 */3 * * *`, oito vezes por dia. Cada rodada lê 8 das 24 fontes, extrai,
+- **Notícias** — `17 */3 * * *`, oito vezes por dia. Cada rodada lê 8 das 22 fontes, extrai,
   deduplica e registra decisões.
 - **Oficial** — `5 * * * *`, de hora em hora. Cada invocação lê 4 páginas de 1.000 registros da
   API do Ministério; a varredura completa (~76 páginas) fecha em ~19 h e publica de uma vez.
