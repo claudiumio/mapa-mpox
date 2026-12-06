@@ -512,8 +512,8 @@ export default function Metodologia() {
         </header>
         <p>
           {t(
-            'Vinte e quatro fontes são monitoradas, entre agregadores, veículos e canais oficiais. Cada rodada lê oito: os três feeds diretos, a consulta estadual e quatro fontes que giram a cada execução. Assim todas são varridas em cinco rodadas, ou quinze horas, sem estourar o limite de uma execução.',
-            'The dashboard monitors 24 sources, including aggregators, news outlets, and official channels. Each run reads eight: the three direct feeds, the statewide query, and four sources that rotate between runs. That covers every source in five runs, or 15 hours, without exceeding the limit for a single run.',
+            'Vinte e duas fontes são monitoradas, entre agregadores, veículos e canais oficiais. Cada rodada lê oito: os três feeds diretos, a consulta estadual e quatro fontes que giram a cada execução. Assim todas são varridas em cinco rodadas, ou quinze horas, sem estourar o limite de uma execução.',
+            'The dashboard monitors 22 sources, including aggregators, news outlets, and official channels. Each run reads eight: the three direct feeds, the statewide query, and four sources that rotate between runs. That covers every source in five runs, or 15 hours, without exceeding the limit for a single run.',
           )}
         </p>
 
