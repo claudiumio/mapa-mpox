@@ -965,8 +965,8 @@ export default function Metodologia() {
           <li>
             <strong>{t('Notícia não é fonte oficial.', 'News is not an official source.')}</strong>{' '}
             {t(
-              'A camada noticiosa tem veredito e confiança próprios e nunca é somada a total algum.',
-              'The news layer has its own verdicts and confidence and is never added to any total.',
+              'A camada noticiosa tem veredito e confiança próprios: no modo oficial padrão não altera nenhum total e só sobrepõe sinais precoces quando o usuário ativa a camada opcional "Oficial + Notícias auditadas".',
+              'The news layer has its own verdicts and confidence: in the default official mode it never alters any total and only overlays early signals when the user enables the optional "Official + Audited news" view.',
             )}
           </li>
           <li>

@@ -182,7 +182,7 @@ O agregador entrega a mesma matéria com URLs diferentes; o título resolve isso
 colateral é que duas manchetes distintas reduzidas ao mesmo radical colidem, e a segunda é
 descartada em silêncio pelo `ON CONFLICT DO NOTHING`.
 
-## Suspeitos, e por que o mapa não soma
+## Suspeitos e camada opcional no mapa
 
 Boletins sucessivos repetem o acumulado. Somar notícias multiplicaria o mesmo caso. Por isso:
 

@@ -297,7 +297,9 @@ regras, e o campo que registra qual modelo decidiu mostra exatamente isso.
 Não há recorte por bairro, porque os microdados oficiais trazem apenas o município
 de residência. Ao ampliar até o nível de rua, o mapa mostra bairros do
 OpenStreetMap como referência geográfica, sem cor por casos. Residência não é
-local de infecção. Notícia não é fonte oficial e nunca é somada ao total do Sinan.
+local de infecção. Notícia não é fonte oficial: no modo padrão não altera os totais
+oficiais (SES-RJ nem Sinan) e só sobrepõe sinais quando a camada opcional
+"Oficial + Notícias auditadas" está ativada.
 Subnotificação e atraso de digitação existem: o painel reflete o que foi digitado
 no sistema oficial, não a ocorrência real. A planilha municipal da SES-RJ não cobre o
 estado inteiro: município fora dela aparece sem cor de caso, e a diferença para o
