@@ -148,18 +148,24 @@ rejulga até 10 por rodada, para que uma regra nova se aplique ao acervo antigo 
 
 ## Portões de publicação
 
-Uma notícia só entra nos números do painel se todas as condições valerem
-(`worker/index.ts:740`):
+Uma notícia só entra na camada consolidada se todas as condições valerem
+(`worker/index.ts` + `worker/consolidacao.ts`):
 
 - `casos > 0` **ou** `casos_novos > 0` **ou** `casos_suspeitos > 0`;
-- a decisão mais recente da ocorrência é `confirmada`;
-- confiança ≥ **0,7**.
+- a decisão mais recente da ocorrência é `confirmada` (após regras determinísticas e os 5
+  predicados do juiz, incluindo `mesmoAno` e `atribuidoAFonteOficial`);
+- confiança ≥ **0,7**;
+- a ocorrência não foi marcada como `nao_confirmado` após 21 dias na validação retrospectiva.
 
-E, no consolidado por município (`worker/index.ts:836`):
+E, no consolidado anti-duplicação por município (`worker/consolidacao.ts`):
 
-- o efetivo é o maior entre o noticiado acumulado e `oficial + novos`;
+- acumulados noticiados usam `MAX(oficial, noticiado)` (nunca somam entre jornais);
+- incrementos (`casos_novos`) só valem se `publicado_em` for estritamente posterior ao dia do
+  último boletim oficial (ou se `POLITICA_INCREMENTOS=apenas_alerta`, caem para alerta sem somar),
+  usando `MAX` na janela aberta;
 - se o oficial do município é ≥ 50 e o noticiado passa de **3×** esse valor, o noticiado é
-  descartado e fica o oficial (caso real: a capital apareceu com totais de estado).
+  descartado e fica o oficial (caso real: a capital apareceu com totais de estado);
+- no recorte por ano, contagem acima do acumulado histórico do Sinan desde 2022 é descartada.
 
 Detalhe que confunde na leitura do banco: 79 das 106 ocorrências de 26/11 tinham `casos = 0`.
 Elas existem como evidência e para o suspeito, não para somar.
@@ -176,12 +182,14 @@ O agregador entrega a mesma matéria com URLs diferentes; o título resolve isso
 colateral é que duas manchetes distintas reduzidas ao mesmo radical colidem, e a segunda é
 descartada em silêncio pelo `ON CONFLICT DO NOTHING`.
 
-## Suspeitos, e por que o mapa não soma
+## Suspeitos e camada opcional no mapa
 
 Boletins sucessivos repetem o acumulado. Somar notícias multiplicaria o mesmo caso. Por isso:
 
-- a seção de notícias e o tooltip do mapa usam o **maior** valor noticiado por município
-  (`MAX(casos)`), não a soma — cartões e cores não usam notícia (ver [README](../README.md));
+- por padrão os cartões e cores usam apenas os dados oficiais; quando o usuário liga a camada
+  opcional **Oficial + Notícias auditadas**, os deltas auditados entram de forma explicada no
+  panorama municipal e no mapa (no cartão estadual com SES-RJ ativa, apenas deltas de municípios
+  presentes na planilha municipal entram, evitando dupla contagem com o resíduo estadual);
 - confirmado e suspeito vivem em blocos separados e **nunca** são somados um no outro;
 - o total noticiado do estado (`estadualNoticiado`) é mostrado à parte quando supera a soma dos
   municípios — é total regional, não pertence a nenhuma cidade.

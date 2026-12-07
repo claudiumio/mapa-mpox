@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { desdeQuando, formatarData } from '../format';
 import { useIdioma } from '../idioma';
@@ -64,6 +64,7 @@ export default function PainelRJ({
   selecionar,
 }: Props) {
   const { idioma, t } = useIdioma();
+  const [incluirNoticias, setIncluirNoticias] = useState(false);
   const porMunicipio = useMemo(() => {
     const mapa = new Map<string, { casos: number; registros: number }>();
     for (const m of painel?.porMunicipio ?? []) {
@@ -94,8 +95,26 @@ export default function PainelRJ({
     );
   }, [ses]);
 
+  const noticiasPorMunicipio = useMemo(() => {
+    if (!incluirNoticias || !painel?.noticias?.confirmados?.municipios?.length) return null;
+    return new Map(
+      painel.noticias.confirmados.municipios.map((m) => [
+        m.codigo,
+        {
+          diferenca: m.diferenca,
+          noticiado: m.noticiado,
+          fonte: m.fonte,
+          origemSinal: m.origemSinal,
+        },
+      ]),
+    );
+  }, [incluirNoticias, painel]);
+
+  const sinaisAtivos = painel?.noticias?.confirmados?.municipios ?? [];
+  const totalSinaisNoticias = painel?.noticias?.confirmados?.total ?? 0;
+
   const versaoMapa = painel
-    ? `${painel.registros}-${painel.oficial?.estado?.confirmados ?? 0}-${ses?.atualizadoEm ?? ''}-${painel.geradoEm}`
+    ? `${painel.registros}-${painel.oficial?.estado?.confirmados ?? 0}-${ses?.atualizadoEm ?? ''}-${incluirNoticias ? 'com-noticias' : 'oficial'}-${painel.geradoEm}`
     : 'vazio';
 
   const nomeMunicipioFoco = useMemo(() => {
@@ -161,7 +180,10 @@ export default function PainelRJ({
             )}
           </p>
           <p className="abertura-lede abertura-navegavel">
-            {t('Notícias e boletins ficam na seção própria e não entram nestes totais.', 'News and bulletins appear in a separate section and do not count toward these totals.')}
+            {t(
+              'Por padrão o painel mostra apenas os dados oficiais; você pode ligar a camada "Oficial + Notícias auditadas" para ver sinais precoces verificados por regras e modelo de decisão.',
+              'By default the dashboard shows official data only; you can toggle "Official + Audited news" to view early signals verified by rules and the decision model.',
+            )}
           </p>
         </div>
 
@@ -234,10 +256,74 @@ export default function PainelRJ({
       <section className="bloco">
         <div className="panorama-topo">
           <h2 className="secao-titulo">{t('Panorama epidemiológico', 'Epidemiological overview')}</h2>
-          <SeletorAno />
+          <div className="panorama-controles">
+            <div
+              className="seletor-camada"
+              role="group"
+              aria-label={t('Camada de dados', 'Data layer')}
+            >
+              <button
+                type="button"
+                className={!incluirNoticias ? 'ativo' : ''}
+                aria-pressed={!incluirNoticias}
+                onClick={() => setIncluirNoticias(false)}
+              >
+                {t('Oficial', 'Official')}
+              </button>
+              <button
+                type="button"
+                className={incluirNoticias ? 'ativo' : ''}
+                aria-pressed={incluirNoticias}
+                onClick={() => setIncluirNoticias(true)}
+              >
+                {t('Oficial + Notícias auditadas', 'Official + Audited news')}
+                {totalSinaisNoticias > 0 && (
+                  <span className="selo-sinal">+{totalSinaisNoticias.toLocaleString(idioma)}</span>
+                )}
+              </button>
+            </div>
+            <SeletorAno />
+          </div>
         </div>
         {painel ? (
-          <Estatisticas painel={painel} />
+          <>
+            <Estatisticas painel={painel} incluirNoticias={incluirNoticias} />
+            {incluirNoticias && (
+              <div className="camada-noticias-detalhe" role="status">
+                {sinaisAtivos.length > 0 ? (
+                  <>
+                    <p className="camada-noticias-cabecalho">
+                      <strong>{t('Sinal precoce ativo (imprensa auditada)', 'Active early signal (audited news)')}:</strong>{' '}
+                      {t(
+                        `+${totalSinaisNoticias.toLocaleString(idioma)} casos acima da base oficial em ${sinaisAtivos.length} ${sinaisAtivos.length === 1 ? 'município' : 'municípios'}. Acumulados usam o maior valor (sem soma); incrementos só valem após o último boletim oficial e expiram na próxima atualização.`,
+                        `+${totalSinaisNoticias.toLocaleString(idioma)} cases above the official baseline across ${sinaisAtivos.length} ${sinaisAtivos.length === 1 ? 'municipality' : 'municipalities'}. Cumulative figures use MAX (never summed); increments apply only after the latest official bulletin and expire on the next update.`,
+                      )}
+                    </p>
+                    <ul className="camada-noticias-lista">
+                      {sinaisAtivos.slice(0, 6).map((item) => (
+                        <li key={item.codigo}>
+                          <strong>{item.nome}</strong>: {item.oficial.toLocaleString(idioma)} →{' '}
+                          <strong>{item.noticiado.toLocaleString(idioma)}</strong> (+{item.diferenca.toLocaleString(idioma)}) ·{' '}
+                          {item.origemSinal === 'incremento'
+                            ? t('incremento pós-boletim', 'post-bulletin increment')
+                            : t('acumulado noticiado', 'reported cumulative')}
+                          {item.fonte ? ` · ${item.fonte}` : ''}
+                          {item.publicadoEm ? ` · ${formatarData(item.publicadoEm, idioma)}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="camada-noticias-cabecalho">
+                    {t(
+                      'Nenhuma notícia auditada traz contagem acima da base oficial atual neste recorte.',
+                      'No audited news report currently exceeds the official baseline for this selection.',
+                    )}
+                  </p>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <p className="aviso">{t('Carregando os números…', 'Loading the figures…')}</p>
         )}
@@ -257,6 +343,7 @@ export default function PainelRJ({
               porMunicipio={porMunicipio}
               oficialPorMunicipio={oficialPorMunicipio}
               sesPorMunicipio={sesPorMunicipio}
+              noticiasPorMunicipio={noticiasPorMunicipio}
               selecionado={codigoFoco}
               versao={versaoMapa}
               onSelect={selecionar}

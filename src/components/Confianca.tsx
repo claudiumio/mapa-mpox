@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { getJSON } from '../api';
 import { desdeQuando } from '../format';
 import { useIdioma } from '../idioma';
+import type { ResumoValidacao } from '../types';
 
 /**
  * Mostra por que cada número do painel entrou. O endpoint /api/decisions registra
@@ -43,6 +44,7 @@ const ROTULO_VEREDITO: Record<Decisao['veredito'], [string, string]> = {
 
 export default function Confianca({ municipioFoco }: { municipioFoco: string | null }) {
   const [dados, setDados] = useState<Resposta | null>(null);
+  const [validacao, setValidacao] = useState<ResumoValidacao | null>(null);
   const { idioma, t } = useIdioma();
 
   useEffect(() => {
@@ -53,6 +55,13 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
       })
       .catch(() => {
         if (ativo) setDados(null);
+      });
+    getJSON<ResumoValidacao>('/api/validacao')
+      .then((r) => {
+        if (ativo) setValidacao(r);
+      })
+      .catch(() => {
+        if (ativo) setValidacao(null);
       });
     return () => {
       ativo = false;
@@ -115,6 +124,27 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
         <p className={`confianca-coleta ${classeColeta}`}>
           {t('Coleta', 'Collection')}: {coleta.motivo} ({desdeQuando(coleta.criadaEm, idioma)})
         </p>
+      )}
+
+      {validacao && validacao.totalSinais > 0 && (
+        <div className="validacao-resumo">
+          <strong>{t('Validação retrospectiva contra o oficial', 'Retrospective validation against official data')}:</strong>{' '}
+          <span>
+            {validacao.totalSinais} {t('sinais rastreados', 'tracked signals')} ·{' '}
+            {validacao.confirmados} {t('confirmados depois pelo oficial', 'later confirmed officially')} ·{' '}
+            {validacao.pendentes} {t('em acompanhamento', 'pending')}
+            {validacao.precisao !== null && (
+              <>
+                {' '}· {t('precisão', 'precision')}: <strong>{Math.round(validacao.precisao * 100)}%</strong>
+              </>
+            )}
+            {validacao.leadTimeMedioDias !== null && (
+              <>
+                {' '}· {t('antecedência média', 'avg lead time')}: <strong>{validacao.leadTimeMedioDias.toLocaleString(idioma)} {t('dias', 'days')}</strong>
+              </>
+            )}
+          </span>
+        </div>
       )}
 
       <ul className="confianca-lista">

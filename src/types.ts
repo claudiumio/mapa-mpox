@@ -123,6 +123,9 @@ export interface MunicipioLista {
   populacao: number;
 }
 
+export type OrigemSinal = 'acumulado' | 'incremento' | 'ambos';
+export type PoliticaIncrementos = 'somar_na_janela' | 'apenas_alerta';
+
 export interface LinhaNoticia {
   codigo: string;
   nome: string;
@@ -131,13 +134,41 @@ export interface LinhaNoticia {
   diferenca: number;
   fonte: string | null;
   publicadoEm: string | null;
+  origemSinal?: OrigemSinal;
+  novosNaJanela?: number;
+  confianca?: number;
+  ocorrenciaId?: string | null;
 }
 
 export interface BlocoNoticias {
   total: number;
   municipiosComDado: number;
   atualizadoEm: string | null;
+  politica?: PoliticaIncrementos;
+  dataCorteOficial?: string | null;
   municipios: LinhaNoticia[];
+}
+
+export interface ResumoValidacaoTipo {
+  total: number;
+  confirmados: number;
+  naoConfirmados: number;
+  pendentes: number;
+  precisao: number | null;
+  leadTimeMedioDias: number | null;
+}
+
+export interface ResumoValidacao {
+  totalSinais: number;
+  confirmados: number;
+  naoConfirmados: number;
+  pendentes: number;
+  precisao: number | null;
+  leadTimeMedioDias: number | null;
+  porTipo: {
+    acumulado: ResumoValidacaoTipo;
+    incremento: ResumoValidacaoTipo;
+  };
 }
 
 export interface Painel {

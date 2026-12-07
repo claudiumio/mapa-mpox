@@ -1,13 +1,14 @@
 # Modelo de dados
 
-Banco: Cloudflare D1 (SQLite). 16 tabelas, 11 migrations escritas à mão em `migrations/`, sem
+Banco: Cloudflare D1 (SQLite). 20 tabelas, 14 migrations escritas à mão em `migrations/`, sem
 chaves estrangeiras, datas em TEXT ISO-8601 e `PRIMARY KEY` compostas onde o grão é composto.
 
 Três famílias:
 
-- **Notícias** — `ocorrencias`, `execucoes`, `decisoes`
-- **Oficial** — `sinan_municipios`, `sinan_estado`, `sinan_serie`, `sinan_*_ano`, `sinan_perfil`
-  (mais as gêmeas `_nova` de preparo), `sinan_sync`, `sinan_trava`
+- **Notícias e validação** — `ocorrencias`, `execucoes`, `decisoes`, `snapshots_oficiais`, `sinais_validacao`
+- **Oficial** — `ses_rj_publicacao`, `ses_rj_conferencia`, `sinan_municipios`, `sinan_estado`,
+  `sinan_serie`, `sinan_*_ano`, `sinan_perfil` (mais as gêmeas `_nova` de preparo), `sinan_sync`,
+  `sinan_trava`
 - **Infraestrutura** — `limites`
 
 ## Migrations
@@ -25,6 +26,9 @@ Três famílias:
 | `0009_natureza.sql` | `ocorrencias.natureza` (confirmado/suspeito) + índice por natureza e município |
 | `0010_perfil.sql` | `sinan_perfil` por município/ano/sexo/faixa e `sinan_perfil_nova` |
 | `0011_novos_suspeitos.sql` | `ocorrencias.casos_novos` e `casos_suspeitos` |
+| `0012_ses_rj.sql` | `ses_rj_publicacao`: último retrato estadual válido por ano da SES-RJ |
+| `0013_ses_rj_conferencia.sql` | `ses_rj_conferencia`: registro de cada conferência do painel SES-RJ |
+| `0014_validacao_retrospectiva.sql` | `snapshots_oficiais` (fotos diárias do oficial) e `sinais_validacao` (rastreamento de precisão e lead time dos sinais precoces) |
 
 Padrões que se repetem e valem para toda mudança nova:
 
@@ -60,6 +64,14 @@ Uma linha por matéria aceita.
 Trilha append-only da curadoria: `escopo` (`ocorrencia` ou `coleta`), `referencia`, `veredito`,
 `confianca`, `motivo`, `modelo`, `dados` em JSON, `criada_em`. O `/api/decisions` lê daqui e
 devolve `{ itens, resumo }` com a contagem por veredito e a confiança média.
+
+## `snapshots_oficiais` e `sinais_validacao`
+
+`snapshots_oficiais` guarda um retrato diário por `(dia, ano, municipio_codigo)` da base oficial
+usada como referência (`ses-rj` ou `sinan`). `sinais_validacao` registra cada sinal precoce
+detectado na camada de notícias (`acumulado` ou `incremento`), o valor oficial no momento da
+detecção e se atualizações posteriores do oficial confirmaram o sinal ou o expiraram após 21 dias
+(`nao_confirmado`), alimentando `GET /api/validacao`.
 
 ## `execucoes`
 

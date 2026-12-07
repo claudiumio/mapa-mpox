@@ -185,6 +185,7 @@ a consolidação não rodou. `sesRj` sem `totais.confirmados` é publicação in
 | `EXTRACAO_URL` | var/segredo | sobrescreve o endpoint de chat da extração |
 | `JUIZ_URL`, `JUIZ_MODELO` | vars em `wrangler.jsonc` | endpoint e modelo do juiz por HTTP |
 | `MODELO_EXTRACAO`, `MODELO_DECISAO` | vars em `wrangler.jsonc` | troca de modelo sem deploy de código |
+| `POLITICA_INCREMENTOS` | var opcional no Worker | `somar_na_janela` (padrão, opção 2) ou `apenas_alerta` (fallback conservador, opção 1) |
 
 Estado verificado em 26/11/2026: `COLLECT_TOKEN` **não** está configurado em produção (as rotas
 administrativas respondem 403); `JUIZ_API_KEY` está, porque houve extração por IA na última

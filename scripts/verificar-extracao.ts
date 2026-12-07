@@ -18,7 +18,14 @@ import {
   interpretarFeed,
   listarFontes,
 } from '../worker/coletor.ts';
-import { avaliarPorRegras, listarDecisoes } from '../worker/decisoes.ts';
+import { avaliarPorRegras, julgar, listarDecisoes } from '../worker/decisoes.ts';
+import { consolidarCamadaNoticias } from '../worker/consolidacao.ts';
+import {
+  avaliarSinaisPendentes,
+  lerResumoValidacao,
+  registrarSinaisDetectados,
+  registrarSnapshotOficial,
+} from '../worker/validacao.ts';
 
 const falhas: string[] = [];
 const conferir = (condicao: boolean, mensagem: string) => {
@@ -368,6 +375,294 @@ conferir(
 );
 const itemColeta = (saidaDecisoes.itens as { escopo: string; dados: unknown }[]).find((i) => i.escopo === 'coleta');
 conferir(Boolean(itemColeta) && itemColeta?.dados === null, 'item de coleta deve vir em itens com dados=null');
+
+// Consolidação anti-duplicação (Opção 2 + fallback Opção 1):
+const oficialBase = new Map([
+  ['3303302', { nome: 'Niterói', confirmados: 12 }],
+  ['3304524', { nome: 'Rio das Ostras', confirmados: 5 }],
+  ['3302700', { nome: 'Maricá', confirmados: 3 }],
+]);
+const acumuladoBase = new Map([
+  ['3303302', 200],
+  ['3304524', 80],
+  ['3302700', 50],
+]);
+const ocorrenciasTeste = [
+  // Dois jornais dando o mesmo acumulado em Niterói (14): deve usar MAX = 14 (+2), nunca somar
+  { id: 'oc-nit-1', codigo: '3303302', nome: 'Niterói', natureza: 'confirmado', casos: 14, novos: 0, suspeitos: 0, publicadoEm: '2026-12-03T10:00:00Z', fonte: 'G1', confianca: 0.9 },
+  { id: 'oc-nit-2', codigo: '3303302', nome: 'Niterói', natureza: 'confirmado', casos: 14, novos: 0, suspeitos: 0, publicadoEm: '2026-12-03T12:00:00Z', fonte: 'O Globo', confianca: 0.88 },
+  // Incremento ANTIGO (mesmo dia ou anterior ao corte 2026-12-04): deve expirar e NÃO duplicar
+  { id: 'oc-ro-old', codigo: '3304524', nome: 'Rio das Ostras', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-04T15:00:00Z', fonte: 'Portal Local', confianca: 0.85 },
+  // Dois jornais dando incremento NOVO (após corte 2026-12-04) em Maricá: deve usar MAX = 2 (+2), nunca 4
+  { id: 'oc-mar-1', codigo: '3302700', nome: 'Maricá', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-05T09:00:00Z', fonte: 'Prefeitura', confianca: 0.91 },
+  { id: 'oc-mar-2', codigo: '3302700', nome: 'Maricá', natureza: 'confirmado', casos: 0, novos: 2, suspeitos: 0, publicadoEm: '2026-12-05T11:00:00Z', fonte: 'Jornal B', confianca: 0.84 },
+];
+
+const consOp2 = consolidarCamadaNoticias({
+  ocorrencias: ocorrenciasTeste,
+  oficialPorMunicipio: oficialBase,
+  acumuladoPorMunicipio: acumuladoBase,
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'somar_na_janela',
+});
+conferir(
+  consOp2.confirmados.total === 4 && consOp2.confirmados.municipios.length === 2,
+  `opção 2 deveria somar +2 (Niterói acum) +2 (Maricá inc) = 4 em 2 municípios, veio ${consOp2.confirmados.total} em ${consOp2.confirmados.municipios.length}`,
+);
+conferir(
+  !consOp2.confirmados.municipios.some((m) => m.codigo === '3304524'),
+  'incremento anterior/igual à data de corte oficial (Rio das Ostras) não deve ser duplicado',
+);
+const linhaMarica = consOp2.confirmados.municipios.find((m) => m.codigo === '3302700');
+conferir(
+  linhaMarica?.diferenca === 2 && linhaMarica?.origemSinal === 'incremento',
+  `Maricá deveria ter diferenca=2 e origemSinal=incremento, veio ${JSON.stringify(linhaMarica)}`,
+);
+
+// Fallback Opção 1 (apenas_alerta): não soma incrementos, mantém apenas acumulados
+const consOp1 = consolidarCamadaNoticias({
+  ocorrencias: ocorrenciasTeste,
+  oficialPorMunicipio: oficialBase,
+  acumuladoPorMunicipio: acumuladoBase,
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'apenas_alerta',
+});
+conferir(
+  consOp1.confirmados.total === 2 && consOp1.confirmados.municipios.length === 1,
+  `fallback opção 1 deveria manter apenas Niterói (+2), veio ${consOp1.confirmados.total} em ${consOp1.confirmados.municipios.length}`,
+);
+
+// Validação retrospectiva no SQLite em memória:
+sqlite.exec(`
+  CREATE TABLE snapshots_oficiais (
+    dia TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    municipio_codigo TEXT NOT NULL,
+    fonte TEXT NOT NULL,
+    confirmados INTEGER NOT NULL,
+    capturado_em TEXT NOT NULL,
+    PRIMARY KEY (dia, ano, municipio_codigo)
+  );
+  CREATE TABLE sinais_validacao (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ocorrencia_id TEXT NOT NULL,
+    municipio_codigo TEXT NOT NULL,
+    municipio_nome TEXT NOT NULL,
+    ano INTEGER NOT NULL,
+    tipo_sinal TEXT NOT NULL,
+    valor_noticiado INTEGER NOT NULL,
+    oficial_na_deteccao INTEGER NOT NULL,
+    delta_detectado INTEGER NOT NULL,
+    confianca REAL NOT NULL,
+    fonte TEXT,
+    data_noticia TEXT NOT NULL,
+    detectado_em TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pendente',
+    oficial_validacao INTEGER,
+    validado_em TEXT,
+    lead_time_dias REAL,
+    UNIQUE (ocorrencia_id, tipo_sinal)
+  );
+`);
+const dbValidacao = {
+  prepare: (sql: string) => ({
+    bind: (...args: unknown[]) => ({
+      _run: () => sqlite.prepare(sql).run(...(args as never[])),
+      all: async () => ({ results: sqlite.prepare(sql).all(...(args as never[])) }),
+      first: async () => sqlite.prepare(sql).get(...(args as never[])) ?? null,
+    }),
+    all: async () => ({ results: sqlite.prepare(sql).all() }),
+    first: async () => sqlite.prepare(sql).get() ?? null,
+  }),
+  batch: async (stmts: { _run?: () => unknown }[]) => stmts.map((s) => s._run?.()),
+} as unknown as D1Database;
+
+await registrarSnapshotOficial(
+  dbValidacao,
+  2026,
+  'ses-rj',
+  [
+    { codigo: '3303302', confirmados: 12 },
+    { codigo: '3302700', confirmados: 3 },
+  ],
+  new Date('2026-12-05T12:00:00Z'),
+);
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  consOp2.confirmados.municipios,
+  new Date('2026-12-05T12:00:00Z'),
+);
+// 4 dias depois: Niterói oficial sobe para 15 (confirma acumulado 14), Maricá sobe para 5 (confirma incremento +2)
+const aval = await avaliarSinaisPendentes(
+  dbValidacao,
+  2026,
+  new Map([
+    ['3303302', 15],
+    ['3302700', 5],
+  ]),
+  new Date('2026-12-09T12:00:00Z'),
+);
+conferir(
+  aval.confirmados === 2 && aval.naoConfirmados === 0,
+  `validação deveria confirmar 2 sinais (acumulado + incremento), veio ${JSON.stringify(aval)}`,
+);
+const resumoVal = await lerResumoValidacao(dbValidacao, 10);
+conferir(
+  resumoVal.totalSinais === 2 &&
+    resumoVal.confirmados === 2 &&
+    resumoVal.precisao === 1 &&
+    (resumoVal.leadTimeMedioDias ?? 0) > 0,
+  `resumoValidacao deveria retornar precisão 1 e lead time positivo: ${JSON.stringify(resumoVal)}`,
+);
+
+// Igualdade exata (>= vs >), expiração de município ausente do oficial e virada de ano:
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  [
+    {
+      codigo: '3304904',
+      nome: 'São Gonçalo',
+      oficial: 10,
+      noticiado: 14,
+      diferenca: 4,
+      fonte: 'Portal SG',
+      publicadoEm: '2026-12-01T10:00:00Z',
+      origemSinal: 'acumulado',
+      novosNaJanela: 0,
+      confianca: 0.9,
+      ocorrenciaId: 'oc-sg-exact',
+    },
+    {
+      codigo: '3301009',
+      nome: 'Campos dos Goytacazes',
+      oficial: 0,
+      noticiado: 3,
+      diferenca: 3,
+      fonte: 'Portal Norte',
+      publicadoEm: '2026-11-10T10:00:00Z',
+      origemSinal: 'incremento',
+      novosNaJanela: 3,
+      confianca: 0.85,
+      ocorrenciaId: 'oc-campos-ausente',
+    },
+  ],
+  new Date('2026-12-02T12:00:00Z'),
+);
+const avalExata = await avaliarSinaisPendentes(
+  dbValidacao,
+  2026,
+  // São Gonçalo atinge EXATAMENTE 14; Campos não aparece no oficial (ausente da planilha)
+  new Map([['3304904', 14]]),
+  new Date('2026-12-05T12:00:00Z'),
+);
+conferir(
+  avalExata.confirmados === 1 && avalExata.naoConfirmados === 1,
+  `validação deveria confirmar acumulado exato (=14) e expirar município ausente após 21 dias: ${JSON.stringify(avalExata)}`,
+);
+// Virada de ano: sinal pendente de 2026 expira em 2027 mesmo sem novo dado para 2026
+await registrarSinaisDetectados(
+  dbValidacao,
+  2026,
+  [
+    {
+      codigo: '3301702',
+      nome: 'Duque de Caxias',
+      oficial: 5,
+      noticiado: 9,
+      diferenca: 4,
+      fonte: 'Portal Baixada',
+      publicadoEm: '2026-12-10T10:00:00Z',
+      origemSinal: 'acumulado',
+      novosNaJanela: 0,
+      confianca: 0.9,
+      ocorrenciaId: 'oc-caxias-2026',
+    },
+  ],
+  new Date('2026-12-11T12:00:00Z'),
+);
+const avalVirada = await avaliarSinaisPendentes(
+  dbValidacao,
+  2027,
+  new Map([['3301702', 0]]),
+  new Date('2027-01-05T12:00:00Z'),
+);
+conferir(
+  avalVirada.naoConfirmados === 1,
+  `sinal do ano anterior deveria expirar na virada de ano (>21 dias): ${JSON.stringify(avalVirada)}`,
+);
+
+// Tetos de proteção contra total estadual atribuído a município e histórico acima do acumulado:
+const consTetos = consolidarCamadaNoticias({
+  ocorrencias: [
+    // Capital oficial 80 >= 50, noticiado 300 > 80*3 (240): deve descartar
+    { id: 'oc-rio-teto', codigo: '3304557', nome: 'Rio de Janeiro', natureza: 'confirmado', casos: 300, novos: 0, suspeitos: 0, publicadoEm: '2026-12-05T10:00:00Z', fonte: 'Jornal X', confianca: 0.9 },
+    // Município oficial 10 (<50), noticiado 40 passa do acumulado histórico (25): deve descartar em ano=2026
+    { id: 'oc-mag-acum', codigo: '3302502', nome: 'Magé', natureza: 'confirmado', casos: 40, novos: 0, suspeitos: 0, publicadoEm: '2026-12-05T10:00:00Z', fonte: 'Jornal Y', confianca: 0.9 },
+  ],
+  oficialPorMunicipio: new Map([
+    ['3304557', { nome: 'Rio de Janeiro', confirmados: 80 }],
+    ['3302502', { nome: 'Magé', confirmados: 10 }],
+  ]),
+  acumuladoPorMunicipio: new Map([
+    ['3304557', 2000],
+    ['3302502', 25],
+  ]),
+  ano: 2026,
+  dataCorteOficial: '2026-12-04',
+  politica: 'somar_na_janela',
+});
+conferir(
+  consTetos.confirmados.municipios.length === 0,
+  `tetos de 3x e acumulado histórico deveriam descartar desvios: ${JSON.stringify(consTetos.confirmados.municipios)}`,
+);
+
+// Juiz (worker/decisoes.ts): mesmoAno=false rebaixa para revisar<=0.5; sem fonte oficial limita confiança em 0.75:
+const aiMock = (answers: Record<string, { type: string; noul: number }>) =>
+  ({
+    run: async () => ({ answers }),
+  }) as unknown as Ai;
+
+const entradaJuiz = {
+  ocorrenciaId: 'j-1',
+  municipioCodigo: '3303302',
+  municipioNome: 'Niterói',
+  escopo: 'municipal',
+  casos: 14,
+  titulo: 'Niterói soma 14 casos confirmados de mpox neste ano',
+  trecho: 'Segundo levantamento, Niterói soma 14 casos confirmados de mpox.',
+  publicadoEm: '2026-12-05T10:00:00Z',
+  parcial: false,
+};
+const resOutroAno = await julgar(entradaJuiz, 0, {
+  AI: aiMock({
+    mesmoAssunto: { type: 'noul', noul: 0.98 },
+    numeroConfere: { type: 'noul', noul: 0.96 },
+    totalAcumulado: { type: 'noul', noul: 0.95 },
+    mesmoAno: { type: 'noul', noul: 0.1 },
+    atribuidoAFonteOficial: { type: 'noul', noul: 0.9 },
+  }),
+});
+conferir(
+  resOutroAno.decisao.veredito === 'revisar' && resOutroAno.decisao.confianca <= 0.5,
+  `mesmoAno=false deveria levar para revisar com confiança<=0.5: ${JSON.stringify(resOutroAno.decisao)}`,
+);
+const resSemFonte = await julgar(entradaJuiz, 0, {
+  AI: aiMock({
+    mesmoAssunto: { type: 'noul', noul: 0.98 },
+    numeroConfere: { type: 'noul', noul: 0.96 },
+    totalAcumulado: { type: 'noul', noul: 0.95 },
+    mesmoAno: { type: 'noul', noul: 0.95 },
+    atribuidoAFonteOficial: { type: 'noul', noul: 0.2 },
+  }),
+});
+conferir(
+  resSemFonte.decisao.veredito === 'confirmada' && resSemFonte.decisao.confianca <= 0.75,
+  `atribuidoAFonteOficial=false deveria limitar confiança em 0.75: ${JSON.stringify(resSemFonte.decisao)}`,
+);
 
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);

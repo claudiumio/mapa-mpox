@@ -24,12 +24,15 @@ Cron horária → sincronização oficial (e-SUS Sinan / Ministério da Saúde)
 D1 ──► API (/api/painel) ──► Painel (React + Leaflet + Recharts, atualiza a cada 3 min)
 ```
 
-No mapa, cada município mostra os casos confirmados da publicação estadual da
+No mapa, cada município mostra por padrão os casos confirmados da publicação estadual da
 **SES-RJ** quando ela existe no ano escolhido; município fora da planilha estadual
 fica tracejado, sem cor de caso — mesmo que o Sinan tenha casos, ausência de dado
 não é zero. Sem publicação estadual no ano, a cor vem do e-SUS Sinan. Já os
-cartões municipais caem para o Sinan município a município. Notícia não colore
-município — fica na seção de notícias e no tooltip, como contexto.
+cartões municipais caem para o Sinan município a município. Notícias auditadas ficam
+na seção própria, no tooltip e podem ser sobrepostas via seletor **Oficial + Notícias auditadas**
+(desligado por padrão), usando `MAX` para acumulados e somente incrementos posteriores ao
+último boletim oficial (no cartão estadual com SES-RJ ativa, apenas deltas de municípios da
+planilha entram para evitar dupla contagem).
 
 ## Regras de extração
 
@@ -92,6 +95,7 @@ valida que o corpo retornado é XML RSS/Atom.
 | ------ | --------------- | -------------------------------------------------------------- |
 | GET    | `/api/painel`   | Agregados, ocorrências, status da última coleta e fontes        |
 | GET    | `/api/decisions`| Trilha de auditoria dos números: veredito, confiança e motivo   |
+| GET    | `/api/validacao`| Validação retrospectiva dos sinais da imprensa vs. dado oficial |
 | GET    | `/api/execucoes`| Histórico das 20 últimas rodadas do coletor (token)             |
 | POST   | `/api/coletar`  | Dispara uma coleta de notícias agora (token)                    |
 | POST   | `/api/sincronizar-sinan` | Adianta a sincronização oficial (token, até 12 páginas) |

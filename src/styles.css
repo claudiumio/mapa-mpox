@@ -885,6 +885,16 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .confianca-coleta.tom-ok { border-left-color: var(--verde); }
 .confianca-coleta.tom-erro { border-left-color: var(--vermelho); }
 
+.validacao-resumo {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-left: 2px solid var(--verde);
+  background: var(--papel-3);
+  font-size: var(--texto-min);
+  color: var(--tinta-2);
+  line-height: 1.5;
+}
+
 .confianca-lista {
   list-style: none;
   margin: 0;
@@ -2076,10 +2086,85 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
   flex-wrap: wrap;
 }
 
+.panorama-controles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.seletor-camada {
+  display: inline-flex;
+  border: 1px solid var(--borda);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--papel);
+}
+
+.seletor-camada button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-2);
+  font-family: inherit;
+  font-size: var(--texto-min);
+  font-weight: 500;
+  padding: 6px 10px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.seletor-camada button + button {
+  border-left: 1px solid var(--borda);
+}
+
+.seletor-camada button[aria-pressed='true'] {
+  background: var(--tinta);
+  color: var(--papel);
+}
+
+.selo-sinal {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--texto-min);
+  font-weight: 600;
+  background: var(--ambar);
+  color: var(--papel);
+}
+
+.camada-noticias-detalhe {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--ambar);
+  background: var(--papel-3);
+  font-size: var(--texto-min);
+  color: var(--tinta-2);
+  line-height: 1.5;
+}
+
+.camada-noticias-cabecalho {
+  margin: 0;
+}
+
+.camada-noticias-lista {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+
+.camada-noticias-lista li + li {
+  margin-top: 4px;
+}
+
 .seletor-ano { margin: 0 0 2px; }
 
 @media (max-width: 720px) {
   .panorama-topo { align-items: flex-start; }
+  .panorama-controles { width: 100%; }
+  .seletor-camada { width: 100%; }
+  .seletor-camada button { flex: 1; justify-content: center; padding: 7px 6px; }
   .seletor-ano { width: 100%; }
   .seletor-ano button { flex: 1; padding: 7px 6px; }
 }

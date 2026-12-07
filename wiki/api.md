@@ -8,6 +8,7 @@ fallback de SPA.
 |---|---|---|---|
 | `/api/painel` | GET | pública | 120 req/min por IP, depois do cache |
 | `/api/decisions` | GET | pública | 40 req/min |
+| `/api/validacao` | GET | pública | 40 req/min |
 | `/api/coletar` | POST | `x-coletar-token` | 6 req/min |
 | `/api/sincronizar-sinan` | POST | `x-coletar-token` | 6 req/min |
 | `/api/execucoes` | GET | `x-coletar-token` | sem contador |
@@ -80,6 +81,14 @@ Cada item traz `veredito`, `confianca`, `motivo`, `modelo` (`regras`, um nome de
 `insercao_manual_ses_rj`), `referencia` e o `dados` que sustentou a decisão. Decisão de `coleta`
 sai com `dados: null`: aquele bloco é diagnóstico interno do coletor e a rota é pública. O painel
 da confiança usa só veredito, motivo e data para essas.
+
+## `GET /api/validacao`
+
+Resumo da validação retrospectiva dos sinais precoces detectados pela imprensa contra as
+atualizações subsequentes de SES-RJ / e-SUS Sinan (`worker/validacao.ts`). Devolve contagem
+global e quebrada por `tipo_sinal` (`acumulado` vs. `incremento`), precisão (PPV),
+`leadTimeMedioDias` e os 30 itens mais recentes de `sinais_validacao`. Cache público de 300 s
+com `stale-while-revalidate=300`.
 
 ## `POST /api/coletar`
 

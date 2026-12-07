@@ -21,8 +21,9 @@ transformação tecnológica no Brasil.
   final, oportunidade de encerramento em 60 dias e proporção de internações.
 - Série por semana epidemiológica, com base na data dos primeiros sintomas.
 - Mapa dos 92 municípios com faixas de cor por casos confirmados.
-- Camada separada de notícias e boletins, com veredito de auditoria por número
-  citado. Os totais noticiados nunca são somados aos oficiais.
+- Camada opcional de notícias e boletins auditados ("Oficial + Notícias auditadas"),
+  desligada por padrão no painel e rastreada com anti-duplicação (acumulados por MAX e
+  incrementos somente pós-boletim oficial).
 
 ## Limites declarados
 
@@ -57,6 +58,8 @@ transformação tecnológica no Brasil.
   Cache de borda de cinco minutos.
 - [Trilha de auditoria](https://mpox.aeglelabs.dev/api/decisions): veredito,
   confiança, motivo e modelo responsável por cada número extraído de notícia.
+- [Validação retrospectiva](https://mpox.aeglelabs.dev/api/validacao): precisão
+  e antecedência média dos sinais precoces da imprensa frente ao dado oficial.
 
 ## Documentos e fontes primárias
 
