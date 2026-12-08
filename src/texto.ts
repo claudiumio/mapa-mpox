@@ -24,6 +24,23 @@ function limparTrecho(bruto: string | null | undefined): string {
   return texto;
 }
 
+/**
+ * Link da matéria, do jeito que o feed entregou. O painel abre a fonte num `<a href>`,
+ * e o feed é conteúdo de terceiro: um `javascript:` no campo `link` só precisa passar
+ * pelo filtro de relevância para ser gravado e, no clique, rodar no domínio do painel.
+ * A limpeza fica na exibição e não na coleta porque as linhas já gravadas continuam
+ * valendo — o banco guarda o que o feed mandou.
+ */
+export function urlExterna(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const alvo = new URL(url.trim());
+    return alvo.protocol === 'https:' || alvo.protocol === 'http:' ? alvo.href : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Nome curto da fonte, sem o sufixo do agregador. */
 export function limparTituloAgregador(titulo: string): string {
   return decodificarEntidades(titulo)
