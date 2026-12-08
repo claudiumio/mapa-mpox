@@ -57,3 +57,4 @@ jobs:
           bun run test:extracao
           bun run test:ses-rj
           bun run test:municipios
+          bun run test:url-externa
