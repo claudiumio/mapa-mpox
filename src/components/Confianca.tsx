@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getJSON } from '../api';
+import { selecionarTrilha } from '../confianca';
 import { desdeQuando } from '../format';
 import { useIdioma } from '../idioma';
 import type { ResumoValidacao } from '../types';
@@ -82,13 +83,7 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
   const { resumo, itens } = dados;
   const coleta = itens.find((d) => d.escopo === 'coleta');
 
-  const visiveis = itens
-    .filter((d) => d.escopo === 'ocorrencia')
-    .filter((d) => {
-      if (municipioFoco) return d.dados?.municipioCodigo === municipioFoco;
-      return true;
-    })
-    .slice(0, 6);
+  const visiveis = selecionarTrilha(itens, municipioFoco);
 
   const confiancaMedia =
     resumo.confiancaMedia === null ? '—' : `${Math.round(resumo.confiancaMedia * 100)}%`;

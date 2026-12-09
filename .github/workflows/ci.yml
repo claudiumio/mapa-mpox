@@ -59,3 +59,4 @@ jobs:
           bun run test:municipios
           bun run test:url-externa
           bun run test:revisor
+          bun run test:confianca
