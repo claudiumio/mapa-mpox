@@ -1,6 +1,7 @@
 import { consultarOficial, sincronizarVarias } from './sinan';
 import { intervaloDaSemana } from './semana';
 import { julgar, listarDecisoes, registrarDecisao } from './decisoes';
+import { revisarPendentes } from './revisor';
 import { comSeguranca, erroInterno, limiteExcedido, tokenConfere } from './seguranca';
 import { MUNICIPIOS } from './municipios';
 import {
@@ -674,6 +675,15 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
       await auditarConsistencia(env, String(execucaoId));
     } catch (e) {
       console.error('[auditoria] falhou sem interromper a coleta:', e);
+    }
+
+    // Segunda opinião: o que o juiz marcou para revisão ganha a leitura de outro modelo.
+    // Roda depois do registro, com teto por rodada, e é idempotente — o que não couber
+    // nesta rodada entra na seguinte. As contagens saem no log de `revisarPendentes`.
+    try {
+      await revisarPendentes(env);
+    } catch (e) {
+      console.error('[revisor] falhou sem interromper a coleta:', e);
     }
 
     const comErro = resumos.filter((r) => r.status === 'erro').length;
