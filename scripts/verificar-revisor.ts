@@ -203,6 +203,32 @@ conferir(
   `o resumo continua medindo só a cadeia ocorrencia: ${JSON.stringify(api.resumo)}`,
 );
 
+// --- Cenário 6: segunda opinião de decisão fora da janela recente continua na API ---
+// `limite = 2` devolve só as duas últimas ocorrências; a decisão 1 (revisar, antiga) fica
+// fora da janela e, mesmo assim, precisa aparecer com a segunda opinião anexada.
+const sqlite4 = bancoNovo();
+sqlite4.prepare(insOcorrencia).run('oc_g', 'Velha matéria: 21 casos', 'trecho G', 'Niterói', 21, 0, 0, '2026-11-10T10:00:00Z');
+sqlite4.prepare(insOcorrencia).run('oc_h', 'Nova matéria: 3 casos', 'trecho H', 'Niterói', 3, 0, 0, '2026-12-05T10:00:00Z');
+sqlite4.prepare(insOcorrencia).run('oc_i', 'Outra nova: 4 casos', 'trecho I', 'Magé', 4, 0, 0, '2026-12-06T10:00:00Z');
+sqlite4.prepare(insDecisao).run('ocorrencia', 'oc_g', 'revisar', 0.45, 'número não aparece', 'regras+d1.2-ultra', '{"casos":21}', '2026-11-10T10:00:01Z');
+sqlite4.prepare(insDecisao).run('ocorrencia', 'oc_h', 'confirmada', 0.9, 'ok', 'regras+d1.2-ultra', '{"casos":3}', '2026-12-05T10:00:01Z');
+sqlite4.prepare(insDecisao).run('ocorrencia', 'oc_i', 'confirmada', 0.9, 'ok', 'regras+d1.2-ultra', '{"casos":4}', '2026-12-06T10:00:01Z');
+const db4 = dbDe(sqlite4);
+await revisarPendentes({ DB: db4 as unknown as D1Database, AI: aiCom({ numeroConfere: 0.1 }) }, 20);
+const apiJanela = await listarDecisoes({ DB: db4 as unknown as D1Database }, 2);
+const itensJanela = apiJanela.itens as Item[];
+const antiga = itensJanela.find((i) => i.id === 1);
+conferir(Boolean(antiga), `a decisão vigente em revisar fora da janela precisa aparecer: ${JSON.stringify(itensJanela.map((i) => i.id))}`);
+conferir(Boolean(antiga?.revisao), `a segunda opinião dela precisa vir anexada: ${JSON.stringify(antiga)}`);
+conferir(
+  itensJanela.length === 3,
+  `a janela de 2 não pode inflar: deveria devolver 2 recentes mais a pendente: ${JSON.stringify(itensJanela.map((i) => [i.id, i.referencia]))}`,
+);
+conferir(
+  apiJanela.resumo.total === 3 && apiJanela.resumo.revisar === 1,
+  `o resumo não muda com a janela: ${JSON.stringify(apiJanela.resumo)}`,
+);
+
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);
   for (const f of falhas) console.error('  ' + f);
