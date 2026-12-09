@@ -137,9 +137,11 @@ Toda ocorrência com número passa por `julgar()` (`worker/decisoes.ts`) e gera 
 1. **Regras primeiro** (`avaliarPorRegras`): população do município, escala do agravo, coerência
    com o acumulado já publicado, número ausente. Grande parte dos vereditos morre aqui, com
    `modelo = 'regras'` e sem custo.
-2. **Modelo depois**, quando há como chamar: `JUIZ_API_KEY` (HTTP, modelo `d1.2-ultra` em
+2. **Modelo depois**, quando há como chamar: `JUIZ_API_KEY` (HTTP, modelo `d1.3-ultra` em
    `JUIZ_URL`) ou binding `env.AI` (`@cf/cloudflare/clef-flash`). Se nenhum dos dois existe, a
-   decisão das regras fica valendo.
+   decisão das regras fica valendo. O modelo HTTP vem do `wrangler.jsonc` (`JUIZ_MODELO`) e só muda
+   depois do deploy; a prova de que trocou é `decisoes.modelo = 'regras+d1.3-ultra'`. Reversão: voltar
+   `JUIZ_MODELO` para `d1.2-ultra` e redeployar.
 3. O veredito e a confiança são gravados por ocorrência; a última decisão é a que vale
    (`SELECT MAX(id)` na leitura).
 
@@ -153,7 +155,7 @@ A fila de `revisar` não ficava parada por falta de gente, e sim por falta de se
 olha apenas a decisão vigente de cada ocorrência com veredito `revisar`.
 
 - O modelo é `@cf/cloudflare/clef-flash` pelo binding `env.AI`, fora da cadeia do juiz (que em
-  produção responde por `d1.2-ultra` no provedor HTTP). As perguntas são as `PERGUNTAS` do próprio
+  produção responde por `d1.3-ultra` no provedor HTTP). As perguntas são as `PERGUNTAS` do próprio
   juiz, importadas de `worker/decisoes.ts`, para as duas leituras serem comparáveis. Sem `env.AI`,
   ou sem parecer válido, nada é gravado.
 - A saída é uma linha nova em `decisoes` com `escopo = 'revisao'`, `referencia` igual ao id da
