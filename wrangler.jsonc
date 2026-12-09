@@ -35,7 +35,7 @@
   "vars": {
     "MODELO_EXTRACAO": "llama-4-scout",
     "MODELO_DECISAO": "@cf/cloudflare/clef-flash",
-    "JUIZ_MODELO": "d1.2-ultra",
+    "JUIZ_MODELO": "d1.3-ultra",
     "JUIZ_URL": "https://api.cheaperinference.com/v1/decisions"
   }
 }

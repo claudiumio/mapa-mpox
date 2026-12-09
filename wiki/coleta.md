@@ -137,9 +137,11 @@ Toda ocorrência com número passa por `julgar()` (`worker/decisoes.ts`) e gera 
 1. **Regras primeiro** (`avaliarPorRegras`): população do município, escala do agravo, coerência
    com o acumulado já publicado, número ausente. Grande parte dos vereditos morre aqui, com
    `modelo = 'regras'` e sem custo.
-2. **Modelo depois**, quando há como chamar: `JUIZ_API_KEY` (HTTP, modelo `d1.2-ultra` em
+2. **Modelo depois**, quando há como chamar: `JUIZ_API_KEY` (HTTP, modelo `d1.3-ultra` em
    `JUIZ_URL`) ou binding `env.AI` (`@cf/cloudflare/clef-flash`). Se nenhum dos dois existe, a
-   decisão das regras fica valendo.
+   decisão das regras fica valendo. O modelo HTTP vem do `wrangler.jsonc` (`JUIZ_MODELO`) e só muda
+   depois do deploy; a prova de que trocou é `decisoes.modelo = 'regras+d1.3-ultra'`. Reversão: voltar
+   `JUIZ_MODELO` para `d1.2-ultra` e redeployar.
 3. O veredito e a confiança são gravados por ocorrência; a última decisão é a que vale
    (`SELECT MAX(id)` na leitura).
 

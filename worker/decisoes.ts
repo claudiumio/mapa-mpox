@@ -303,7 +303,7 @@ export interface AmbienteJuiz {
 }
 
 const URL_DECISAO_PADRAO = 'https://api.cheaperinference.com/v1/decisions';
-const MODELO_DECISAO_HTTP_PADRAO = 'd1.2-ultra';
+const MODELO_DECISAO_HTTP_PADRAO = 'd1.3-ultra';
 
 interface RespostaDecisaoHTTP {
   answers?: { name?: string | null; type?: string; probability?: number }[];
