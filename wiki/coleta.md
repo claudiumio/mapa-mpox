@@ -146,6 +146,26 @@ Toda ocorrência com número passa por `julgar()` (`worker/decisoes.ts`) e gera 
 A reconciliação (`worker/index.ts:277`) relê com a heurística atual as ocorrências já gravadas e
 rejulga até 10 por rodada, para que uma regra nova se aplique ao acervo antigo sem migração.
 
+## Segundo revisor
+
+A fila de `revisar` não ficava parada por falta de gente, e sim por falta de segunda leitura.
+`revisarPendentes()` (`worker/revisor.ts`) roda ao fim de cada coleta, com teto de 5 por rodada, e
+olha apenas a decisão vigente de cada ocorrência com veredito `revisar`.
+
+- O modelo é `@cf/cloudflare/clef-flash` pelo binding `env.AI`, fora da cadeia do juiz (que em
+  produção responde por `d1.2-ultra` no provedor HTTP). Sem `env.AI`, ou sem parecer válido, nada é
+  gravado.
+- A saída é uma linha nova em `decisoes` com `escopo = 'revisao'`, `referencia` igual ao id da
+  decisão revisada e `dados.revisadoDe` com o mesmo id. Nenhuma linha do juiz é alterada, e nem
+  `UPDATE` nem `DELETE` acontecem.
+- `confirmada` e `rejeitada` nunca entram na fila.
+- Idempotente em dois níveis: a consulta da fila descarta decisão que já tem segunda opinião, e a
+  migração `0015` cria índice único em `(referencia) WHERE escopo = 'revisao'`, que protege contra
+  os dois Workers que rodam o mesmo cron.
+- `dados.modeloIndependente` fica falso quando o próprio juiz caiu no clef-flash. Nesse caso a
+  segunda opinião é o mesmo modelo perguntando de novo, e a linha diz isso em vez de fingir
+  independência.
+
 ## Portões de publicação
 
 Uma notícia só entra na camada consolidada se todas as condições valerem
