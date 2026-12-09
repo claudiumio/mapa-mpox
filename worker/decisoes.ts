@@ -714,12 +714,15 @@ interface LinhaDecisao {
   criadaEm: string;
 }
 
+/** Quantas decisões vigentes em `revisar` a rota devolve, além da janela recente. */
+const LIMITE_REVISAR = 40;
+
 export async function listarDecisoes(
   env: { DB: D1Database },
   limite: number,
 ): Promise<{ itens: unknown[]; resumo: ResumoDecisoes }> {
   const teto = Math.min(Math.max(limite, 1), 200);
-  const [ultimasOcorrencias, ultimaColeta, ultimaAuditoria, agregado, revisoes] = await Promise.all([
+  const [ultimasOcorrencias, ultimaColeta, ultimaAuditoria, agregado, pendentes] = await Promise.all([
     env.DB.prepare(
       `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
        FROM decisoes WHERE escopo = 'ocorrencia' ORDER BY id DESC LIMIT ?`,
@@ -751,22 +754,32 @@ export async function listarDecisoes(
          GROUP BY COALESCE(referencia, CAST(id AS TEXT))
        )`,
     ).first<ResumoDecisoes>(),
-    // Segunda opinião das decisões devolvidas nesta resposta. O resumo acima continua
-    // medindo só a cadeia `ocorrencia`; a revisão vem anexada ao item de origem, para
-    // leitura, e não entra em portão de publicação nenhum.
+    // Decisões vigentes em `revisar`, independente da recência. A janela recente só
+    // mostra o que acabou de chegar; sem isto, um item em revisão de matéria antiga
+    // some da trilha justamente quando a segunda opinião dele existe e o leitor
+    // precisa dela. Resolvidas não entram: `confirmada` e `rejeitada` continuam fora.
     env.DB.prepare(
-      `SELECT id, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
-       FROM decisoes
-       WHERE escopo = 'revisao'
-         AND referencia IN (
-           SELECT CAST(d.id AS TEXT) FROM decisoes d
-           WHERE d.escopo = 'ocorrencia' ORDER BY d.id DESC LIMIT ?
+      `SELECT d.id, d.escopo, d.referencia, d.veredito, d.confianca, d.motivo, d.modelo, d.dados,
+              d.criada_em AS criadaEm
+       FROM decisoes d
+       WHERE d.escopo = 'ocorrencia' AND d.veredito = 'revisar'
+         AND d.id = (
+           SELECT MAX(v.id) FROM decisoes v
+           WHERE v.escopo = 'ocorrencia'
+             AND COALESCE(v.referencia, CAST(v.id AS TEXT)) = COALESCE(d.referencia, CAST(d.id AS TEXT))
          )
-       ORDER BY id DESC`,
+       ORDER BY d.id DESC
+       LIMIT ?`,
     )
-      .bind(teto)
+      .bind(LIMITE_REVISAR)
       .all<LinhaDecisao>(),
   ]);
+
+  // Janela recente mais as pendentes de revisão, sem repetir decisão que está nas duas.
+  const ocorrencias = new Map<number, LinhaDecisao>();
+  for (const linha of [...(ultimasOcorrencias.results ?? []), ...(pendentes.results ?? [])]) {
+    ocorrencias.set(linha.id, linha);
+  }
 
   // O JSON sai do banco como texto; a API devolve objeto para o painel ler os campos.
   // Decisão de coleta vai sem `dados`: aquele bloco é diagnóstico interno do coletor,
@@ -774,8 +787,21 @@ export async function listarDecisoes(
   const linhas: LinhaDecisao[] = [
     ...(ultimaColeta ? [ultimaColeta] : []),
     ...(ultimaAuditoria ? [ultimaAuditoria] : []),
-    ...(ultimasOcorrencias.results ?? []),
+    ...[...ocorrencias.values()].sort((a, b) => b.id - a.id),
   ];
+
+  // Segunda opinião das decisões que esta resposta de fato devolve. O resumo acima
+  // continua medindo só a cadeia `ocorrencia`, e revisão não entra em portão nenhum.
+  // `referencia` guarda o id da decisão como texto; o JSON precisa dos mesmos tipos.
+  const ids = JSON.stringify([...ocorrencias.keys()].map(String));
+  const { results: revisoes } = await env.DB.prepare(
+    `SELECT id, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
+     FROM decisoes
+     WHERE escopo = 'revisao' AND referencia IN (SELECT value FROM json_each(?))
+     ORDER BY id DESC`,
+  )
+    .bind(ids)
+    .all<LinhaDecisao>();
   const lerDados = (texto: string | null): Record<string, unknown> | null => {
     if (!texto) return null;
     try {
@@ -786,7 +812,7 @@ export async function listarDecisoes(
   };
 
   // Uma revisão por decisão (índice único da migração 0015); o mapa é só conveniência.
-  const porOrigem = new Map((revisoes.results ?? []).map((linha) => [linha.referencia, linha]));
+  const porOrigem = new Map((revisoes ?? []).map((linha) => [linha.referencia, linha]));
 
   const itens = linhas.map((linha) => {
     const dados = linha.escopo === 'coleta' ? null : lerDados(linha.dados);

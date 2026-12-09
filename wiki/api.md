@@ -82,6 +82,16 @@ Cada item traz `veredito`, `confianca`, `motivo`, `modelo` (`regras`, um nome de
 sai com `dados: null`: aquele bloco é diagnóstico interno do coletor e a rota é pública. O painel
 da confiança usa só veredito, motivo e data para essas.
 
+Os itens são a janela recente (`limite` decisões de ocorrência) **mais** as decisões vigentes em
+`revisar`, até 40, mesmo as antigas: sem isso a segunda opinião de uma matéria que saiu da janela
+desaparecia da trilha. `confirmada` e `rejeitada` antigas continuam fora. O resumo não muda, e
+nenhuma dessas linhas entra em portão de publicação.
+
+Item de origem com segunda opinião traz `revisao`: `veredito`, `confianca` (teto 0,5), `motivo`,
+`modelo` (`revisor+@cf/cloudflare/clef-flash`), `dados` e `criadaEm`. Em `dados`, `revisadoDe` é o
+id da decisão revisada e `concordaComJuiz` diz se o outro modelo corrobora a dúvida ou diverge
+dela.
+
 ## `GET /api/validacao`
 
 Resumo da validação retrospectiva dos sinais precoces detectados pela imprensa contra as
