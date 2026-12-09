@@ -7,7 +7,10 @@
  * lista depois das seis recentes e, sem esta seleção, nunca aparecia na tela.
  */
 import assert from 'node:assert/strict';
-import { EXTRAS_TRILHA, JANELA_TRILHA, selecionarTrilha } from '../src/confianca.ts';
+import { JANELA_TRILHA, selecionarTrilha } from '../src/confianca.ts';
+
+// O contrato da janela é 6 decisões recentes. Se alguém mudar o número, o teste cai.
+assert.equal(JANELA_TRILHA, 6, 'a janela do card é de 6 decisões recentes');
 
 const decisao = (id: number, extras: { municipio?: string; revisao?: boolean; escopo?: string } = {}) => ({
   id,
@@ -48,19 +51,45 @@ const deOutroMunicipio = [...itens, decisao(20, { revisao: true, municipio: '330
 const soNiteroi = selecionarTrilha(deOutroMunicipio, '3303302');
 assert.deepEqual(soNiteroi.map((d) => d.id), [20], `filtro de município deve valer: ${soNiteroi.map((d) => d.id)}`);
 
-// Teto: com mais antigas em revisão do que o extra, o card não cresce além do limite.
-const muitas = [decisao(900), decisao(899), ...Array.from({ length: 12 }, (_, i) => decisao(100 - i, { revisao: true }))];
-assert.equal(
-  selecionarTrilha(muitas, null).length,
-  JANELA_TRILHA + EXTRAS_TRILHA,
-  'o card não pode crescer sem teto',
+// Caso real de produção em 09/12: 5 decisões vigentes em revisar, todas com segunda
+// opinião, todas precisam aparecer — inclusive a quinta, que o teto de 4 deixava fora.
+const reais = [
+  decisao(700),
+  decisao(699),
+  ...[322, 297, 117, 65, 63].map((id) => decisao(id, { revisao: true })),
+];
+const comReais = selecionarTrilha(reais, null);
+assert.deepEqual(
+  comReais.map((d) => d.id),
+  [700, 699, 322, 297, 117, 65, 63],
+  `as 5 segundas opiniões de produção precisam estar todas: ${comReais.map((d) => d.id)}`,
 );
+
+// Nenhuma segunda opinião fica de fora, qualquer que seja o tamanho da fila.
+const doze = [
+  decisao(900),
+  decisao(899),
+  ...Array.from({ length: 12 }, (_, i) => decisao(100 - i, { revisao: true })),
+];
+const comDoze = selecionarTrilha(doze, null);
 assert.equal(
-  selecionarTrilha(muitas, null, JANELA_TRILHA, 0).length,
-  JANELA_TRILHA,
-  'sem extras, volta ao corte original',
+  comDoze.filter((d) => Boolean(d.revisao)).length,
+  12,
+  'toda decisão com segunda opinião entra, sem teto próprio na tela',
+);
+assert.deepEqual(
+  comDoze.slice(0, 2).map((d) => d.id),
+  [900, 899],
+  'as recentes continuam na frente',
+);
+const janelaMenor = selecionarTrilha(doze, null, 2);
+assert.equal(janelaMenor.length, 2 + 12, 'nenhuma segunda opinião pode desaparecer com a janela menor');
+assert.equal(
+  janelaMenor.filter((d) => Boolean(d.revisao)).length,
+  12,
+  'o número de segundas opiniões não depende da janela',
 );
 
 console.log(
-  `OK: janela de ${JANELA_TRILHA} decisões mais até ${EXTRAS_TRILHA} com segunda opinião, filtro de município intacto e ordem preservada.`,
+  `OK: janela de ${JANELA_TRILHA} decisões recentes mais todas as decisões com segunda opinião, filtro de município intacto e ordem preservada.`,
 );
