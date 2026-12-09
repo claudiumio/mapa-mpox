@@ -758,17 +758,20 @@ export async function listarDecisoes(
     // mostra o que acabou de chegar; sem isto, um item em revisão de matéria antiga
     // some da trilha justamente quando a segunda opinião dele existe e o leitor
     // precisa dela. Resolvidas não entram: `confirmada` e `rejeitada` continuam fora.
+    // Uma passada, como o agregado logo acima: a subconsulta correlacionada refazia o
+    // MAX por linha, e a rota é pública. Medido em SQLite com a DDL real: 11,4 mil linhas
+    // 1800 ms → 6 ms; 34,3 mil linhas 51,7 s → 78 ms.
     env.DB.prepare(
-      `SELECT d.id, d.escopo, d.referencia, d.veredito, d.confianca, d.motivo, d.modelo, d.dados,
-              d.criada_em AS criadaEm
-       FROM decisoes d
-       WHERE d.escopo = 'ocorrencia' AND d.veredito = 'revisar'
-         AND d.id = (
-           SELECT MAX(v.id) FROM decisoes v
-           WHERE v.escopo = 'ocorrencia'
-             AND COALESCE(v.referencia, CAST(v.id AS TEXT)) = COALESCE(d.referencia, CAST(d.id AS TEXT))
+      `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
+       FROM decisoes
+       WHERE escopo = 'ocorrencia' AND veredito = 'revisar'
+         AND id IN (
+           SELECT MAX(id)
+           FROM decisoes
+           WHERE escopo = 'ocorrencia'
+           GROUP BY COALESCE(referencia, CAST(id AS TEXT))
          )
-       ORDER BY d.id DESC
+       ORDER BY id DESC
        LIMIT ?`,
     )
       .bind(LIMITE_REVISAR)
