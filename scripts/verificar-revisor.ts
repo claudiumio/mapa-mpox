@@ -126,13 +126,16 @@ conferir(
   `o modelo da revisão deveria ser próprio: ${linhas.map((l) => l.modelo).join(',')}`,
 );
 conferir(
-  linhas.every((l) => l.veredito === 'confirmada'),
-  `com probabilidade alta o revisor deveria confirmar: ${linhas.map((l) => l.veredito).join(',')}`,
+  linhas.every((l) => l.veredito === 'revisar' && l.confianca <= 0.5),
+  `revisão nunca promove: veredito revisar com confiança<=0.5: ${JSON.stringify(linhas.map((l) => [l.veredito, l.confianca]))}`,
 );
 const dadosA = JSON.parse((linhas.find((l) => l.referencia === '2') ?? { dados: '{}' }).dados);
 conferir(dadosA.revisadoDe === 2, `dados.revisadoDe deveria ser o id 2: ${dadosA.revisadoDe}`);
 conferir(dadosA.parcial === false, `a decisão de total acumulado não é parcial: ${dadosA.parcial}`);
-conferir(dadosA.concordaComJuiz === false, `confirmar um item em revisar não concorda com o juiz: ${dadosA.concordaComJuiz}`);
+conferir(
+  dadosA.concordaComJuiz === false,
+  `parecer que sustenta o número diverge do juiz: ${dadosA.concordaComJuiz}`,
+);
 const dadosD = JSON.parse((linhas.find((l) => l.referencia === '6') ?? { dados: '{}' }).dados);
 conferir(
   dadosD.modeloIndependente === false,
@@ -152,7 +155,7 @@ const segunda = await revisarPendentes({ DB: db as unknown as D1Database, AI: ai
 const total = (sqlite.prepare(`SELECT COUNT(*) AS n FROM decisoes WHERE escopo = 'revisao'`).get() as { n: number }).n;
 conferir(segunda.revisadas === 0 && total === 2, `a segunda execução não pode gravar nada: revisadas=${segunda.revisadas}, total=${total}`);
 
-// --- Cenário 3: parecer divergente vai para revisar com confiança baixa ---
+// --- Cenário 3: parecer que corrobora a dúvida fica em revisar com confiança baixa ---
 const sqlite2 = bancoNovo();
 sqlite2.prepare(insOcorrencia).run('oc_e', 'Niterói: 44 casos', 'trecho E', 'Niterói', 44, 0, 0, '2026-12-02T10:00:00Z');
 sqlite2.prepare(insDecisao).run('ocorrencia', 'oc_e', 'revisar', 0.45, 'número não aparece', 'regras+d1.2-ultra', '{"casos":44}', '2026-12-02T10:00:01Z');
@@ -180,6 +183,24 @@ conferir(
   semIA.revisadas === 0 && semIA.semParecer === 1 &&
     (sqlite3.prepare(`SELECT COUNT(*) AS n FROM decisoes WHERE escopo = 'revisao'`).get() as { n: number }).n === 0,
   `sem IA não pode haver linha de revisão: ${JSON.stringify(semIA)}`,
+);
+
+// --- Cenário 5: /api/decisions devolve a segunda opinião junto da decisão de origem ---
+const { listarDecisoes } = await import('../worker/decisoes.ts');
+const api = await listarDecisoes({ DB: db as unknown as D1Database }, 50);
+type Item = { id: number; escopo: string; referencia: string | null; revisao: { dados: Record<string, unknown> | null; modelo: string } | null };
+const itens = api.itens as Item[];
+const origemA = itens.find((i) => i.escopo === 'ocorrencia' && i.referencia === 'oc_a');
+conferir(Boolean(origemA?.revisao), `a decisão vigente de oc_a deveria vir com revisao: ${JSON.stringify(origemA)}`);
+conferir(
+  origemA?.revisao?.dados?.revisadoDe === 2 && origemA?.revisao?.modelo === 'revisor+@cf/cloudflare/clef-flash',
+  `a revisão anexada deveria ser a da decisão 2: ${JSON.stringify(origemA?.revisao)}`,
+);
+const origemB = itens.find((i) => i.escopo === 'ocorrencia' && i.referencia === 'oc_b');
+conferir(origemB?.revisao === null, `decisão vigente confirmada não tem segunda opinião: ${JSON.stringify(origemB?.revisao)}`);
+conferir(
+  api.resumo.total === 4 && api.resumo.revisar === 2 && api.resumo.confirmadas === 1 && api.resumo.rejeitadas === 1,
+  `o resumo continua medindo só a cadeia ocorrencia: ${JSON.stringify(api.resumo)}`,
 );
 
 if (falhas.length > 0) {

@@ -21,6 +21,15 @@ interface Decisao {
   modelo: string;
   dados: Record<string, unknown> | null;
   criadaEm: string;
+  /** Segunda opinião de outro modelo sobre uma decisão em revisar. */
+  revisao?: {
+    veredito: Decisao['veredito'];
+    confianca: number;
+    motivo: string;
+    modelo: string;
+    dados: Record<string, unknown> | null;
+    criadaEm: string;
+  } | null;
 }
 
 interface Resumo {
@@ -161,6 +170,16 @@ export default function Confianca({ municipioFoco }: { municipioFoco: string | n
               <span className="confianca-pct">{Math.round(d.confianca * 100)}%</span>
             </div>
             <p className="confianca-motivo">{d.motivo}</p>
+            {d.revisao && (
+              <p className="confianca-revisao">
+                {t('Segunda opinião:', 'Second opinion:')}{' '}
+                {d.revisao.dados?.concordaComJuiz === true
+                  ? t('corrobora a dúvida', 'backs the doubt')
+                  : t('diverge e sustenta o número', 'disagrees and supports the figure')}
+                {' · '}
+                {Math.round(d.revisao.confianca * 100)}% · {d.revisao.modelo}
+              </p>
+            )}
             <span className="confianca-fonte">{desdeQuando(d.criadaEm, idioma)}</span>
           </li>
         ))}

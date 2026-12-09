@@ -679,7 +679,7 @@ export async function executarColeta(env: Env): Promise<ResultadoColeta> {
 
     // Segunda opinião: o que o juiz marcou para revisão ganha a leitura de outro modelo.
     // Roda depois do registro, com teto por rodada, e é idempotente — o que não couber
-    // nesta rodada entra na seguinte.
+    // nesta rodada entra na seguinte. As contagens saem no log de `revisarPendentes`.
     try {
       await revisarPendentes(env);
     } catch (e) {

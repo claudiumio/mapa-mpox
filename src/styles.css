@@ -931,6 +931,7 @@ a:focus-visible { outline: 2px solid var(--acento); outline-offset: 2px; }
 .confianca-pct { margin-left: auto; font-size: var(--texto-min); color: var(--tinta-3); }
 
 .confianca-motivo { margin: 3px 0 0; font-size: var(--texto-min); line-height: 1.5; color: var(--tinta-2); }
+.confianca-revisao { margin: 2px 0 0; font-size: var(--texto-min); line-height: 1.5; color: var(--tinta-3); }
 
 .confianca-fonte {
   display: block;

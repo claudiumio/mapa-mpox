@@ -153,11 +153,17 @@ A fila de `revisar` não ficava parada por falta de gente, e sim por falta de se
 olha apenas a decisão vigente de cada ocorrência com veredito `revisar`.
 
 - O modelo é `@cf/cloudflare/clef-flash` pelo binding `env.AI`, fora da cadeia do juiz (que em
-  produção responde por `d1.2-ultra` no provedor HTTP). Sem `env.AI`, ou sem parecer válido, nada é
-  gravado.
+  produção responde por `d1.2-ultra` no provedor HTTP). As perguntas são as `PERGUNTAS` do próprio
+  juiz, importadas de `worker/decisoes.ts`, para as duas leituras serem comparáveis. Sem `env.AI`,
+  ou sem parecer válido, nada é gravado.
 - A saída é uma linha nova em `decisoes` com `escopo = 'revisao'`, `referencia` igual ao id da
   decisão revisada e `dados.revisadoDe` com o mesmo id. Nenhuma linha do juiz é alterada, e nem
   `UPDATE` nem `DELETE` acontecem.
+- A revisão não decide nada. Nasce sempre em `revisar`, com confiança limitada a 0,5, e
+  `dados.concordaComJuiz` diz se o outro modelo corrobora a dúvida (`true`) ou diverge dela e
+  sustenta o número (`false`). Promover para `confirmada` continua sendo trabalho de humano.
+- `/api/decisions` devolve a revisão anexada ao item de origem (`revisao`), mas o resumo e os
+  portões de publicação continuam lendo só a cadeia `ocorrencia`.
 - `confirmada` e `rejeitada` nunca entram na fila.
 - Idempotente em dois níveis: a consulta da fila descarta decisão que já tem segunda opinião, e a
   migração `0015` cria índice único em `(referencia) WHERE escopo = 'revisao'`, que protege contra

@@ -1,4 +1,4 @@
-import type { Veredito } from './decisoes';
+import { PERGUNTAS } from './decisoes';
 
 /**
  * Segundo revisor.
@@ -9,13 +9,16 @@ import type { Veredito } from './decisoes';
  * a um modelo que não faz parte da cadeia do juiz e grava a segunda opinião como uma
  * linha nova, com escopo próprio (`revisao`), referenciando a decisão de origem.
  *
- * O juiz atual não muda e a linha revisada não é tocada. Sem UPDATE, sem DELETE.
+ * O juiz atual não muda e a linha revisada não é tocada. Sem UPDATE, sem DELETE. A
+ * segunda opinião não promove nem rebaixa nada: ela só registra se o outro modelo
+ * corrobora a dúvida ou diverge dela, com teto baixo de confiança. Quem decide
+ * continua sendo o juiz e, depois dele, a revisão humana.
  */
 
 /**
  * Modelo da segunda opinião. Fica no binding `env.AI`, então não precisa de chave
  * externa e não cria provedor novo. Quando o juiz responde pelo provedor HTTP
- * (`d1.2-ultra`), este é um modelo de fato separado; se o juiz caiu no clef-flash,
+ * (`d1.3-ultra`), este é um modelo de fato separado; se o juiz caiu no clef-flash,
  * a linha registra `modeloIndependente: false` para a leitura não exagerar a força
  * da segunda opinião.
  */
@@ -26,6 +29,9 @@ const ESCOPO_REVISAO = 'revisao';
 
 /** Teto por rodada: a fila escoa em algumas rodadas do cron, sem estourar a invocação. */
 const LIMITE_POR_RODADA = 5;
+
+/** Teto de confiança. A segunda opinião nunca chega perto de fechar um caso. */
+const TETO_CONFIANCA = 0.5;
 
 export interface AmbienteRevisor {
   DB: D1Database;
@@ -59,70 +65,17 @@ interface Parecer {
   probs: Record<string, number>;
 }
 
-/**
- * Mesmas perguntas tipadas do juiz, com o mesmo contrato do modelo de decisão: uma
- * probabilidade por pergunta, sem texto para interpretar. Repetir a pergunta é o que
- * torna as duas opiniões comparáveis.
- */
-function perguntas(
-  parcial: boolean,
-  casos: number,
-  municipio: string,
-  ano: string,
-): Record<string, { type: string; instructions: string }> {
-  const mesmoAssunto = { type: 'noul', instructions: 'O texto trata de mpox (varíola dos macacos)?' };
-  const mesmoAno = {
-    type: 'noul',
-    instructions: `Os casos mencionados referem-se ao ano de ${ano} (e não a um total histórico de anos anteriores)?`,
-  };
-  const atribuidoAFonteOficial = {
-    type: 'noul',
-    instructions:
-      'O texto atribui esse número a uma fonte oficial de saúde (secretaria municipal ou estadual, prefeitura, boletim epidemiológico, Ministério da Saúde ou Fiocruz)?',
-  };
-
-  if (parcial) {
-    return {
-      mesmoAssunto,
-      numeroConfere: {
-        type: 'noul',
-        instructions: `O número ${casos} aparece no texto associado a casos novos ou suspeitos de mpox em ${municipio}?`,
-      },
-      ehParcial: {
-        type: 'noul',
-        instructions: `O número ${casos} representa casos novos ou suspeitos, e NÃO o total acumulado?`,
-      },
-      mesmoAno,
-      atribuidoAFonteOficial,
-    };
-  }
-
-  return {
-    mesmoAssunto,
-    numeroConfere: {
-      type: 'noul',
-      instructions: `O número ${casos} aparece no texto associado a casos de mpox em ${municipio}?`,
-    },
-    totalAcumulado: {
-      type: 'noul',
-      instructions: `O número ${casos} representa o total acumulado de casos de ${municipio}, e não casos novos, descartados, vacinas ou outro número?`,
-    },
-    mesmoAno,
-    atribuidoAFonteOficial,
-  };
-}
-
 async function consultarModelo(
   env: AmbienteRevisor,
   estado: Record<string, unknown>,
-  lista: Record<string, { type: string; instructions: string }>,
 ): Promise<Parecer | null> {
   if (!env.AI) return null;
   try {
     const resposta = (await env.AI.run(MODELO_REVISOR as never, {
       model: MODELO_REVISOR.split('/').pop() ?? 'clef-flash',
       state: estado,
-      questions: lista,
+      // Mesmas perguntas do juiz, sem redação paralela para as duas leituras divergirem.
+      questions: PERGUNTAS,
     } as never)) as { answers?: Record<string, { noul?: number }> };
 
     const respostas = resposta?.answers;
@@ -130,11 +83,11 @@ async function consultarModelo(
 
     const lido: Record<string, boolean> = {};
     const probs: Record<string, number> = {};
-    for (const name of Object.keys(lista)) {
-      const valor = respostas[name]?.noul;
+    for (const chave of Object.keys(PERGUNTAS)) {
+      const valor = respostas[chave]?.noul;
       if (typeof valor !== 'number') continue;
-      probs[name] = valor;
-      lido[name] = valor >= 0.5;
+      probs[chave] = valor;
+      lido[chave] = valor >= 0.5;
     }
     return Object.keys(lido).length > 0 ? { lido, probs } : null;
   } catch {
@@ -143,38 +96,37 @@ async function consultarModelo(
 }
 
 interface Revisao {
-  veredito: Veredito;
+  concordaComJuiz: boolean;
   confianca: number;
   motivo: string;
 }
 
-/** Traduz as probabilidades em veredito, com o mesmo critério do juiz. */
+/**
+ * Lê o parecer como concordância ou divergência com o juiz.
+ *
+ * Concorda quem também não sustenta o número: texto de outro assunto, número ausente,
+ * outro ano ou número que é casos novos. `totalAcumulado` só pesa em linha de total,
+ * porque numa linha parcial o esperado é justamente ele ser falso.
+ */
 function avaliarParecer(parecer: Parecer, parcial: boolean): Revisao {
   const { lido, probs } = parecer;
   const media = Object.values(probs).reduce((s, p) => s + p, 0) / Math.max(Object.values(probs).length, 1);
+  const discorda = (motivo: string, peso: number): Revisao => ({
+    concordaComJuiz: true,
+    confianca: Math.min(TETO_CONFIANCA, peso),
+    motivo: `segunda opinião corrobora a dúvida do juiz: ${motivo}`,
+  });
+
+  if (lido.mesmoAssunto === false) return discorda('o texto não trata de mpox', 0.45);
+  if (lido.numeroConfere === false) return discorda('o número não aparece associado a casos no texto', 0.45);
+  if (lido.mesmoAno === false) return discorda('o número parece referir-se a outro ano ou acumulado histórico', 0.45);
+  if (!parcial && lido.totalAcumulado === false) return discorda('o número parece ser de casos novos, não o acumulado do município', 0.4);
+
   const semFonteOficial = lido.atribuidoAFonteOficial === false;
-
-  if (lido.mesmoAssunto === false) {
-    return { veredito: 'rejeitada', confianca: 0.9, motivo: 'segunda opinião: o texto não trata de mpox' };
-  }
-  if (lido.numeroConfere === false) {
-    return { veredito: 'revisar', confianca: 0.45, motivo: 'segunda opinião: o número não aparece associado a casos no texto' };
-  }
-  if (lido.mesmoAno === false) {
-    return { veredito: 'revisar', confianca: 0.5, motivo: 'segunda opinião: o número parece referir-se a outro ano ou acumulado histórico' };
-  }
-  if (parcial && lido.ehParcial === false) {
-    return { veredito: 'revisar', confianca: 0.5, motivo: 'segunda opinião: o número parece ser acumulado, não casos novos ou suspeitos' };
-  }
-  if (!parcial && lido.totalAcumulado === false) {
-    return { veredito: 'revisar', confianca: 0.5, motivo: 'segunda opinião: o número parece ser de casos novos, não o acumulado do município' };
-  }
-
-  const teto = semFonteOficial ? 0.75 : 0.9;
   return {
-    veredito: 'confirmada',
-    confianca: Math.min(teto, media),
-    motivo: `segunda opinião: o trecho sustenta o número para o município${semFonteOficial ? ' (sem citação expressa a órgão oficial)' : ''}`,
+    concordaComJuiz: false,
+    confianca: Math.min(TETO_CONFIANCA, media),
+    motivo: `segunda opinião diverge do juiz: o trecho sustenta o número para o município${semFonteOficial ? ' (sem citação expressa a órgão oficial)' : ''}; segue para revisão humana`,
   };
 }
 
@@ -187,24 +139,34 @@ function lerDados(texto: string | null): DadosOrigem {
   }
 }
 
+export interface ResultadoRevisao {
+  revisadas: number;
+  semParecer: number;
+}
+
 /**
  * Lê a fila e grava a segunda opinião de cada item. Idempotente: a linha de revisão
  * carrega o id da decisão de origem em `referencia` e em `dados.revisadoDe`, e a
  * consulta descarta a decisão que já tem segunda opinião.
+ *
+ * Item sem parecer não entra na cabeça da fila para sempre: ocorrência sem número para
+ * auditar, ou sem linha correspondente, fica fora da consulta. Só a falha do modelo
+ * segura o item, e isso é retentativa, não bloqueio — a fila continua avançando.
  */
 export async function revisarPendentes(
   env: AmbienteRevisor,
   limite = LIMITE_POR_RODADA,
-): Promise<{ revisadas: number; semParecer: number }> {
+): Promise<ResultadoRevisao> {
   const { results } = await env.DB.prepare(
     `SELECT d.id, d.referencia, d.confianca, d.motivo, d.modelo, d.dados,
             o.titulo AS titulo, o.trecho AS trecho, o.municipio_nome AS municipioNome,
             o.casos AS casos, o.casos_novos AS casosNovos, o.casos_suspeitos AS casosSuspeitos,
             o.publicado_em AS publicadoEm
      FROM decisoes d
-     LEFT JOIN ocorrencias o ON o.id = d.referencia
+     JOIN ocorrencias o ON o.id = d.referencia
      WHERE d.escopo = 'ocorrencia'
        AND d.veredito = 'revisar'
+       AND (o.casos > 0 OR o.casos_novos > 0 OR o.casos_suspeitos > 0)
        AND d.id = (
          SELECT MAX(v.id) FROM decisoes v
          WHERE v.escopo = 'ocorrencia'
@@ -242,7 +204,7 @@ export async function revisarPendentes(
       anoPublicacao: linha.publicadoEm ? linha.publicadoEm.slice(0, 4) : String(new Date().getUTCFullYear()),
     };
 
-    const parecer = await consultarModelo(env, estado, perguntas(parcial, casos, municipio, estado.anoPublicacao));
+    const parecer = await consultarModelo(env, estado);
     if (!parecer) {
       semParecer++;
       continue;
@@ -260,19 +222,20 @@ export async function revisarPendentes(
       modeloOrigem: linha.modelo,
       modeloIndependente: !linha.modelo.includes('clef-flash'),
       parcial,
-      concordaComJuiz: revisao.veredito === 'revisar',
+      concordaComJuiz: revisao.concordaComJuiz,
       probabilidades: parecer.probs,
     };
 
+    // A linha nasce em `revisar` nos dois casos: a segunda opinião não fecha o item.
+    // O que muda é `dados.concordaComJuiz`, que diz para onde a leitura humana deve ir.
     await env.DB.prepare(
       `INSERT INTO decisoes (escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, 'revisar', ?, ?, ?, ?, ?)
        ON CONFLICT DO NOTHING`,
     )
       .bind(
         ESCOPO_REVISAO,
         String(linha.id),
-        revisao.veredito,
         revisao.confianca,
         revisao.motivo,
         `revisor+${MODELO_REVISOR}`,
@@ -283,5 +246,6 @@ export async function revisarPendentes(
     revisadas++;
   }
 
+  console.log(`[revisor] revisadas=${revisadas} semParecer=${semParecer} naFila=${results?.length ?? 0}`);
   return { revisadas, semParecer };
 }

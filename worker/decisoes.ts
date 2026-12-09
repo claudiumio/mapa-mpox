@@ -428,7 +428,7 @@ async function julgarPorDecisaoHTTP(
   }
 }
 
-const PERGUNTAS = {
+export const PERGUNTAS = {
   mesmoAssunto: {
     type: 'noul',
     instructions: 'O texto trata de mpox (varíola dos macacos)?',
@@ -719,7 +719,7 @@ export async function listarDecisoes(
   limite: number,
 ): Promise<{ itens: unknown[]; resumo: ResumoDecisoes }> {
   const teto = Math.min(Math.max(limite, 1), 200);
-  const [ultimasOcorrencias, ultimaColeta, ultimaAuditoria, agregado] = await Promise.all([
+  const [ultimasOcorrencias, ultimaColeta, ultimaAuditoria, agregado, revisoes] = await Promise.all([
     env.DB.prepare(
       `SELECT id, escopo, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
        FROM decisoes WHERE escopo = 'ocorrencia' ORDER BY id DESC LIMIT ?`,
@@ -751,6 +751,21 @@ export async function listarDecisoes(
          GROUP BY COALESCE(referencia, CAST(id AS TEXT))
        )`,
     ).first<ResumoDecisoes>(),
+    // Segunda opinião das decisões devolvidas nesta resposta. O resumo acima continua
+    // medindo só a cadeia `ocorrencia`; a revisão vem anexada ao item de origem, para
+    // leitura, e não entra em portão de publicação nenhum.
+    env.DB.prepare(
+      `SELECT id, referencia, veredito, confianca, motivo, modelo, dados, criada_em AS criadaEm
+       FROM decisoes
+       WHERE escopo = 'revisao'
+         AND referencia IN (
+           SELECT CAST(d.id AS TEXT) FROM decisoes d
+           WHERE d.escopo = 'ocorrencia' ORDER BY d.id DESC LIMIT ?
+         )
+       ORDER BY id DESC`,
+    )
+      .bind(teto)
+      .all<LinhaDecisao>(),
   ]);
 
   // O JSON sai do banco como texto; a API devolve objeto para o painel ler os campos.
@@ -761,16 +776,35 @@ export async function listarDecisoes(
     ...(ultimaAuditoria ? [ultimaAuditoria] : []),
     ...(ultimasOcorrencias.results ?? []),
   ];
-  const itens = linhas.map((linha) => {
-    let dados: Record<string, unknown> | null = null;
-    if (linha.dados && linha.escopo !== 'coleta') {
-      try {
-        dados = JSON.parse(linha.dados) as Record<string, unknown>;
-      } catch {
-        dados = null;
-      }
+  const lerDados = (texto: string | null): Record<string, unknown> | null => {
+    if (!texto) return null;
+    try {
+      return JSON.parse(texto) as Record<string, unknown>;
+    } catch {
+      return null;
     }
-    return { ...linha, dados };
+  };
+
+  // Uma revisão por decisão (índice único da migração 0015); o mapa é só conveniência.
+  const porOrigem = new Map((revisoes.results ?? []).map((linha) => [linha.referencia, linha]));
+
+  const itens = linhas.map((linha) => {
+    const dados = linha.escopo === 'coleta' ? null : lerDados(linha.dados);
+    const revisao = linha.escopo === 'ocorrencia' ? porOrigem.get(String(linha.id)) : undefined;
+    return {
+      ...linha,
+      dados,
+      revisao: revisao
+        ? {
+            veredito: revisao.veredito,
+            confianca: revisao.confianca,
+            motivo: revisao.motivo,
+            modelo: revisao.modelo,
+            dados: lerDados(revisao.dados),
+            criadaEm: revisao.criadaEm,
+          }
+        : null,
+    };
   });
 
   return {
