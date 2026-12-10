@@ -30,7 +30,8 @@
     "saude": "node --experimental-strip-types scripts/saude-painel.ts",
     "test:saude": "node --experimental-strip-types scripts/verificar-saude.ts",
     "test:municipios": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-paginas-municipais.ts",
-    "test:revisor": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-revisor.ts"
+    "test:revisor": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-revisor.ts",
+    "test:confianca": "node --experimental-strip-types --experimental-loader ./scripts/resolvedor.mjs scripts/verificar-confianca.ts"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",
