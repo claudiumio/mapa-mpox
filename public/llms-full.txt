@@ -139,7 +139,7 @@ de infecção.
 - e-SUS Sinan, API de dados abertos do Ministério da Saúde: microdados de
   notificação individual, com classificação final, evolução, internação e datas.
   Varredura contínua de 76 páginas de 1.000 registros.
-- 24 fontes de notícia e boletim, entre agregadores, veículos e canais oficiais.
+- 22 fontes de notícia e boletim, entre agregadores, veículos e canais oficiais.
   Oito fontes por rodada, a cada 3 horas, com ciclo completo em 15 horas.
 - IBGE, agregado 6579 e variável 9324: população residente dos 92 municípios,
   referência 2021, usada como denominador fixo.
