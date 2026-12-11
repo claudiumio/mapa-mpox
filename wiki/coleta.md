@@ -157,7 +157,7 @@ A fila de `revisar` não ficava parada por falta de gente, e sim por falta de se
 olha apenas a decisão vigente de cada ocorrência com veredito `revisar`.
 
 - O modelo é `@cf/cloudflare/clef-flash` pelo binding `env.AI`, fora da cadeia do juiz (que em
-  produção responde por `d1.2-ultra` no provedor HTTP). As perguntas são as `PERGUNTAS` do próprio
+  produção responde por `d1.3-ultra` no provedor HTTP). As perguntas são as `PERGUNTAS` do próprio
   juiz, importadas de `worker/decisoes.ts`, para as duas leituras serem comparáveis. Sem `env.AI`,
   ou sem parecer válido, nada é gravado.
 - A saída é uma linha nova em `decisoes` com `escopo = 'revisao'`, `referencia` igual ao id da

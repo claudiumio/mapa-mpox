@@ -237,14 +237,16 @@ projeção.
 
 ### Controle de qualidade
 
-Todo número extraído de notícia passa por regras determinísticas e depois por um
-modelo de decisão. As regras rejeitam total acima da população do município, total
-acima de cinco milhões de casos, e matéria sobre outro agravo que não menciona
-mpox. Marcam para revisão número com formato de ano entre 1990 e 2100, número que
-não aparece em dígitos no texto, número associado a doses de vacina, título que
-cita ano diferente do ano da matéria, e total abaixo da metade do maior já
-noticiado para o município. Total igual ao maior já registrado é confirmado, porque
-é assim que boletins acumulados repetem o número.
+Todo número extraído de notícia passa por duas instâncias antes de ser publicado.
+Primeiro as regras determinísticas, que barram o que é impossível. Depois o modelo
+de decisão, que não escreve texto e responde perguntas tipadas, devolvendo uma
+probabilidade para cada uma. As regras rejeitam total acima da população do
+município, total acima de cinco milhões de casos, e matéria sobre outro agravo que
+não menciona mpox. Marcam para revisão número com formato de ano entre 1990 e
+2100, número que não aparece em dígitos no texto, número associado a doses de
+vacina, título que cita ano diferente do ano da matéria, e total abaixo da metade
+do maior já noticiado para o município. Total igual ao maior já registrado é
+confirmado, porque é assim que boletins acumulados repetem o número.
 
 A confiança final é a média entre a avaliação das regras e a probabilidade
 informada pelo modelo, acrescida de um pequeno bônus de concordância e limitada a
@@ -252,6 +254,18 @@ informada pelo modelo, acrescida de um pequeno bônus de concordância e limitad
 discordar, o veredito cai para revisão com confiança de no máximo 50%. Cada
 decisão guarda escopo, referência, veredito, confiança, motivo e qual modelo a
 produziu.
+
+Itens que o modelo de decisão marca para revisão entram numa fila de segunda
+leitura, lida ao fim de cada coleta com teto de cinco itens por rodada e restrita a
+ocorrências com total, casos novos ou suspeitos acima de zero. O parecer vem de um segundo
+modelo e entra na trilha como uma linha própria, fora da cadeia da ocorrência e
+referenciando a decisão revisada, com confiança limitada a 50%, e apenas informa se
+corrobora a dúvida do modelo de decisão ou diverge dela. Promover, rejeitar ou
+fechar o item continua sendo trabalho de revisão humana. O veredito publicado vem
+só da cadeia oficial de decisões, nunca da segunda leitura. Falha do modelo não
+bloqueia a fila, apenas deixa o item para a rodada seguinte. Quando o próprio
+modelo de decisão caiu para o clef-flash, a linha registra que a segunda leitura
+não é independente.
 
 ### Apresentação
 
@@ -281,12 +295,20 @@ aplicação.
 
 ### Modelos de IA utilizados
 
-Dois papéis usam modelos de linguagem, ambos de leitura, nunca de redação:
+Três papéis usam modelos de linguagem, todos de leitura, nunca de redação:
 
 - Leitura de notícias: subq-savant-1.4, da subquadratic.
 - Reserva da leitura: llama-4-scout, da Meta, modelo gratuito.
-- Auditoria dos números: d1.2-ultra, da Liquid AI.
-- Reserva da auditoria: clef-flash, da Cloudflare.
+- Auditoria dos números: d1.3-ultra, da Liquid AI, servido por HTTP.
+- Reserva da auditoria: clef-flash, da Cloudflare, pelo binding de IA.
+- Reserva final da auditoria: llama-3.3-70b-instruct-fp8-fast, da Meta, pelo binding, em modo de chat.
+- Segunda leitura da revisão: clef-flash, da Cloudflare, pelo binding de IA.
+
+O modelo de decisão em uso é o d1.3-ultra, servido por HTTP por um provedor
+externo. Quando ele não responde, a auditoria tenta o clef-flash pelo binding de
+IA da Cloudflare e, por último, um modelo de chat pelo mesmo binding, o
+llama-3.3-70b-instruct. A decisão grava o nome de quem respondeu, e a segunda
+leitura da fila de revisão usa sempre o clef-flash.
 
 Nenhum texto publicado no painel é escrito por modelo, e nenhum número é definido
 por ele. Quando todos os modelos falham, a coleta continua com o resultado das

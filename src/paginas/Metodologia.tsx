@@ -7,9 +7,10 @@ import { useIdioma } from '../idioma';
  * Metodologia do painel. A página descreve o que o código faz hoje: a coleta do
  * painel estadual em worker/ses-rj.ts, a validação e a retenção da publicação em
  * worker/publicacao-ses-rj.ts, a coleta federal em worker/sinan.ts e
- * worker/coletor.ts, a auditoria em worker/decisoes.ts e as fórmulas em
- * src/components/Indicadores.tsx. Se uma dessas regras mudar, esta página muda na
- * mesma alteração — ela é a versão legível do pipeline, não uma descrição de intenção.
+ * worker/coletor.ts, a auditoria em worker/decisoes.ts, a segunda leitura em
+ * worker/revisor.ts e as fórmulas em src/components/Indicadores.tsx. Se uma dessas
+ * regras mudar, esta página muda na mesma alteração — ela é a versão legível do
+ * pipeline, não uma descrição de intenção.
  */
 
 type Par = readonly [string, string];
@@ -205,11 +206,11 @@ const MODELOS: { papel: Par; modelo: string; laboratorio: Par; faz: Par }[] = [
   },
   {
     papel: ['Auditar o número', 'Audit the number'],
-    modelo: 'd1.2-ultra',
+    modelo: 'd1.3-ultra',
     laboratorio: ['Liquid AI', 'Liquid AI'],
     faz: [
-      'Responde, com probabilidade calibrada, se a matéria é sobre mpox, se o número confere e se é o acumulado do município.',
-      'Reports, with a calibrated probability, whether the article is about mpox, whether the number matches, and whether it is the municipality’s cumulative total.',
+      'Responde, com uma probabilidade por pergunta tipada, se a matéria é sobre mpox, se o número confere e se é o acumulado do município.',
+      'Answers each typed question with a probability, including whether the article is about mpox, whether the number matches, and whether it is the municipality’s cumulative total.',
     ],
   },
   {
@@ -217,8 +218,26 @@ const MODELOS: { papel: Par; modelo: string; laboratorio: Par; faz: Par }[] = [
     modelo: 'clef-flash',
     laboratorio: ['Cloudflare', 'Cloudflare'],
     faz: [
-      'Cumpre o mesmo papel da auditoria quando o modelo principal está indisponível.',
-      'Performs the same audit when the primary model is unavailable.',
+      'Atende pelo binding de IA da Cloudflare e assume a auditoria quando o provedor HTTP não responde.',
+      'Runs on the Cloudflare AI binding and takes over the audit when the HTTP provider does not respond.',
+    ],
+  },
+  {
+    papel: ['Reserva final da auditoria', 'Final fallback for auditing'],
+    modelo: 'llama-3.3-70b-instruct-fp8-fast',
+    laboratorio: ['Meta', 'Meta'],
+    faz: [
+      'Responde por chat, em JSON, quando nem o provedor HTTP nem o modelo de decisão do binding devolvem parecer.',
+      'Answers in a chat call, returning JSON, when neither the HTTP provider nor the binding decision model returns an opinion.',
+    ],
+  },
+  {
+    papel: ['Segunda leitura', 'Second reading'],
+    modelo: 'clef-flash',
+    laboratorio: ['Cloudflare', 'Cloudflare'],
+    faz: [
+      'Relê o que o modelo de decisão mandou para revisão e registra, em linha separada, se corrobora a dúvida ou diverge dela. Não altera o veredito.',
+      'Re-reads what the decision model sent to review and records, in a separate row, whether it corroborates the doubt or diverges from it. It does not change the verdict.',
     ],
   },
 ];
@@ -800,8 +819,8 @@ export default function Metodologia() {
         </header>
         <p>
           {t(
-            'Todo número extraído de notícia passa por duas instâncias antes de ser publicado. Primeiro as regras determinísticas, que barram o que é impossível. Depois o modelo de decisão, que verifica se o trecho realmente afirma aquele total para aquele município.',
-            'Every number extracted from news passes two stages before publication. First the deterministic rules, which block what is impossible. Then the decision model, which checks whether the passage really states that total for that municipality.',
+            'Todo número extraído de notícia passa por duas instâncias antes de ser publicado. Primeiro as regras determinísticas, que barram o que é impossível. Depois o modelo de decisão, que não escreve texto. Ele responde perguntas tipadas, como se o texto trata de mpox, se o número aparece associado a casos e se é o acumulado do município, e devolve uma probabilidade para cada uma.',
+            'Every number extracted from news passes two instances before publication. First the deterministic rules, which block what is impossible. Then the decision model, which writes no text. It answers typed questions, such as whether the text is about mpox, whether the number appears tied to cases, and whether it is the municipality’s cumulative total, and returns a probability for each one.',
           )}
         </p>
         <ol className="doc-passos">
@@ -812,8 +831,15 @@ export default function Metodologia() {
         <p className="doc-subtitulo">{t('O limite do modelo', 'The limit on the model')}</p>
         <p>
           {t(
-            'A confiança final é a média entre a avaliação das regras e a probabilidade informada pelo modelo, acrescida de um pequeno bônus de concordância e limitada a 95%. O modelo nunca promove um número acima do que as regras permitiram. Se ele discordar, o veredito cai para revisão com confiança de no máximo 50%, e o motivo fica registrado. A lógica é assimétrica de propósito: uma alucinação não pode transformar dado ruim em dado confiável.',
-            'Final confidence is the mean of the rule score and the probability reported by the model, plus a small agreement bonus, capped at 95%. The model never raises a number above what the rules allowed. If it disagrees, the verdict falls to review with confidence of at most 50%, and the reason is recorded. The logic is asymmetric on purpose: a hallucination cannot turn bad data into reliable data.',
+            'A confiança final é a média entre a avaliação das regras e a probabilidade que o modelo devolve para cada pergunta, acrescida de um pequeno bônus de concordância e limitada a 95%. O modelo nunca promove um número acima do que as regras permitiram. Se ele discordar, o veredito cai para revisão com confiança de no máximo 50%, e o motivo fica registrado. A lógica é assimétrica de propósito: uma alucinação não pode transformar dado ruim em dado confiável.',
+            'Final confidence is the mean of the rule score and the probability the model returns for each question, plus a small agreement bonus, capped at 95%. The model never raises a number above what the rules allowed. If it disagrees, the verdict falls to review with confidence of at most 50%, and the reason is recorded. The logic is asymmetric on purpose: a hallucination cannot turn bad data into reliable data.',
+          )}
+        </p>
+        <p className="doc-subtitulo">{t('Segunda leitura', 'Second reading')}</p>
+        <p>
+          {t(
+            'Itens que o modelo de decisão marca para revisão entram numa fila de segunda leitura, lida ao fim de cada coleta com teto de cinco itens por rodada e restrita a ocorrências com total, casos novos ou suspeitos acima de zero. O parecer vem de um segundo modelo e entra na trilha como uma linha própria, fora da cadeia da ocorrência e referenciando a decisão revisada, com confiança limitada a 50%. Ele apenas informa se corrobora a dúvida do modelo de decisão ou diverge dela. Promover, rejeitar ou fechar o item continua sendo trabalho de revisão humana. O veredito publicado vem só da cadeia oficial de decisões, nunca da segunda leitura. Falha do modelo não bloqueia a fila, apenas deixa o item para a rodada seguinte. Quando o próprio modelo de decisão caiu para o clef-flash, a linha registra que a segunda leitura não é independente.',
+            'Items the decision model marks for review enter a second-reading queue, read at the end of each collection with a cap of five items per run and restricted to occurrences with a total, new, or suspected count above zero. The opinion comes from a second model and enters the trail as its own row, outside the occurrence chain and referencing the decision under review, with confidence capped at 50%. It only states whether it corroborates the decision model’s doubt or diverges from it. Promoting, rejecting, or closing the item remains human review work. The published verdict comes only from the official decision chain, never from the second reading. A model failure does not block the queue, it only leaves the item for the next run. When the decision model itself fell back to clef-flash, the row records that the second reading is not independent.',
           )}
         </p>
         <p>
@@ -898,8 +924,8 @@ export default function Metodologia() {
         </header>
         <p>
           {t(
-            'Dois papéis usam modelos de linguagem, e ambos são de leitura, não de redação. Nenhum texto publicado no painel é escrito por modelo, e nenhum número é definido por ele.',
-            'Two roles use language models, and both are for reading, not writing. No text published on the dashboard is written by a model, and no number is set by one.',
+            'Três papéis usam modelos de linguagem, todos de leitura, não de redação. Nenhum texto publicado no painel é escrito por modelo, e nenhum número é definido por ele.',
+            'Three roles use language models, all for reading, not writing. No text published on the dashboard is written by a model, and no number is set by one.',
           )}
         </p>
         <div className="met-tabela-envolucro">
@@ -926,6 +952,12 @@ export default function Metodologia() {
             </tbody>
           </table>
         </div>
+        <p>
+          {t(
+            'O modelo de decisão em uso é o d1.3-ultra, servido por HTTP por um provedor externo. Quando ele não responde, a auditoria tenta o clef-flash pelo binding de IA da Cloudflare e, por último, um modelo de chat pelo mesmo binding, o llama-3.3-70b-instruct. A decisão registra qual dos três respondeu, e a segunda leitura da fila de revisão usa sempre o clef-flash.',
+            'The decision model in use is d1.3-ultra, served over HTTP by an external provider. When it does not respond, the audit tries clef-flash on the Cloudflare AI binding and, as a last resort, a chat model on the same binding, llama-3.3-70b-instruct. The decision records which of the three answered, and the second reading of the review queue always uses clef-flash.',
+          )}
+        </p>
         <p className="doc-nota">
           {t(
             'Os modelos de reserva existem porque a indisponibilidade de um modelo não pode interromper a coleta de um painel de saúde pública. Quando todos falham, a coleta continua com o resultado das regras, e o campo que registra qual modelo decidiu mostra exatamente isso.',
