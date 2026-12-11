@@ -118,3 +118,28 @@ migrations/       Schema do D1
 src/              Frontend (React + Vite + TypeScript)
 public/           Malha municipal (GeoJSON do IBGE)
 ```
+
+## Licenças e créditos
+
+- **Código sob Apache-2.0** ([LICENSE](LICENSE)). A licença exige manter o aviso de copyright e o
+  arquivo `NOTICE`, quando houver.
+- **Textos e wiki sob [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)**, com atribuição
+  a este repositório.
+- **Dados exibidos** vêm do painel da SES-RJ e do e-SUS Sinan (Ministério da Saúde), com atribuição
+  aos produtores. Este repositório não é serviço oficial de nenhum dos dois.
+- **Malha municipal** em [`public/rj-municipios.geojson`](public/rj-municipios.geojson): IBGE,
+  malha territorial municipal.
+- **Tiles do mapa** vêm de `tile.openstreetmap.org`, com a atribuição do OpenStreetMap que aparece
+  no mapa ([MapaRJ.tsx](src/components/MapaRJ.tsx#L489)). O uso segue a
+  [tile usage policy](https://operations.osmfoundation.org/policies/tiles/) da OpenStreetMap
+  Foundation.
+- **Fontes** Inter e Source Serif 4 são instaladas via [Fontsource](https://fontsource.org/), sob
+  SIL Open Font License 1.1.
+- As demais dependências seguem as licenças registradas no `pnpm-lock.yaml`.
+
+## Como citar
+
+Use o [`CITATION.cff`](CITATION.cff), que o GitHub lê para montar a citação. Em texto:
+
+ROCHA JUNIOR, Claudio. Painel Mpox — Rio de Janeiro. 2026. Disponível em
+https://mpox.aeglelabs.dev.

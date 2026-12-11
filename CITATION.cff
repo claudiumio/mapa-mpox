@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "Se este painel ajudar no seu trabalho, cite como abaixo."
+title: "Painel Mpox — Rio de Janeiro"
+abstract: "Painel de monitoramento de mpox nos 92 municípios do Rio de Janeiro, com dado da SES-RJ e do e-SUS Sinan."
+type: software
+authors:
+  - family-names: "Rocha Junior"
+    given-names: "Claudio"
+license: Apache-2.0
+version: "0.2.0"
+date-released: "2026-12-11"
+url: "https://mpox.aeglelabs.dev"

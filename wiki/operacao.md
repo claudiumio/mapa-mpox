@@ -187,9 +187,9 @@ a consolidação não rodou. `sesRj` sem `totais.confirmados` é publicação in
 | `MODELO_EXTRACAO`, `MODELO_DECISAO` | vars em `wrangler.jsonc` | troca de modelo sem deploy de código |
 | `POLITICA_INCREMENTOS` | var opcional no Worker | `somar_na_janela` (padrão, opção 2) ou `apenas_alerta` (fallback conservador, opção 1) |
 
-Estado verificado em 26/11/2026: `COLLECT_TOKEN` **não** está configurado em produção (as rotas
-administrativas respondem 403); `JUIZ_API_KEY` está, porque houve extração por IA na última
-rodada. Para habilitar coleta sob demanda:
+Estado em 11/12/2026: `COLLECT_TOKEN` está configurado em produção desde 09/12/2026; as rotas
+administrativas respondem 401 sem o cabeçalho `x-coletar-token`. O `JUIZ_API_KEY` estava
+configurado em 26/11/2026, quando a última rodada teve extração por IA. Para trocar o token:
 
 ```bash
 pnpm exec wrangler secret put COLLECT_TOKEN
