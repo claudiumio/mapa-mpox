@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { idiomaInicial, type Idioma } from './idioma-inicial';
 
-export type Idioma = 'pt-BR' | 'en';
+export type { Idioma };
 
 const CHAVE = 'mapa-mpox-idioma';
 const Contexto = createContext<{
@@ -10,21 +11,28 @@ const Contexto = createContext<{
 } | null>(null);
 
 export function ProvedorIdioma({ children }: { children: ReactNode }) {
-  const [idioma, definirIdioma] = useState<Idioma>(() => {
+  const [idioma, definirIdiomaEstado] = useState<Idioma>(() => {
+    let salvo: string | null = null;
     try {
-      return localStorage.getItem(CHAVE) === 'en' ? 'en' : 'pt-BR';
+      salvo = localStorage.getItem(CHAVE);
     } catch {
-      return 'pt-BR';
+      salvo = null;
     }
+    const linguagens = navigator.languages?.length ? navigator.languages : [navigator.language];
+    return idiomaInicial(salvo, linguagens);
   });
+
+  const definirIdioma = (novo: Idioma) => {
+    definirIdiomaEstado(novo);
+    try {
+      localStorage.setItem(CHAVE, novo);
+    } catch {
+      // Armazenamento indisponível: a escolha vale só nesta visita.
+    }
+  };
 
   useEffect(() => {
     document.documentElement.lang = idioma;
-    try {
-      localStorage.setItem(CHAVE, idioma);
-    } catch {
-      return;
-    }
   }, [idioma]);
 
   return (

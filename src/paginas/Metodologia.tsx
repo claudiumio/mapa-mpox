@@ -248,7 +248,7 @@ export default function Metodologia() {
             <span>{t('camadas de dado: SES-RJ, Sinan e noticiosa', 'data layers: SES-RJ, Sinan, and news')}</span>
           </div>
           <div>
-            <strong>24</strong>
+            <strong>22</strong>
             <span>{t('fontes de notícia monitoradas', 'news sources monitored')}</span>
           </div>
           <div>
