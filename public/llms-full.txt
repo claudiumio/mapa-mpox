@@ -186,7 +186,7 @@ não como zero.
 
 ### Coleta de notícias
 
-Vinte e quatro fontes monitoradas. Cada rodada lê oito: os três feeds diretos, a
+Vinte e duas fontes monitoradas. Cada rodada lê oito: os três feeds diretos, a
 consulta estadual e quatro fontes que giram a cada execução. A leitura passa por
 heurística determinística que reconhece município, total e tipo de publicação; o
 modelo de linguagem só é chamado quando a heurística não encontra município ou
