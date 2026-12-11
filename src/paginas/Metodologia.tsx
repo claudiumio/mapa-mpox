@@ -223,6 +223,15 @@ const MODELOS: { papel: Par; modelo: string; laboratorio: Par; faz: Par }[] = [
     ],
   },
   {
+    papel: ['Reserva final da auditoria', 'Final fallback for auditing'],
+    modelo: 'llama-3.3-70b-instruct-fp8-fast',
+    laboratorio: ['Meta', 'Meta'],
+    faz: [
+      'Responde por chat, em JSON, quando nem o provedor HTTP nem o modelo de decisão do binding devolvem parecer.',
+      'Answers in a chat call, returning JSON, when neither the HTTP provider nor the binding decision model returns an opinion.',
+    ],
+  },
+  {
     papel: ['Segunda leitura', 'Second reading'],
     modelo: 'clef-flash',
     laboratorio: ['Cloudflare', 'Cloudflare'],
@@ -829,8 +838,8 @@ export default function Metodologia() {
         <p className="doc-subtitulo">{t('Segunda leitura', 'Second reading')}</p>
         <p>
           {t(
-            'O item que o modelo de decisão marca para revisão recebe uma segunda leitura ao fim de cada coleta, feita por um segundo modelo. Essa leitura não publica texto e não toca na decisão de origem. O parecer entra na trilha como uma linha própria, fora da cadeia da ocorrência e referenciando a decisão revisada, com confiança limitada a 50%. Ele apenas informa se corrobora a dúvida do modelo de decisão ou diverge dela. Promover, rejeitar ou fechar o item continua sendo trabalho de revisão humana. O veredito publicado vem só da cadeia oficial de decisões, nunca da segunda leitura. Quando o próprio modelo de decisão caiu para o clef-flash, a linha registra que a segunda leitura não é independente.',
-            'An item the decision model marks for review gets a second reading at the end of each collection, from a second model. That reading publishes no text and does not touch the original decision. The opinion enters the trail as its own row, outside the occurrence chain and referencing the decision under review, with confidence capped at 50%. It only states whether it corroborates the decision model’s doubt or diverges from it. Promoting, rejecting, or closing the item remains human review work. The published verdict comes only from the official decision chain, never from the second reading. When the decision model itself fell back to clef-flash, the row records that the second reading is not independent.',
+            'Itens que o modelo de decisão marca para revisão entram numa fila de segunda leitura, lida ao fim de cada coleta com teto de cinco itens por rodada e restrita a ocorrências com total, casos novos ou suspeitos acima de zero. O parecer vem de um segundo modelo e entra na trilha como uma linha própria, fora da cadeia da ocorrência e referenciando a decisão revisada, com confiança limitada a 50%. Ele apenas informa se corrobora a dúvida do modelo de decisão ou diverge dela. Promover, rejeitar ou fechar o item continua sendo trabalho de revisão humana. O veredito publicado vem só da cadeia oficial de decisões, nunca da segunda leitura. Falha do modelo não bloqueia a fila, apenas deixa o item para a rodada seguinte. Quando o próprio modelo de decisão caiu para o clef-flash, a linha registra que a segunda leitura não é independente.',
+            'Items the decision model marks for review enter a second-reading queue, read at the end of each collection with a cap of five items per run and restricted to occurrences with a total, new, or suspected count above zero. The opinion comes from a second model and enters the trail as its own row, outside the occurrence chain and referencing the decision under review, with confidence capped at 50%. It only states whether it corroborates the decision model’s doubt or diverges from it. Promoting, rejecting, or closing the item remains human review work. The published verdict comes only from the official decision chain, never from the second reading. A model failure does not block the queue, it only leaves the item for the next run. When the decision model itself fell back to clef-flash, the row records that the second reading is not independent.',
           )}
         </p>
         <p>
@@ -945,8 +954,8 @@ export default function Metodologia() {
         </div>
         <p>
           {t(
-            'O modelo de decisão em uso é o d1.3-ultra, servido por HTTP por um provedor externo. Quando esse provedor não responde, a auditoria cai para o clef-flash, pelo binding de IA da Cloudflare, e a decisão registra qual dos dois respondeu. A segunda leitura da fila de revisão usa sempre o modelo do binding.',
-            'The decision model in use is d1.3-ultra, served over HTTP by an external provider. When that provider does not respond, the audit falls back to clef-flash on the Cloudflare AI binding, and the decision records which of the two answered. The second reading of the review queue always uses the binding model.',
+            'O modelo de decisão em uso é o d1.3-ultra, servido por HTTP por um provedor externo. Quando ele não responde, a auditoria tenta o clef-flash pelo binding de IA da Cloudflare e, por último, um modelo de chat pelo mesmo binding, o llama-3.3-70b-instruct. A decisão registra qual dos três respondeu, e a segunda leitura da fila de revisão usa sempre o clef-flash.',
+            'The decision model in use is d1.3-ultra, served over HTTP by an external provider. When it does not respond, the audit tries clef-flash on the Cloudflare AI binding and, as a last resort, a chat model on the same binding, llama-3.3-70b-instruct. The decision records which of the three answered, and the second reading of the review queue always uses clef-flash.',
           )}
         </p>
         <p className="doc-nota">
