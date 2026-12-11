@@ -187,20 +187,20 @@ const REGRAS: Par[] = [
 const MODELOS: { papel: Par; modelo: string; laboratorio: Par; faz: Par }[] = [
   {
     papel: ['Ler a notícia', 'Read the news article'],
-    modelo: 'llama-4-scout',
-    laboratorio: ['Meta (modelo gratuito)', 'Meta (free model)'],
+    modelo: 'subq-savant-1.4',
+    laboratorio: ['subquadratic', 'subquadratic'],
     faz: [
-      'Recebe título e resumo e devolve município, total, casos novos, suspeitos, natureza e escopo em JSON. Escolhido por acertar os três casos reais que falharam antes, em ~1,5 s por chamada.',
-      'Takes the headline and summary and returns the municipality, total, new cases, suspected cases, count type, and geographic scope as JSON. It was selected because it correctly handled three real examples that had previously failed, taking about 1.5 seconds per call.',
+      'Recebe título e resumo e devolve município, total, casos novos, suspeitos, natureza e escopo em JSON. Escolhido por benchmark de 14 casos reais, em que concordou com a leitura em produção em 13, sem inventar número, e omitiu uma contagem.',
+      'Takes the headline and summary and returns the municipality, total, new cases, suspected cases, count type, and geographic scope as JSON. Selected by a benchmark of 14 real cases. It agreed with production extraction on 13, invented no number, and missed one count.',
     ],
   },
   {
     papel: ['Reserva da leitura', 'Fallback for reading'],
-    modelo: 'ampersand-v0.1',
-    laboratorio: ['humansand (modelo gratuito)', 'humansand (free model)'],
+    modelo: 'llama-4-scout',
+    laboratorio: ['Meta (modelo gratuito)', 'Meta (free model)'],
     faz: [
-      'Assume a mesma tarefa quando o modelo principal não responde.',
-      'Takes over when the primary model does not respond.',
+      'Assume a mesma tarefa quando o modelo principal não devolve JSON utilizável.',
+      'Takes over when the primary model returns no usable JSON.',
     ],
   },
   {

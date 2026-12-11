@@ -283,8 +283,8 @@ aplicação.
 
 Dois papéis usam modelos de linguagem, ambos de leitura, nunca de redação:
 
-- Leitura de notícias: llama-4-scout, da Meta, modelo gratuito.
-- Reserva da leitura: ampersand-v0.1, da humansand.
+- Leitura de notícias: subq-savant-1.4, da subquadratic.
+- Reserva da leitura: llama-4-scout, da Meta, modelo gratuito.
 - Auditoria dos números: d1.2-ultra, da Liquid AI.
 - Reserva da auditoria: clef-flash, da Cloudflare.
 
