@@ -115,8 +115,9 @@ número não traziam classificação explícita.
 município ausente, total ausente, ou suspeitos citados. Ele sai imediatamente se o item já tem
 município e casos e nenhum suspeito.
 
-- Modelo padrão: `llama-4-scout`, reserva `ampersand-v0.1` (`worker/coletor.ts:493`).
-- Roteamento pelo prefixo (`worker/coletor.ts:601`): modelo `@cf/...` usa o binding `env.AI`;
+- Modelo padrão: `subq-savant-1.4`, reserva `llama-4-scout` (`worker/coletor.ts`, `MODELO_EXTRACAO`).
+  Reversão: voltar a var `MODELO_EXTRACAO` para `llama-4-scout` e redeployar.
+- Roteamento pelo prefixo (`worker/coletor.ts`, `lerExtracao`): modelo `@cf/...` usa o binding `env.AI`;
   qualquer outro nome vai por HTTP para `https://api.cheaperinference.com/v1/chat/completions`
   com `JUIZ_API_KEY` e temperatura 0.
 - O prompt é fechado e pede JSON com `municipio`, `casos`, `casos_novos`, `casos_suspeitos`,
@@ -125,9 +126,10 @@ município e casos e nenhum suspeito.
 - Teto de **3 chamadas por rodada** (`MAX_CHAMADAS_IA`). O contador é incrementado antes da
   chamada, então itens que não precisariam de IA consomem cota.
 
-Consequência prática, verificável em produção: `llama-4-scout` **não** é modelo Workers AI, então
+Consequência prática, verificável em produção: `subq-savant-1.4` **não** é modelo Workers AI, então
 sem `JUIZ_API_KEY` a extração por IA simplesmente não acontece — o binding `env.AI` sozinho não
-basta. Em 26/11/2026, 2 de 106 ocorrências tinham `metodo = 'ia'`.
+basta. Vale igual para a reserva `llama-4-scout`. Em 26/11/2026, 2 de 106 ocorrências tinham
+`metodo = 'ia'`.
 
 ## O juiz (curadoria)
 

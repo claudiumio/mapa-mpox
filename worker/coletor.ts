@@ -532,22 +532,25 @@ export function extrairPorHeuristica(item: ItemFeed): Extracao {
 }
 
 /**
- * Modelo que lê a notícia (Meta, gratuito). Escolhido por medição: 3 de 3 nos casos
- * reais que falharam em produção ("dois novos casos" por extenso, total + suspeitos
- * na mesma matéria, total estadual sem município), em ~1,5 s por chamada — 4 vezes
- * mais rápido que o anterior com o mesmo acerto. O teste está em
- * .cache/bench-falhas.mjs e pode ser repetido.
+ * Modelo que lê a notícia. Servido por HTTP no contrato chat/completions: o nome não
+ * tem o prefixo "@cf/", então `lerExtracao` o manda por HTTP com a chave de extração
+ * já existente. A troca não pede secret novo.
  *
- * É um modelo gratuito, servido por HTTP. Se ele desaparecer do catálogo, a reserva
- * assume sem mudar nada aqui.
+ * Escolhido por benchmark de 14 casos reais em 11/12/2026 com o prompt de produção:
+ * concordou com a extração vigente em 13, não inventou número e omitiu uma contagem,
+ * com latência de 1,8 s a 28 s.
+ *
+ * Volta fácil: a var MODELO_EXTRACAO em wrangler.jsonc sobrepõe esta constante, e
+ * reverter é trocar a var para "llama-4-scout" e publicar, sem mexer no código.
  */
-export const MODELO_EXTRACAO = 'llama-4-scout';
+export const MODELO_EXTRACAO = 'subq-savant-1.4';
 
 /**
- * Reserva: gratuita no catálogo, acertou os mesmos 3 de 3 nos casos reais, mas leva
- * ~6 s por chamada. Só entra quando o principal não devolve JSON utilizável.
+ * Reserva: o modelo anterior, que acertou os 3 de 3 casos reais que falharam em
+ * produção, em ~1,5 s por chamada, também por HTTP. Só entra quando o principal não
+ * devolve JSON utilizável. Com a var apontando para ele, a segunda tentativa é pulada.
  */
-export const MODELO_EXTRACAO_RESERVA = 'ampersand-v0.1';
+export const MODELO_EXTRACAO_RESERVA = 'llama-4-scout';
 
 export interface CredenciaisExtracao {
   chave?: string;
@@ -630,7 +633,8 @@ async function lerComModeloHTTP(
         max_tokens: 600,
         temperature: 0,
       }),
-      signal: AbortSignal.timeout(25000),
+      // O savant medido em 11/12 levou até 28 s; o teto de 25 s abortava a cauda.
+      signal: AbortSignal.timeout(32000),
     });
     if (!resposta.ok) return null;
 

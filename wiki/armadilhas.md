@@ -96,6 +96,6 @@ atualização e 75 páginas. A wiki é a versão conferida.
 `waitUntil` que falha com o D1 simulado depois que o script termina. Não é regressão de
 comportamento, mas não use o exit code como gate.
 
-**A extração por IA depende de chave externa, não do binding.** `llama-4-scout` não é modelo
-Workers AI: roteia por HTTP para `api.cheaperinference.com` e exige `JUIZ_API_KEY`. Só nomes com
-prefixo `@cf/` usam `env.AI`.
+**A extração por IA depende de chave externa, não do binding.** `subq-savant-1.4` e a reserva
+`llama-4-scout` não são modelos Workers AI: roteiam por HTTP para `api.cheaperinference.com` e
+exigem `JUIZ_API_KEY`. Só nomes com prefixo `@cf/` usam `env.AI`.
