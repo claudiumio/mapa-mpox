@@ -17,6 +17,9 @@ import {
   extrairPorHeuristica,
   interpretarFeed,
   listarFontes,
+  MODELO_EXTRACAO,
+  MODELO_EXTRACAO_RESERVA,
+  refinarComIA,
 } from '../worker/coletor.ts';
 import { avaliarPorRegras, julgar, listarDecisoes } from '../worker/decisoes.ts';
 import { consolidarCamadaNoticias } from '../worker/consolidacao.ts';
@@ -664,10 +667,146 @@ conferir(
   `atribuidoAFonteOficial=false deveria limitar confiança em 0.75: ${JSON.stringify(resSemFonte.decisao)}`,
 );
 
+// Caminho HTTP da extração, sem rede: modelo sem prefixo @cf/ vai para o contrato
+// chat/completions na URL recebida; falha do principal cai na reserva; falha das duas
+// mantém a heurística e a rodada segue.
+const fetchRede = globalThis.fetch;
+
+function simularModelo(resposta: (modelo: string) => Response) {
+  const chamadas: { modelo: string; url: string; temperatura?: number }[] = [];
+  (globalThis as unknown as { fetch: typeof fetch }).fetch = async (url, init) => {
+    const corpo = JSON.parse(String(init?.body ?? '{}')) as {
+      model?: string;
+      temperature?: number;
+    };
+    chamadas.push({ modelo: corpo.model ?? '', url: String(url), temperatura: corpo.temperature });
+    return resposta(corpo.model ?? '');
+  };
+  return chamadas;
+}
+
+const respostaChat = (dados: Record<string, unknown>) =>
+  new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(dados) } }] }), {
+    status: 200,
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+const credenciaisTeste = { chave: 'chave-de-teste', url: 'https://exemplo.test/v1/chat/completions' };
+const itemHttp = {
+  titulo: 'Cidade registra casos de mpox sem dizer quantos',
+  descricao: 'Município do interior confirma casos da doença.',
+  link: 'https://exemplo.test/http',
+  fonte: 'teste',
+  publicadoEm: null,
+};
+
+// Os nomes ficam presos aqui de propósito: a página de metodologia e o llms-full.txt
+// os publicam, então trocar a constante sem atualizar esses textos quebra o teste.
+conferir(
+  MODELO_EXTRACAO === 'subq-savant-1.4',
+  `MODELO_EXTRACAO deveria ser subq-savant-1.4, veio ${MODELO_EXTRACAO}`,
+);
+conferir(
+  MODELO_EXTRACAO_RESERVA === 'llama-4-scout',
+  `MODELO_EXTRACAO_RESERVA deveria ser llama-4-scout, veio ${MODELO_EXTRACAO_RESERVA}`,
+);
+conferir(
+  !MODELO_EXTRACAO.startsWith('@cf/'),
+  `MODELO_EXTRACAO (${MODELO_EXTRACAO}) sem prefixo @cf/ é o que força o caminho HTTP`,
+);
+
+// Caminho HTTP da extração, sem rede. O finally devolve o fetch real mesmo quando uma
+// verificação lança, para não deixar o mock instalado no resto do arquivo.
+try {
+  let chamadas = simularModelo(() =>
+    respostaChat({
+      municipio: 'Niterói',
+      casos: 88,
+      casos_novos: 2,
+      casos_suspeitos: 0,
+      natureza: 'confirmado',
+      escopo: 'municipal',
+    }),
+  );
+  const leituraHttp = await refinarComIA(
+    itemHttp,
+    extrairPorHeuristica(itemHttp),
+    undefined,
+    MODELO_EXTRACAO,
+    credenciaisTeste,
+  );
+  conferir(
+    chamadas.length === 1 &&
+      chamadas[0]?.modelo === MODELO_EXTRACAO &&
+      chamadas[0]?.url === credenciaisTeste.url &&
+      chamadas[0]?.temperatura === 0,
+    `modelo sem prefixo @cf/ deveria sair por HTTP na EXTRACAO_URL, com temperatura 0: ${JSON.stringify(chamadas)}`,
+  );
+  conferir(
+    leituraHttp.metodo === 'ia' &&
+      leituraHttp.casos === 88 &&
+      leituraHttp.casosNovos === 2 &&
+      leituraHttp.municipioCodigo === '3303302',
+    `leitura HTTP deveria trazer 88 casos e 2 novos de Niterói: ${JSON.stringify(leituraHttp)}`,
+  );
+
+  chamadas = simularModelo((modelo) =>
+    modelo === MODELO_EXTRACAO
+      ? new Response('indisponível', { status: 503 })
+      : respostaChat({
+          municipio: 'Maricá',
+          casos: 77,
+          casos_novos: 0,
+          casos_suspeitos: 0,
+          natureza: 'confirmado',
+          escopo: 'municipal',
+        }),
+  );
+  const comReserva = await refinarComIA(
+    itemHttp,
+    extrairPorHeuristica(itemHttp),
+    undefined,
+    MODELO_EXTRACAO,
+    credenciaisTeste,
+  );
+  conferir(
+    chamadas.length === 2 && chamadas[1]?.modelo === MODELO_EXTRACAO_RESERVA,
+    `falha do principal deveria cair na reserva ${MODELO_EXTRACAO_RESERVA}: ${JSON.stringify(chamadas)}`,
+  );
+  conferir(
+    comReserva.casos === 77 && comReserva.municipioCodigo === '3302700',
+    `reserva deveria entregar 77 casos de Maricá sem quebrar a rodada: ${JSON.stringify(comReserva)}`,
+  );
+
+  chamadas = simularModelo(() => new Response('indisponível', { status: 503 }));
+  const baseHttp = extrairPorHeuristica(itemHttp);
+  const semModelo = await refinarComIA(itemHttp, baseHttp, undefined, MODELO_EXTRACAO, credenciaisTeste);
+  conferir(
+    chamadas.length === 2,
+    `principal e reserva deveriam ser tentados uma vez cada: ${JSON.stringify(chamadas)}`,
+  );
+  conferir(
+    semModelo.metodo === 'heuristica' && semModelo.casos === baseHttp.casos,
+    `com as duas chamadas fora, a heurística vale e nada quebra: ${JSON.stringify(semModelo)}`,
+  );
+
+  // Sem chave nenhuma requisição sai. Quem barra é o `if (!credenciais.chave)` de
+  // lerComModeloHTTP, e a guarda de refinarComIA faz o mesmo curto-circuito antes.
+  // As duas não se distinguem por comportamento, então o teste prende o efeito.
+  chamadas = simularModelo(() => respostaChat({ casos: 1 }));
+  const semChave = await refinarComIA(itemHttp, extrairPorHeuristica(itemHttp), undefined, MODELO_EXTRACAO, {});
+  conferir(
+    chamadas.length === 0 && semChave.metodo === 'heuristica',
+    'sem chave de extração nenhuma chamada HTTP deve sair',
+  );
+} finally {
+  globalThis.fetch = fetchRede;
+}
+
 if (falhas.length > 0) {
   console.error(`\nFALHOU em ${falhas.length} verificação(ões):`);
   for (const f of falhas) console.error('  ' + f);
   process.exit(1);
 }
 
-console.log(`OK: ${casos.length} títulos reais, ${preservados.length} fraseados preservados e ${naoContagens.length} não-contagens conferidos.`);
+console.log(`OK: ${casos.length} títulos reais, ${preservados.length} fraseados preservados, ${naoContagens.length} não-contagens e o caminho HTTP da extração (com reserva) conferidos.`);
