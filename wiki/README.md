@@ -51,5 +51,7 @@ Verificado contra produção (`https://mpox.aeglelabs.dev`):
   9 municípios com registro.
 - Última coleta concluída em 25/11 21:17 UTC, 8 fontes lidas, 1 com erro (SES-RJ), 2 itens novos.
 - Varredura Sinan em curso na página 75 de ~76.
-- `COLLECT_TOKEN` **não configurado** em produção: as rotas administrativas respondem
-  403 "Recurso desabilitado". O cron não depende delas e segue funcionando.
+
+O `COLLECT_TOKEN` está configurado em produção desde 09/12/2026. As rotas administrativas exigem
+o cabeçalho `x-coletar-token` e respondem 401 sem ele. O cron não depende delas e segue
+funcionando.
